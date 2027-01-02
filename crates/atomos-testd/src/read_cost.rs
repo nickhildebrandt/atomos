@@ -19,10 +19,8 @@
 //!   been asked to read since the kernel started;
 //! - **the cold start of each program it is given**, three rounds: the page
 //!   cache dropped, then the program timed from the moment it is started,
-//!   with what the devices read meanwhile -- run to its end, or to its
-//!   readiness: a system service until its manager has it started, a
-//!   program of a person's session until its first window's first frame is
-//!   shown ([`Started`]);
+//!   with what the devices read meanwhile -- run to its end, or a system
+//!   service until its manager has it started ([`Started`]);
 //! - **random reads of 4 KiB**: pages drawn uniformly over the regular files
 //!   under a directory, by a seeded generator so that every packing of the
 //!   same tree is asked the same pages where the same files are mapped (the
@@ -41,6 +39,12 @@
 //! pages of every mapped file. dm-verity hashes in a worker of the kernel's,
 //! so the reading thread's processor time is the decompression's and the
 //! file system's, not the hashing's.
+//!
+//! A program of a person's session timed to its first window is no longer
+//! started here: that start ran the program as the person, taking on her
+//! identity, which the machine under test may not (CONTRIBUTING §7, the
+//! owner's D-20261227-1526-4). It comes back as a load her own manager
+//! starts, as her ballast is, in the brief 05-fixtureunits2.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -55,7 +59,6 @@ use atomos_statistics::{Level, Sample};
 use atomos_syscall_process::random::Seeded;
 use atomos_terminal_text::Foreign;
 use atomos_testd::values::Started;
-use atomos_testd::wayland_log::{Frames, Message};
 
 /// What begins every line the subcommand says, so that the harness finds
 /// them among the console's.
@@ -139,8 +142,7 @@ pub(crate) struct Asked {
 
 impl Asked {
     /// What `invocation`, of `read-cost UNDER READS SEED REPORT
-    /// [PROGRAM[,ARGUMENT]... | service:UNIT |
-    /// window:PERSON:PROGRAM[,ARGUMENT]...]...`, asks.
+    /// [PROGRAM[,ARGUMENT]... | service:UNIT]...`, asks.
     ///
     /// # Errors
     ///
@@ -159,20 +161,15 @@ impl Asked {
 }
 
 /// Where the machine is read: the roots of `/proc`, `/run` and `/sys`, the file
-/// that drops the page cache, the accounts' database, and the programs that
-/// ask the managers -- the manager's client, its starter of transient units,
-/// and what changes the account a program runs as. A test's own tree and
-/// programs stand for them.
+/// that drops the page cache, and the manager's client. A test's own tree
+/// and programs stand for them.
 #[derive(Debug)]
 struct Machine {
     proc: PathBuf,
     run: PathBuf,
     sys: PathBuf,
     drop_caches: PathBuf,
-    passwd: PathBuf,
     systemctl: String,
-    systemd_run: String,
-    setpriv: String,
     settling: Duration,
     starting: Duration,
 }
@@ -185,10 +182,7 @@ impl Machine {
             run: PathBuf::from("/run"),
             sys: PathBuf::from("/sys"),
             drop_caches: PathBuf::from("/proc/sys/vm/drop_caches"),
-            passwd: PathBuf::from("/etc/passwd"),
             systemctl: "systemctl".to_owned(),
-            systemd_run: "systemd-run".to_owned(),
-            setpriv: "setpriv".to_owned(),
             settling: SETTLING,
             starting: STARTING,
         }
@@ -201,19 +195,13 @@ impl Machine {
             .map_err(|error| format!("{}: {}", self.drop_caches.display(), said(&error)))
     }
 
-    /// The target the machine starts into, once it is active, and the
-    /// graphical session of each account of `sessions` once it is up
-    /// ([`Machine::session_active`]), waited for as long as
-    /// [`Machine::settling`] allows: what is measured after it is the
-    /// machine as it came up, the sessions a window is started in among it,
-    /// and not one still starting -- a desktop reaches its default target
-    /// before its person's compositor serves. Not `systemctl
-    /// is-system-running --wait`, which answers once the start-up's jobs
-    /// are done (since roadmap M0.466 this daemon's own unit holds none)
-    /// but waits for no session, and answers `degraded` as well: the
-    /// sessions are waited for here under the same deadline whatever it
-    /// says, so it would add a wait and take none away.
-    fn settled(&self, sessions: &[(&str, (u32, u32))]) -> Result<String, String> {
+    /// The target the machine starts into, once it is active, waited for as
+    /// long as [`Machine::settling`] allows: what is measured after it is
+    /// the machine as it came up, and not one still starting. Not
+    /// `systemctl is-system-running --wait`, which answers once the
+    /// start-up's jobs are done (since roadmap M0.466 this daemon's own unit
+    /// holds none) and answers `degraded` as well.
+    fn settled(&self) -> Result<String, String> {
         let default = crate::answer::ran_once(&[&self.systemctl, "get-default"], PATIENCE)?;
         if !default.worked {
             return Err(format!(
@@ -228,23 +216,19 @@ impl Machine {
                 &[&self.systemctl, "show", "--property=ActiveState", &target],
                 PATIENCE,
             )?;
-            let waiting = if state.printed.trim() == "ActiveState=active" {
-                match sessions
-                    .iter()
-                    .find_map(|account| self.session_active(*account).err())
-                {
-                    None => return Ok(target),
-                    Some(why) => why,
-                }
-            } else {
-                format!("{target} is not active: {}", state.printed.trim())
-            };
+            if state.printed.trim() == "ActiveState=active" {
+                return Ok(target);
+            }
             if Instant::now() >= deadline {
-                return Err(format!("not settled after {:?}: {waiting}", self.settling));
+                return Err(format!(
+                    "not settled after {:?}: {target} is not active: {}",
+                    self.settling,
+                    state.printed.trim()
+                ));
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the target's ActiveState, and of each window start's person's graphical-session.target, every second until they are active; the events would be the units' PropertiesChanged on the system bus and on the person's bus"
+                reason = "debt (ci/polls.tsv): a poll of the target's ActiveState every second until it is active; the event would be the unit's PropertiesChanged on the system bus"
             )]
             std::thread::sleep(Duration::from_secs(1));
         }
@@ -371,80 +355,6 @@ impl Machine {
             .ok_or_else(|| format!("{} says no processor time", path.display()))
     }
 
-    /// The user and group ids of `person`'s account, as the accounts'
-    /// database names it.
-    fn account(&self, person: &str) -> Result<(u32, u32), String> {
-        let text = std::fs::read_to_string(&self.passwd)
-            .map_err(|error| format!("{}: {}", self.passwd.display(), said(&error)))?;
-        atomos_accounts::passwd::entries(&text)
-            .find(|entry| entry.name == person)
-            .map(|entry| (entry.uid, entry.gid))
-            .ok_or_else(|| format!("{} names no account {person}", self.passwd.display()))
-    }
-
-    /// `argv` as the account of `uid` and `gid` runs it: its user and group,
-    /// no supplementary group, and its runtime directory, where its service
-    /// manager is found (`XDG_RUNTIME_DIR`, as `pam_systemd` sets it for a
-    /// session of its own).
-    fn as_the_person(&self, (uid, gid): (u32, u32), argv: &[String]) -> Vec<String> {
-        let mut asked = vec![
-            self.setpriv.clone(),
-            format!("--reuid={uid}"),
-            format!("--regid={gid}"),
-            "--clear-groups".to_owned(),
-            "env".to_owned(),
-            format!(
-                "XDG_RUNTIME_DIR={}",
-                self.run.join("user").join(uid.to_string()).display()
-            ),
-        ];
-        asked.extend(argv.iter().cloned());
-        asked
-    }
-
-    /// `argv` run once as the account of `uid` and `gid`
-    /// ([`Machine::as_the_person`]).
-    fn ran_as(&self, account: (u32, u32), argv: &[&str]) -> Result<crate::answer::Ran, String> {
-        let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-        let asked = self.as_the_person(account, &words);
-        let argv: Vec<&str> = asked.iter().map(String::as_str).collect();
-        crate::answer::ran_once(&argv, PATIENCE).map_err(String::from)
-    }
-
-    /// Whether the graphical session of `person`, of `account`, is up: its
-    /// service manager's `graphical-session.target` active, which the
-    /// session reaches once its compositor serves (`systemd.special(7)`).
-    fn session_active(&self, (person, account): (&str, (u32, u32))) -> Result<(), String> {
-        let ran = self.ran_as(
-            account,
-            &[
-                self.systemctl.as_str(),
-                "--user",
-                "is-active",
-                "graphical-session.target",
-            ],
-        )?;
-        if ran.worked {
-            Ok(())
-        } else {
-            Err(format!(
-                "the graphical session of {person} is {}",
-                quoted_said(&ran.said)
-            ))
-        }
-    }
-
-    /// Every app of the session of `account` stopped: the units of its
-    /// service manager [`APPS`] names.
-    fn apps_stopped(&self, account: (u32, u32)) -> Result<(), String> {
-        let ran = self.ran_as(account, &[self.systemctl.as_str(), "--user", "stop", APPS])?;
-        if ran.worked {
-            Ok(())
-        } else {
-            Err(format!("{APPS} not stopped: {}", quoted_said(&ran.said)))
-        }
-    }
-
     /// Every file a process of the machine has mapped, by the path its
     /// `maps` names: their pages stay when the cache is dropped.
     fn mapped(&self) -> BTreeSet<PathBuf> {
@@ -499,17 +409,7 @@ fn reported(asked: &Asked, machine: &Machine) -> Result<(), String> {
 /// What reading the system costs the machine, as [`MARK`]'s lines say it,
 /// without the mark.
 fn measured(asked: &Asked, machine: &Machine) -> Result<Vec<String>, String> {
-    let sessions: Vec<(&str, (u32, u32))> = asked
-        .programs
-        .iter()
-        .filter_map(|start| match start {
-            Started::Window { person, .. } => {
-                Some((person.as_str(), machine.account(person).ok()?))
-            }
-            Started::Ended(_) | Started::Service(_) => None,
-        })
-        .collect();
-    let state = machine.settled(&sessions)?;
+    let state = machine.settled()?;
     let mut lines = machine.boot()?;
     lines.push(format!("boot\tdefault\t{state}"));
     lines.extend(
@@ -523,14 +423,11 @@ fn measured(asked: &Asked, machine: &Machine) -> Result<Vec<String>, String> {
             format!("device\tafter-boot\t{name}\t{reads}\t{sectors}")
         }),
     );
-    for (index, program) in asked.programs.iter().enumerate() {
+    for program in &asked.programs {
         for round in 1..=ROUNDS {
             lines.push(match program {
                 Started::Ended(argv) => started(argv, round, machine)?,
                 Started::Service(unit) => service_started(unit, round, machine)?,
-                Started::Window { person, argv } => {
-                    window_shown((person, argv), (index, round), machine)?
-                }
             });
         }
     }
@@ -657,140 +554,6 @@ fn timed(
         .and_then(|reading| reading.join().ok())
         .unwrap_or_default();
     Ok((ended, took, words))
-}
-
-/// The units of a person's apps, by the name systemd's integration of
-/// desktop environments gives them -- `app-[<launcher>-]<ApplicationID>[@<RANDOM>].service`
-/// -- and atomos's own apps' units follow: stopped by it, every app of the
-/// session stops, and nothing else of it -- its bus, its sound server and
-/// the rest of `app.slice` stay.
-const APPS: &str = "app-*.service";
-
-/// One cold start of `argv` in `person`'s session to its first frame: the
-/// person's graphical session up, every app of it stopped -- so that the
-/// program starts as its first instance, with no other app's pages kept by
-/// their mapping -- the cache dropped, then the program started in the
-/// person's service manager in `app.slice`, as an app is, named as [`APPS`]
-/// names an app, with libwayland's log of its messages on its standard
-/// error (`WAYLAND_DEBUG=client`), read as it is written, and timed from
-/// its start to the line that says its first window's first frame was
-/// shown ([`Frames`]); what the devices read meanwhile; and the session's
-/// apps stopped again. Its outcome is [`first_frame`]'s, or `unstartable:`
-/// and why.
-fn window_shown(
-    (person, argv): (&str, &[String]),
-    (index, round): (usize, u32),
-    machine: &Machine,
-) -> Result<String, String> {
-    let named = format!("window:{person}:{}", argv.join(" "));
-    let unstartable = |why: String| format!("ready\t{named}\t{round}\t0\tunstartable: {why}\t-");
-    let account = match machine.account(person) {
-        Ok(account) => account,
-        Err(why) => return Ok(unstartable(why)),
-    };
-    if let Err(why) = machine
-        .session_active((person, account))
-        .and_then(|()| machine.apps_stopped(account))
-    {
-        return Ok(unstartable(why));
-    }
-    machine.drop_caches()?;
-    let before = machine.devices()?;
-    let mut asked = vec![
-        machine.systemd_run.clone(),
-        "--user".to_owned(),
-        "--pipe".to_owned(),
-        "--quiet".to_owned(),
-        "--collect".to_owned(),
-        "--slice=app.slice".to_owned(),
-        format!("--unit=app-atomos-read-cost-{index}-{round}"),
-        "--setenv=WAYLAND_DEBUG=client".to_owned(),
-        "--".to_owned(),
-    ];
-    asked.extend(argv.iter().cloned());
-    let began = Instant::now();
-    let shown = first_frame(&machine.as_the_person(account, &asked), machine.starting);
-    let read = difference(&before, &machine.devices()?);
-    let (took, outcome) = match (shown, machine.apps_stopped(account)) {
-        (Ok((outcome, at)), Ok(())) => (at - began, outcome),
-        (Ok((outcome, at)), Err(why)) => (at - began, format!("{outcome}, not stopped: {why}")),
-        (Err(why), _) => return Ok(unstartable(why)),
-    };
-    Ok(format!(
-        "ready\t{named}\t{round}\t{}\t{outcome}\t{read}",
-        nanoseconds(took)
-    ))
-}
-
-/// What the reader of a program's standard error saw first: a window's
-/// first frame, or the end of what it said before any, with the last line
-/// it said that was no message of libwayland's -- why it ended, where it
-/// said it.
-#[derive(Debug)]
-enum Seen {
-    Frame,
-    Ended(String),
-}
-
-/// `asked` started, its standard error read a line at a time as it is
-/// written into [`Frames`], until a frame is shown, its standard error
-/// ends, or `patience` has passed: its outcome as [`told`] says it, and
-/// when that was known. Whatever it says after is read and let go of,
-/// so that no pipe it writes fills; it runs until the caller stops it, and
-/// its starter is ended as it is dropped.
-fn first_frame(asked: &[String], patience: Duration) -> Result<(String, Instant), String> {
-    use std::io::BufRead as _;
-
-    let argv: Vec<&str> = asked.iter().map(String::as_str).collect();
-    let mut running = crate::answer::talk_to(&argv)?;
-    let errors = running.errors().ok_or("no standard error to read")?;
-    let (shown, seen) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut frames = Frames::default();
-        let mut last_words = String::new();
-        let mut told = false;
-        for line in std::io::BufReader::new(errors)
-            .split(b'\n')
-            .map_while(Result::ok)
-        {
-            let line = String::from_utf8_lossy(&line);
-            if told {
-                continue;
-            }
-            if frames.seen(&line) {
-                told = shown.send(Seen::Frame).is_ok();
-            } else if Message::logged(&line).is_none() && !line.trim().is_empty() {
-                last_words = line.into_owned();
-            }
-        }
-        if !told {
-            let _ = shown.send(Seen::Ended(last_words));
-        }
-    });
-    let mut output = running.output().ok_or("no standard output to read")?;
-    std::thread::spawn(move || std::io::copy(&mut output, &mut std::io::sink()));
-    let seen = seen.recv_timeout(patience);
-    let at = Instant::now();
-    Ok((told(seen), at))
-}
-
-/// A window's start's outcome, as [`first_frame`]'s reader told it, or did
-/// not: `ready`; `ended`, with `:` and the last words where it said any;
-/// `timed-out` where nothing was told within the start's patience; and
-/// `failed:` where the reader ended without a word -- only its panic does
-/// -- which is no start's time, and is said, not taken for a time-out.
-fn told(seen: Result<Seen, std::sync::mpsc::RecvTimeoutError>) -> String {
-    use std::sync::mpsc::RecvTimeoutError;
-
-    match seen {
-        Ok(Seen::Frame) => "ready".to_owned(),
-        Ok(Seen::Ended(words)) if words.trim().is_empty() => "ended".to_owned(),
-        Ok(Seen::Ended(words)) => format!("ended: {}", quoted_said(&words)),
-        Err(RecvTimeoutError::Timeout) => "timed-out".to_owned(),
-        Err(RecvTimeoutError::Disconnected) => {
-            "failed: the reader of its log ended without a word".to_owned()
-        }
-    }
 }
 
 /// The most bytes of what a program said that a field of the report
@@ -1108,9 +871,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, MARK, Machine, PAGE, SPAN, Seen, Started, difference, drawn, maps_paths, meminfo,
+        Asked, MARK, Machine, PAGE, SPAN, Started, difference, drawn, maps_paths, meminfo,
         of_the_system, pages, quoted_said, reached, regular_files, reported, service_started, stat,
-        summary, told, window_shown,
+        summary,
     };
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
@@ -1157,20 +920,15 @@ mod tests {
         std::fs::create_dir_all(sys.join("class/block/dm-0")).expect("dm-0's class");
         std::fs::write(sys.join("class/block/dm-0/dev"), "253:0\n").expect("its number");
         let systemctl = at.join("systemctl");
-        // A person's manager says the graphical session is up -- but not
-        // once `asleep` is there -- and stops the session's apps and notes
-        // in whose runtime directory -- but not the person `bob`'s, under
-        // that of 1001, nor anyone's once `refuse` is there; and once
-        // `vanish` is there, the program that changes the account is gone
-        // after it. The services `broken` and `stuck` neither start nor
-        // stop, `slow` takes ten minutes to start, `respawning` is active
-        // again after its stop, and the state of `unreadable` cannot be
-        // read; once `vanishing` has stopped, and once the state of
-        // `fleeting` has been read, the manager's client is gone.
+        // The services `broken` and `stuck` neither start nor stop, `slow`
+        // takes ten minutes to start, `respawning` is active again after
+        // its stop, and the state of `unreadable` cannot be read; once
+        // `vanishing` has stopped, and once the state of `fleeting` has
+        // been read, the manager's client is gone.
         atomos_testkit::executable::write(
             &systemctl,
             format!(
-                "#!/bin/sh\ncase \"$XDG_RUNTIME_DIR $*\" in\n\
+                "#!/bin/sh\ncase \"$*\" in\n\
                  *get-default) echo graphical.target;;\n\
                  *ActiveState\\ respawning.service) echo ActiveState=active;;\n\
                  *ActiveState\\ unreadable.service) echo 'Failed to connect to bus' >&2; exit 1;;\n\
@@ -1179,63 +937,22 @@ mod tests {
                  *ActiveState\\ *.service) echo ActiveState=inactive;;\n\
                  *ActiveState*) echo ActiveState={state};;\n\
                  *--property=Id*) printf '{TARGETS_SAY}';;\n\
-                 *--user\\ is-active\\ graphical-session.target)\n\
-                 if [ -e {asleep} ]; then echo inactive; exit 3; fi; echo active;;\n\
-                 */user/1001\\ --user\\ stop\\ app-\\*.service) echo 'Access denied' >&2; exit 1;;\n\
-                 *--user\\ stop\\ app-\\*.service)\n\
-                 if [ -e {refuse} ]; then echo 'Access denied' >&2; exit 1; fi\n\
-                 if [ -e {vanish} ]; then rm {setpriv}; fi\n\
-                 echo \"$XDG_RUNTIME_DIR\" >> {stopped};;\n\
                  *start\\ broken.service) echo 'Job for broken.service failed.' >&2; exit 1;;\n\
                  *stop\\ stuck.service) echo 'Job for stuck.service\tfailed.' >&2; exit 1;;\n\
                  *start\\ slow.service) exec sleep 600;;\n\
                  *stop\\ vanishing.service) rm {systemctl};;\n\
                  *start\\ *.service|*stop\\ *.service) ;;\n\
                  *) printf '{manager_says}'; exit {ends};;\nesac\n",
-                stopped = at.join("stopped").display(),
-                refuse = at.join("refuse").display(),
-                asleep = at.join("asleep").display(),
-                vanish = at.join("vanish").display(),
-                setpriv = at.join("setpriv").display(),
                 systemctl = at.join("systemctl").display(),
             ),
             0o755,
         );
-        // What changes the account: the options before the program left
-        // out, as the test cannot change its own.
-        let setpriv = at.join("setpriv");
-        atomos_testkit::executable::write(
-            &setpriv,
-            "#!/bin/sh\nwhile case \"$1\" in --*) true;; *) false;; esac; do shift; done\n\
-             exec \"$@\"\n",
-            0o755,
-        );
-        // The starter of transient units: the program after `--`, with the
-        // variable `--setenv` names.
-        let systemd_run = at.join("systemd-run");
-        atomos_testkit::executable::write(
-            &systemd_run,
-            "#!/bin/sh\nwhile [ \"$1\" != -- ]; do\n\
-             case \"$1\" in --setenv=*) export \"${1#--setenv=}\";; esac; shift\ndone\n\
-             shift\nexec \"$@\"\n",
-            0o755,
-        );
-        let passwd = at.join("passwd");
-        std::fs::write(
-            &passwd,
-            "root:x:0:0:root:/root:/bin/sh\nada:x:1000:1000:Ada:/home/ada:/bin/sh\n\
-             bob:x:1001:1001:Bob:/home/bob:/bin/sh\n",
-        )
-        .expect("the accounts");
         Machine {
             proc,
             run,
             sys,
             drop_caches: at.join("drop_caches"),
-            passwd,
             systemctl: systemctl.display().to_string(),
-            systemd_run: systemd_run.display().to_string(),
-            setpriv: setpriv.display().to_string(),
             settling: std::time::Duration::from_millis(1500),
             starting: std::time::Duration::from_secs(2),
         }
@@ -1514,7 +1231,6 @@ mod tests {
         let machine = machine(at.path(), "x=1\\n");
         let tree = tree(at.path(), 4, 9000);
         let report = at.path().join("report");
-        let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
         let said = reported(
             &arguments(&[
                 &tree.display().to_string(),
@@ -1522,7 +1238,6 @@ mod tests {
                 "11",
                 &report.display().to_string(),
                 "service:unbound.service",
-                &format!("window:ada:{shows}"),
                 "/bin/true",
             ]),
             &machine,
@@ -1539,9 +1254,6 @@ mod tests {
                 ("service", "1", "ready"),
                 ("service", "2", "ready"),
                 ("service", "3", "ready"),
-                ("window", "1", "ready"),
-                ("window", "2", "ready"),
-                ("window", "3", "ready"),
             ],
             "{report}"
         );
@@ -1680,11 +1392,11 @@ mod tests {
 
     // Requirement: a measurement that cannot be taken says why rather
     // than a partial report. Technique: partition (an unwritable report, a
-    // manager that fails, a target or a person's session never up within
-    // its time, a program that cannot start, a cache that cannot
-    // be dropped, too few pages, unreadable processor time or uptime, a
-    // device without its `stat`, a slot nothing holds or none named, no
-    // program named). Oracle: each error names what failed.
+    // manager that fails, a target never up within its time, a program
+    // that cannot start, a cache that cannot be dropped, too few pages,
+    // unreadable processor time or uptime, a device without its `stat`, a
+    // slot nothing holds or none named, no program named). Oracle: each
+    // error names what failed.
     #[test]
     fn what_cannot_be_measured_is_said_and_nothing_is_reported() {
         // As the daemon runs it: a tree it cannot read ends it in failure.
@@ -1745,15 +1457,6 @@ mod tests {
         assert!(run(&starting, &[], "1").is_err_and(|why| {
             why == "not settled after 1.5s: graphical.target is not active: ActiveState=activating"
         }));
-        // A person's graphical session a window is to be started in, never
-        // up within the time: the target alone does not settle the machine.
-        let asleep = self::machine(&at.path().join("asleep"), "x=1\\n");
-        std::fs::write(at.path().join("asleep/asleep"), "").expect("the session down");
-        assert!(
-            run(&asleep, &["window:ada:/bin/true"], "1").is_err_and(|why| {
-                why == "not settled after 1.5s: the graphical session of ada is \"inactive\""
-            })
-        );
 
         let machine = self::machine(&at.path().join("second"), "x=1\\n");
         std::fs::write(machine.proc.join("uptime"), "").expect("emptied");
@@ -1777,10 +1480,9 @@ mod tests {
 
     // Requirement: what each program is timed to, as docs/boot/testd.md
     // states the words. Technique: partition (a program run to its end, a
-    // service, a window, each readiness form without its parts). Oracle:
-    // the grammar.
+    // service, a service without its unit). Oracle: the grammar.
     #[test]
-    fn a_start_is_read_as_its_end_a_service_s_readiness_or_a_window_s_first_frame() {
+    fn a_start_is_read_as_its_end_or_a_service_s_readiness() {
         assert_eq!(
             Started::read("/bin/a,-V"),
             Ok(Started::Ended(vec!["/bin/a".to_owned(), "-V".to_owned()]))
@@ -1790,28 +1492,9 @@ mod tests {
             Ok(Started::Service("unbound.service".to_owned()))
         );
         assert_eq!(
-            Started::read("window:ada:/usr/bin/atomos-files,--new-window"),
-            Ok(Started::Window {
-                person: "ada".to_owned(),
-                argv: vec![
-                    "/usr/bin/atomos-files".to_owned(),
-                    "--new-window".to_owned()
-                ],
-            })
-        );
-        assert_eq!(
             Started::read("service:"),
             Err(atomos_testd::values::Error::NoUnit("service:".to_owned()))
         );
-        for word in ["window:", "window:ada", "window::/bin/a", "window:ada:"] {
-            assert_eq!(
-                Started::read(word),
-                Err(atomos_testd::values::Error::NoPersonAndProgram(
-                    word.to_owned()
-                )),
-                "{word}"
-            );
-        }
         assert!(
             atomos_testkit::command_line::started(
                 &atomos_testd::command_line::COMMAND_LINE,
@@ -1820,19 +1503,6 @@ mod tests {
             .is_err_and(|why| why.to_string().contains("service: names no unit"))
         );
     }
-
-    /// A client's log of its first window shown, in the fewest lines
-    /// ([`atomos_testd::wayland_log::Frames`]): the toplevel's surface 8,
-    /// its frame callback 31 asked, its buffer attached and committed,
-    /// the callback done, and what it says after.
-    const SHOWN: &str = "\
-        [1.000] {Default Queue}  -> xdg_wm_base#5.get_xdg_surface(new id xdg_surface#9, wl_surface#8)\n\
-        [1.000] {Default Queue}  -> xdg_surface#9.get_toplevel(new id xdg_toplevel#10)\n\
-        [1.005] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#31)\n\
-        [1.005] {Default Queue}  -> wl_surface#8.attach(wl_buffer#32, 0, 0)\n\
-        [1.005] {Default Queue}  -> wl_surface#8.commit()\n\
-        [1.020] {Default Queue} wl_callback#31.done(10)\n\
-        [1.021] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#34)\n";
 
     // Requirement: what a program said is one field of the report, every
     // control of it escaped, and reads back as it was said (§6b); a text
@@ -1857,180 +1527,6 @@ mod tests {
         assert_eq!(
             String::from_utf8(read).expect("whole characters"),
             format!("x{}", "\u{e4}".repeat(119))
-        );
-    }
-
-    // Requirement: a window's start says how it came out, and a reader of
-    // its log that ended without a word is said as such, never taken for a
-    // start that timed out. Technique: partition (a frame; an end without
-    // and with last words; nothing within the patience; the reader gone).
-    // Oracle: the report's grammar in docs/boot/testd.md.
-    #[test]
-    fn a_window_s_outcome_is_what_its_reader_told_or_that_it_told_nothing() {
-        use std::sync::mpsc::RecvTimeoutError;
-
-        assert_eq!(told(Ok(Seen::Frame)), "ready");
-        assert_eq!(told(Ok(Seen::Ended(" \n".to_owned()))), "ended");
-        assert_eq!(
-            told(Ok(Seen::Ended(
-                "cannot open display: wayland-0\n".to_owned()
-            ))),
-            "ended: \"cannot open display: wayland-0\""
-        );
-        assert_eq!(told(Err(RecvTimeoutError::Timeout)), "timed-out");
-        assert_eq!(
-            told(Err(RecvTimeoutError::Disconnected)),
-            "failed: the reader of its log ended without a word"
-        );
-    }
-
-    /// A program for [`window_shown`] in `at`: does `first`, then says
-    /// `said` on its standard error where libwayland would log its messages
-    /// -- `WAYLAND_DEBUG` is `client` -- then does `then`.
-    fn app(at: &Path, name: &str, (first, said, then): (&str, &str, &str)) -> String {
-        let path = at.join(name);
-        atomos_testkit::executable::write(
-            &path,
-            format!(
-                "#!/bin/sh\n{first}\nif [ \"$WAYLAND_DEBUG\" = client ]; then printf '%s' '{said}' >&2; fi\n{then}\n"
-            ),
-            0o755,
-        );
-        path.display().to_string()
-    }
-
-    // Requirement: a program of a person's session timed from its start to
-    // its first window's first frame, every app of the session stopped
-    // before and after, and every way it cannot be said said in its line.
-    // Technique: partition (a window shown, a program that ends without
-    // one, one that never shows one, no such person, a person whose apps
-    // cannot be stopped) over a test's machine and managers. Oracle: the
-    // report's grammar in docs/boot/testd.md.
-    #[test]
-    fn a_window_s_start_is_timed_to_its_first_frame_or_says_why_not() {
-        let at = tempfile::TempDir::new().expect("a directory");
-        let machine = machine(at.path(), "x=1\\n");
-        let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
-        let line = window_shown(("ada", std::slice::from_ref(&shows)), (4, 2), &machine)
-            .expect("measured");
-        let fields: Vec<&str> = line.split('\t').collect();
-        assert_eq!(
-            fields[..3],
-            ["ready", format!("window:ada:{shows}").as_str(), "2"],
-            "{line}"
-        );
-        assert!(
-            fields[3].parse::<u64>().is_ok_and(|took| took > 0),
-            "{line}"
-        );
-        assert_eq!(
-            fields[4..],
-            ["ready", "dm-0=0/0,vda2=0/0,vda3=0/0"],
-            "{line}"
-        );
-        let runtime = at.path().join("run/user/1000").display().to_string();
-        assert_eq!(
-            std::fs::read_to_string(at.path().join("stopped")).expect("the apps stopped"),
-            format!("{runtime}\n{runtime}\n"),
-            "the session's apps stopped before and after, in ada's manager"
-        );
-
-        let ends = app(at.path(), "ends", (":", "", "exit 0"));
-        let line =
-            window_shown(("ada", std::slice::from_ref(&ends)), (0, 1), &machine).expect("measured");
-        assert_eq!(line.split('\t').nth(4), Some("ended"), "{line}");
-        // One that says why it ends: its last line that is no message of
-        // libwayland's, on the report's one line.
-        let complains = app(
-            at.path(),
-            "complains",
-            (
-                "printf 'early\\n\\tcannot open display: wayland-0\\n\\n' >&2",
-                "[1.000]  -> wl_display#1.get_registry(new id wl_registry#2)\n",
-                "exit 1",
-            ),
-        );
-        let line = window_shown(("ada", &[complains]), (0, 1), &machine).expect("measured");
-        assert_eq!(
-            line.split('\t').nth(4),
-            Some("ended: \"cannot open display: wayland-0\""),
-            "{line}"
-        );
-        // A session not yet up: no start is asked of it.
-        std::fs::write(at.path().join("asleep"), "").expect("the session down");
-        let line =
-            window_shown(("ada", std::slice::from_ref(&ends)), (0, 2), &machine).expect("measured");
-        assert!(
-            line.ends_with("\tunstartable: the graphical session of ada is \"inactive\"\t-"),
-            "{line}"
-        );
-        std::fs::remove_file(at.path().join("asleep")).expect("the session up again");
-
-        let began = std::time::Instant::now();
-        let silent = app(at.path(), "silent", (":", "", "exec sleep 600"));
-        let line = window_shown(("ada", &[silent]), (0, 1), &machine).expect("measured");
-        assert_eq!(line.split('\t').nth(4), Some("timed-out"), "{line}");
-        assert!(began.elapsed() >= machine.starting, "{line}");
-
-        let line =
-            window_shown(("eve", &["/bin/true".to_owned()]), (0, 3), &machine).expect("measured");
-        assert!(
-            line.starts_with("ready\twindow:eve:/bin/true\t3\t0\tunstartable: ")
-                && line.ends_with(" names no account eve\t-"),
-            "{line}"
-        );
-        let line =
-            window_shown(("bob", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
-        assert!(
-            line.ends_with("\tunstartable: app-*.service not stopped: \"Access denied\"\t-"),
-            "{line}"
-        );
-
-        // The apps not stopped after a window was shown: said beside it.
-        let refuse = at.path().join("refuse");
-        let spoils = app(
-            at.path(),
-            "spoils",
-            (
-                &format!("touch {}", refuse.display()),
-                SHOWN,
-                "exec sleep 600",
-            ),
-        );
-        let line = window_shown(("ada", &[spoils]), (0, 1), &machine).expect("measured");
-        assert_eq!(
-            line.split('\t').nth(4),
-            Some("ready, not stopped: app-*.service not stopped: \"Access denied\""),
-            "{line}"
-        );
-        std::fs::remove_file(&refuse).expect("the refusal taken back");
-
-        // The account's changer gone once the apps were stopped: the
-        // program is not started.
-        std::fs::write(at.path().join("vanish"), "").expect("the changer to go");
-        let line = window_shown(("ada", &[shows]), (0, 1), &machine).expect("measured");
-        assert!(
-            line.split('\t')
-                .nth(4)
-                .is_some_and(|outcome| outcome.starts_with("unstartable: ")
-                    && outcome.contains("could not be started")),
-            "{line}"
-        );
-    }
-
-    // Requirement: the account's database that names the person must be
-    // there. Technique: partition (no database). Oracle: the error names
-    // the file.
-    #[test]
-    fn a_person_without_an_accounts_database_is_unstartable() {
-        let at = tempfile::TempDir::new().expect("a directory");
-        let mut machine = machine(at.path(), "x=1\\n");
-        machine.passwd = at.path().join("no-passwd");
-        let line =
-            window_shown(("ada", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
-        assert!(
-            line.contains("\tunstartable: ") && line.contains("no-passwd"),
-            "{line}"
         );
     }
 

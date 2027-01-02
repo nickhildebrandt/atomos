@@ -91,6 +91,10 @@ atomos-escl-simulator = { workspace = true }
 # cluster's etcd by its one reader, the updater's (`quorum`, decision 0148
 # amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# The one loop a program waits for its descriptors by (decision 0149): a
+# person's load's line waited on until it says it holds what it was asked,
+# or ends (`start` and `stop` of a load, roadmap M3.387).
+atomos-event-loop = { workspace = true }
 # The kernel's trace through tracefs, by the project's one recorder
 # (decision 0225): a desktop's rest traced in the guest as `trace-rest`,
 # its wakeups and frames -- test code, never shipped, as this program is.

@@ -4,11 +4,12 @@
 //! the client write it on its standard error, read a line at a time: each
 //! line's message ([`Message`]), and what the messages say of the client's
 //! windows -- when its first window's first frame was shown ([`Frames`]).
-//! `atomos-testd read-cost` times a window's start by it
-//! (docs/boot/testd.md, `window:`). What is read is whatever the program
-//! under measurement writes on its standard error, its own lines among
-//! libwayland's, and the reading ends in a message or in none. Fuzzed as
-//! `follow_wayland_log` (§7).
+//! A window's start is to be timed by it; no start of the daemon reads it
+//! until `read-cost`'s `window:` comes back with 05-fixtureunits2 (roadmap
+//! M3.387, "Left"). What is read is whatever the program under measurement
+//! writes on its standard error, its own lines among libwayland's, and the
+//! reading ends in a message or in none. Fuzzed as `follow_wayland_log`
+//! (§7).
 //!
 //! The format is libwayland's `wl_closure_print` (src/connection.c), in its
 //! 1.22 and 1.23 forms; the meaning of the messages is the Wayland

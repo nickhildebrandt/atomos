@@ -125,6 +125,7 @@ pub mod console;
 pub mod coverage;
 pub mod early;
 pub mod endurance;
+pub mod fitted;
 pub mod patience;
 pub mod refusal;
 pub mod selection;

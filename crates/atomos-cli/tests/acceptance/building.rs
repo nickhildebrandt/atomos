@@ -641,9 +641,10 @@ pub(crate) fn fitted_for_a_test(
 /// What a test image is made again with ([`fitted_as_installed`]).
 #[derive(Debug, Clone, Copy)]
 struct FittedWith<'a> {
-    /// The files laid over its root at boot
-    /// ([`atomos_test_image::fitting::Fitting::Laid`]).
-    laid: &'a [Laid],
+    /// What it asks beyond what every test image has: the files laid over
+    /// its root at boot, the journal's sizes, a compositor taken over and
+    /// a person's loads ([`Fittings`]).
+    fittings: Fittings<'a>,
     /// The version atomos Setup stands in as having installed, where it is
     /// not the version built.
     installed: Option<&'a str>,
@@ -660,11 +661,53 @@ impl<'a> FittedWith<'a> {
     /// kernel's order's first.
     const fn laying(laid: &'a [Laid]) -> Self {
         Self {
-            laid,
+            fittings: Fittings {
+                laid,
+                ..Fittings::NOTHING
+            },
             installed: None,
             road: Observer::Nobody,
             module: ExclusiveModule::AsShipped,
         }
+    }
+}
+
+/// What a test asks of its image beyond what every test image of its
+/// machine has, each a declared fitting of the test variant (decision 0414,
+/// point 2): the files laid over its root at boot
+/// ([`atomos_test_image::fitting::Fitting::Laid`]), the journal at the
+/// file sizes it measures a reader by
+/// ([`atomos_test_image::fitting::Fitting::JournalSizes`]), a compositor
+/// taken over ([`atomos_test_image::fitting::Fitting::CompositorTakenOver`]),
+/// and the loads it lays in a person's slice
+/// ([`atomos_test_image::fitting::Fitting::SessionLoads`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Fittings<'a> {
+    /// The files laid over its root.
+    pub(crate) laid: &'a [atomos_test_image::fitting::Laid],
+    /// The journal's file sizes.
+    pub(crate) journal_sizes: Option<atomos_test_image::fitting::JournalSizes<'a>>,
+    /// The way a compositor taken over lets the console go.
+    pub(crate) taken_over: Option<atomos_test_world::fitted::TakenOver>,
+    /// The loads it lays in a person's slice.
+    pub(crate) session_loads: &'a [atomos_test_image::fitting::SessionLoad],
+}
+
+impl Fittings<'_> {
+    /// Nothing beyond what every test image has.
+    pub(crate) const NOTHING: Fittings<'static> = Fittings {
+        laid: &[],
+        journal_sizes: None,
+        taken_over: None,
+        session_loads: &[],
+    };
+
+    /// Whether it asks anything beyond what every test image has.
+    pub(crate) const fn any(&self) -> bool {
+        !self.laid.is_empty()
+            || self.journal_sizes.is_some()
+            || self.taken_over.is_some()
+            || !self.session_loads.is_empty()
     }
 }
 
@@ -678,7 +721,7 @@ fn fitted_as_installed(
     source: &Path,
     bytes: &[u8],
     FittedWith {
-        laid,
+        fittings,
         installed,
         road,
         module,
@@ -720,7 +763,10 @@ fn fitted_as_installed(
                     .as_deref()
                     .filter(|_| updated)
                     .map(|program| (program, installed())),
-                laid,
+                laid: fittings.laid,
+                journal_sizes: fittings.journal_sizes,
+                taken_over: fittings.taken_over,
+                session_loads: fittings.session_loads,
                 road,
                 exclusive_module: module,
                 ..atomos_test_image::fitting::TestFitting::alone(
@@ -739,6 +785,17 @@ fn fitted_as_installed(
 /// test that sets a part of the image aside for itself starts from.
 pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
     laid_afresh(at, configuration, FittedWith::laying(laid));
+}
+
+/// [`laying`], its test image made again with every fitting `asked`
+/// names: what a test that needs more of its image than files over its
+/// root starts from.
+pub(crate) fn fitted_with(at: &Path, configuration: &Path, asked: &Fittings<'_>) {
+    let fitted = FittedWith {
+        fittings: *asked,
+        ..FittedWith::laying(&[])
+    };
+    laid_afresh(at, configuration, fitted);
 }
 
 /// [`laying`], the test image's kernel starting `SELinux` in `AppArmor`'s

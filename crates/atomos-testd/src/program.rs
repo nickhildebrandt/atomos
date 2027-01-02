@@ -221,6 +221,7 @@ fn verify(path: &str) -> ExitCode {
         reboot: REBOOT,
         nmcli: crate::routes::NETWORK_MANAGER,
         alone: &alone::MACHINE,
+        loads: crate::loads::Loads::default(),
         transcript: &transcript,
     };
     asked::serve(
@@ -269,6 +270,9 @@ struct Line<'a> {
     nmcli: &'a str,
     /// What marks a start alone, and reads a unit's state and start.
     alone: &'a alone::Machine<'a>,
+    /// The lines of the loads in a person's slice it started, kept until
+    /// each is stopped.
+    loads: crate::loads::Loads,
     /// What the daemon says its lines into.
     transcript: &'a transcript::Transcript,
 }
@@ -422,6 +426,15 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 woken::paused,
             ),
         )),
+        // A unit of the test's fittings started or stopped, by the
+        // machine's manager or a person's own (decision 0414, point 4).
+        asked::Command::Fitted(asked) => {
+            line.transcript.say(&crate::fitted::answered(
+                &asked,
+                crate::fitted::MANAGERS,
+                &mut line.loads,
+            ));
+        }
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => {
@@ -869,6 +882,7 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
         ["fill-memory"] => fill::fill_memory(
             optional::<PathBuf>(invocation, 0)?.as_deref(),
             invocation.value::<NonZeroUsize>(&command_line::HELD)?,
+            invocation.flag(&command_line::HELD_AS_ASKED),
         ),
         ["flood-syns"] => probe::forged::flood_syns(
             (address(invocation, 0)?, endpoint(invocation, 1)?),
@@ -1035,8 +1049,38 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // and what it reaches, asked there.
         manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(&rest)),
         manager::REACHED => exited(verb, manager::reached(&rest)),
-        _ => return Ok(None),
+        verb => match fitted_program(verb, &rest) {
+            Some(ended) => ended,
+            None => return Ok(None),
+        },
     }))
+}
+
+/// The program `verb` of a unit a test's fittings lay, on the process's
+/// standard output, or none where `verb` names none: a namespace's journal
+/// flooded by its unit, and what each file size of the journal costs a
+/// reader, measured from the units of the fitting of the journal's sizes
+/// (decisions 0094 and 0100); and a compositor taken over, the stand-in
+/// the fitting of one runs in the compositor's place in the person's
+/// session, one way of letting the console go (decision 0293, rule 2).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the unit that runs it on its standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn fitted_program(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    let out = &mut std::io::stdout().lock();
+    match verb {
+        atomos_test_world::fitted::FLOOD_VERB => Some(crate::journal_sizes::flood_verb(rest, out)),
+        atomos_test_world::fitted::MEASURE_VERB => Some(crate::journal_sizes::measure_verb(
+            rest,
+            &crate::journal_sizes::MACHINE,
+            out,
+        )),
+        atomos_test_world::fitted::TAKEN_OVER_VERB => {
+            Some(crate::taken_over::stand_in_verb(rest, out))
+        }
+        _ => None,
+    }
 }
 
 /// How a command the prober runs itself as ended: what `what` could not
@@ -1566,6 +1610,7 @@ pub(crate) mod tests {
             reboot: &["/nonexistent/systemctl", "reboot"],
             nmcli: "/nonexistent/nmcli",
             alone: &NOWHERE_ALONE,
+            loads: crate::loads::Loads::default(),
             transcript: &crate::transcript::Transcript::default(),
         };
         for command in [
@@ -1577,12 +1622,37 @@ pub(crate) mod tests {
             crate::asked::Command::Break("links:carries/ber-muc".to_owned()),
             crate::asked::Command::Mend("links:carries/ber-ham".to_owned()),
             crate::asked::Command::Ask("links:carries/ber-muc".to_owned()),
+            crate::asked::Command::Fitted(
+                crate::fitted::read("stop", "ada atomos-test-ballast.socket")
+                    .expect("a load of a person's"),
+            ),
         ] {
             super::on_the_line(command, &mut line);
         }
         assert_eq!(*restarted.borrow(), ["a.service", "refused.service"]);
         assert_eq!(line.stepping.marked(), None, "no journal, no mark");
         assert_eq!(line.rounds, 1, "no round was asked");
+    }
+
+    /// Verifies: decision 0414, point 2. Technique: partition -- each
+    /// program of a unit a test's fittings lay, asked with nothing it
+    /// takes, and a verb that is none of them. Oracle: specification.
+    /// The programs of the fittings' units are the daemon's verbs, each
+    /// ending as a failure where it is given nothing it takes.
+    #[test]
+    fn the_fittings_programs_are_its_verbs() {
+        for verb in [
+            atomos_test_world::fitted::FLOOD_VERB,
+            atomos_test_world::fitted::MEASURE_VERB,
+            atomos_test_world::fitted::TAKEN_OVER_VERB,
+        ] {
+            assert_eq!(
+                super::fitted_program(verb, &[]),
+                Some(std::process::ExitCode::FAILURE),
+                "{verb}"
+            );
+        }
+        assert_eq!(super::fitted_program("fill-memory", &[]), None);
     }
 
     /// Verifies: docs/boot/testd.md ("Asked on its line"): `ask`, `break`,
@@ -1639,6 +1709,7 @@ pub(crate) mod tests {
             reboot: &reboots,
             nmcli: "/nonexistent/nmcli",
             alone: &marks,
+            loads: crate::loads::Loads::default(),
             transcript: &crate::transcript::Transcript::default(),
         };
         // A round of its own: counted, and of no claim here.
@@ -1778,6 +1849,7 @@ pub(crate) mod tests {
             reboot: &["/nonexistent/systemctl", "reboot"],
             nmcli: nmcli.to_str().expect("a path in UTF-8"),
             alone: &NOWHERE_ALONE,
+            loads: crate::loads::Loads::default(),
             transcript: &transcript,
         };
         for command in [

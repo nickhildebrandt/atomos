@@ -12824,8 +12824,9 @@ these rules:
   The fixtures the acceptance tests put onto a booted machine over SSH --
   scripts and drop-ins written into `/run`, a service's configuration
   rewritten while it runs, a stand-in laid over a unit -- become declared
-  fittings of the test variant with 04-fixtureunits. No new test takes
-  any of these forms.
+  fittings of the test variant: 04-fixtureunits moves the first of them,
+  and what remains goes with 05-fixtureunits2. No new test takes any of
+  these forms.
 
 **Enforcement:** a way a Rust program starts another by §3's owner
 table (`ci/owners.tsv`), and a pause in Rust by §5d rule 44's refusals --
@@ -12840,8 +12841,8 @@ reads (02-benchtargets); the one agent and the lab fitting set by
 atomos-test-image's fittings and their digests (02-labagent); the
 injector's one place and the road (00-sessionroad, 03-qemudrive); nothing
 written onto a booted machine, by fixtures that exist only as fittings
-(04-fixtureunits); a delivered machine only read, by the read door's read
-services alone (01-readdoor, 03-atomosdebug).
+(04-fixtureunits, 05-fixtureunits2); a delivered machine only read, by
+the read door's read services alone (01-readdoor, 03-atomosdebug).
 
 ### Formal models of the protocols atomos composes
 

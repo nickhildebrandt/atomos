@@ -283,60 +283,10 @@ impl Legacy for Journal {
             problem: format!("a step with no number of days kept in it: {keep}"),
         })?;
         unconfigured(build.image)?;
-        let mut contents = String::from("[Journal]\n");
-        if pool.is_empty() {
-            contents.push_str("# No pool: the journal is lost at every boot.\nStorage=volatile\n");
-        } else {
-            let _ = writeln!(
-                contents,
-                "# Kept on the pool {pool}, in the dataset mounted here.\nStorage=persistent"
-            );
-        }
-        // journald's own defaults, said rather than inherited (Q-557, the
-        // owner, 2026-12-22): each person's entries in a file of their own,
-        // which they read -- where the journal is kept on a disk -- and no
-        // seal, which journald's sealing would only pretend (roadmap M4.123).
-        contents.push_str(
-            "# Kept on a disk, each person's entries are a file they read; administrators read all.\n\
-             SplitMode=uid\n\
-             # Not sealed: not tamper-evident until atomos seals the journal itself.\n\
-             Seal=no\n",
-        );
-        let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));
-        // The largest file journald writes: what the journal's room on a
-        // full pool was proven at, whose hash tables a rotation writes at
-        // once (`atomos_journal::room::FILE_MOST`).
-        let _ = write!(
-            contents,
-            "# Files no larger than the journal's room on a full pool was proven at.\n\
-             SystemMaxFileSize={}\n",
-            for_journald(FILE_MOST)
-        );
-        // journald's own default, said rather than inherited: what is kept is
-        // compressed where it is long enough to gain from it.
-        contents.push_str("Compress=yes\n");
-        // journald's own limit by age judges an entry by the clock as it
-        // read when the entry came, and is said to be none: the journal is
-        // kept for the security evidence's period by the clock as the time
-        // service set it, by
-        // atomos-time-retain-journal (decision 0295), file by file -- each
-        // written for a tenth of the days at most, and as many files as the
-        // days need for every journal.
-        let (file_for, files) = files_kept(days);
         if !pool.is_empty() {
             kept_in_memory_unless_mounted(build.image)?;
         }
-        let _ = write!(
-            contents,
-            "# Kept for retention.security_evidence by the clock as the time service set it, by\n\
-             # atomos-time-retain-journal: never by the clock as it read when an entry came.\n\
-             MaxRetentionSec=0\n\
-             # A file spans a tenth of those days at most: no entry outlives them by more.\n\
-             MaxFileSec={file_for}s\n\
-             # Files enough for those days in every journal and the most cut by size: none goes by count.\n\
-             SystemMaxFiles={files}\n\
-             RuntimeMaxFiles={files}\n"
-        );
+        let contents = configuration(pool, days);
         systemfile::install(
             build.image,
             &SystemFile {
@@ -599,6 +549,70 @@ fn kept_in_memory_unless_mounted(
             ],
         },
     )
+}
+
+/// journald's configuration as the module writes it for a machine whose
+/// journal is kept on the pool `pool` (none where it is empty) for `days`:
+/// where it is kept, each person's entries a file of their own, no seal,
+/// its room in memory, its files' size, compression, and no limit by age or
+/// by count but the days' own (`journald.conf(5)`). Its own function, so
+/// that a test that measures journald at another file size
+/// (`atomos-test-image`'s `Fitting::JournalSizes`) measures this
+/// configuration with that one setting changed, never a copy of it.
+#[must_use]
+pub fn configuration(pool: &str, days: u64) -> String {
+    let mut contents = String::from("[Journal]\n");
+    if pool.is_empty() {
+        contents.push_str("# No pool: the journal is lost at every boot.\nStorage=volatile\n");
+    } else {
+        let _ = writeln!(
+            contents,
+            "# Kept on the pool {pool}, in the dataset mounted here.\nStorage=persistent"
+        );
+    }
+    // journald's own defaults, said rather than inherited (Q-557, the
+    // owner, 2026-12-22): each person's entries in a file of their own,
+    // which they read -- where the journal is kept on a disk -- and no
+    // seal, which journald's sealing would only pretend (roadmap M4.123).
+    contents.push_str(
+        "# Kept on a disk, each person's entries are a file they read; administrators read all.\n\
+         SplitMode=uid\n\
+         # Not sealed: not tamper-evident until atomos seals the journal itself.\n\
+         Seal=no\n",
+    );
+    let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));
+    // The largest file journald writes: what the journal's room on a
+    // full pool was proven at, whose hash tables a rotation writes at
+    // once (`atomos_journal::room::FILE_MOST`).
+    let _ = write!(
+        contents,
+        "# Files no larger than the journal's room on a full pool was proven at.\n\
+         SystemMaxFileSize={}\n",
+        for_journald(FILE_MOST)
+    );
+    // journald's own default, said rather than inherited: what is kept is
+    // compressed where it is long enough to gain from it.
+    contents.push_str("Compress=yes\n");
+    // journald's own limit by age judges an entry by the clock as it
+    // read when the entry came, and is said to be none: the journal is
+    // kept for the security evidence's period by the clock as the time
+    // service set it, by
+    // atomos-time-retain-journal (decision 0295), file by file -- each
+    // written for a tenth of the days at most, and as many files as the
+    // days need for every journal.
+    let (file_for, files) = files_kept(days);
+    let _ = write!(
+        contents,
+        "# Kept for retention.security_evidence by the clock as the time service set it, by\n\
+         # atomos-time-retain-journal: never by the clock as it read when an entry came.\n\
+         MaxRetentionSec=0\n\
+         # A file spans a tenth of those days at most: no entry outlives them by more.\n\
+         MaxFileSec={file_for}s\n\
+         # Files enough for those days in every journal and the most cut by size: none goes by count.\n\
+         SystemMaxFiles={files}\n\
+         RuntimeMaxFiles={files}\n"
+    );
+    contents
 }
 
 /// For an entry kept `days`: how many seconds journald writes a file for

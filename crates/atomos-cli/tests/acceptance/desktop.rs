@@ -33,7 +33,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::building::{
-    build_from, enrolled_firmware, its_raw_disk, laying, on_the_road, signing_keys, started_from,
+    Fittings, build_from, enrolled_firmware, its_raw_disk, on_the_road, signing_keys, started_from,
 };
 use super::compositor::{self, CompositorEntry};
 use super::console_lines::logins_open;
@@ -227,7 +227,7 @@ pub(crate) fn a_desktop_machine_showing(
 }
 
 /// [`a_desktop_machine`], its test image laying `laid` over its root at
-/// boot ([`laying`]).
+/// boot ([`laying`](super::building::laying)).
 pub(crate) fn a_desktop_machine_laying(at: &Path, laid: &[Laid]) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built_laying(at, ("", ""), (laid, false));
     a_desktop_started_showing(
@@ -237,6 +237,26 @@ pub(crate) fn a_desktop_machine_laying(at: &Path, laid: &[Laid]) -> PoweredOn<De
         None,
         (key, PROCESSORS),
     )
+}
+
+/// The desktop machine built in `at` ([`a_desktop_built`]), `ada` logging
+/// in by `key`, its test image made again with every fitting `asked` names
+/// and its disk laid out afresh around it
+/// ([`fitted_with`](super::building::fitted_with)), started as at its first
+/// start: a machine of the same build with fittings of its own, never one
+/// changed while it runs (decision 0414, point 2).
+pub(crate) fn a_desktop_refitted(
+    at: &Path,
+    key: &Path,
+    asked: &super::building::Fittings<'_>,
+) -> PoweredOn<DesktopMachine> {
+    let configuration = at.join(
+        Path::new(BOUNDED_CONFIGURATION)
+            .file_name()
+            .expect("the machine's file's name"),
+    );
+    super::building::fitted_with(at, &configuration, asked);
+    a_desktop_started(at, at, key, PROCESSORS)
 }
 
 /// [`a_desktop_machine`], its start asking the attack round as well
@@ -341,7 +361,7 @@ pub(crate) fn a_desktop_machine_raised_with(
         ("", &the_desktop_raised()),
         packages,
         BOUNDED_LOCALE,
-        (&[], false),
+        (Fittings::NOTHING, false),
         None,
     );
     a_desktop_started(at, at, &key, PROCESSORS)
@@ -363,15 +383,27 @@ pub(crate) fn a_desktop_machine_raised(
 /// test asks of it, side by side -- and its test daemon handed the breaker
 /// of the claim that its start says at `warning` only what its list names
 /// ([`crate::acceptance::start_said::breaker`]): a line no list names, said
-/// at `warning` as the daemon begins.
+/// at `warning` as the daemon begins. Its test image lays the loads a test
+/// lays in the person's slice as well
+/// (`atomos_test_image::fitting::Fitting::SessionLoads`): the ballast of the
+/// breakers of the memory budgets.
 pub(crate) fn a_desktop_machine_raised_asking_broken(
     at: &Path,
     asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built_laying(
+    let asked = Fittings {
+        laid: &[asked_of_the_compositor(asked)],
+        session_loads: &[atomos_test_image::fitting::SessionLoad::Ballast],
+        ..Fittings::NOTHING
+    };
+    let raised = the_desktop_raised();
+    let key = a_desktop_built_of(
         at,
-        ("", &the_desktop_raised()),
-        (&[asked_of_the_compositor(asked)], false),
+        ("", &raised),
+        &["socat"],
+        BOUNDED_LOCALE,
+        (asked, false),
+        None,
     );
     a_desktop_started_showing(
         at,
@@ -425,27 +457,45 @@ pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
         (choice, ""),
         &["socat"],
         BOUNDED_LOCALE,
-        (&[], false),
+        (Fittings::NOTHING, false),
         None,
     )
 }
 
 /// [`a_desktop_built_choosing`], its machine's file given the blocks
 /// `beside`, its test image laying `laid` over its root at boot where there
-/// is anything to lay ([`laying`]), and where `road` declaring its daemon
-/// the session's test agent ([`on_the_road`]).
+/// is anything to lay ([`laying`](super::building::laying)), and where
+/// `road` declaring its daemon the session's test agent ([`on_the_road`]).
 pub(crate) fn a_desktop_built_laying(
     at: &Path,
     (choice, beside): (&str, &str),
-    laid: (&[Laid], bool),
+    (laid, road): (&[Laid], bool),
 ) -> PathBuf {
-    a_desktop_built_of(at, (choice, beside), &["socat"], BOUNDED_LOCALE, laid, None)
+    let asked = Fittings {
+        laid,
+        ..Fittings::NOTHING
+    };
+    a_desktop_built_of(
+        at,
+        (choice, beside),
+        &["socat"],
+        BOUNDED_LOCALE,
+        (asked, road),
+        None,
+    )
 }
 
 /// [`a_desktop_built`], with `packages` installed: the configuration's
 /// own list, `socat` among them for the tests' hostile clients.
 pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
-    a_desktop_built_of(at, ("", ""), packages, BOUNDED_LOCALE, (&[], false), None)
+    a_desktop_built_of(
+        at,
+        ("", ""),
+        packages,
+        BOUNDED_LOCALE,
+        (Fittings::NOTHING, false),
+        None,
+    )
 }
 
 /// [`a_desktop_built`], with a second person, `second`, who logs in by
@@ -457,35 +507,42 @@ pub(crate) fn a_desktop_built_beside(at: &Path, second: &str) -> (PathBuf, PathB
         ("", ""),
         &["socat"],
         BOUNDED_LOCALE,
-        (&[], false),
+        (Fittings::NOTHING, false),
         Some(second),
     );
     (key, at.join(format!("key-{second}")))
 }
 
 /// The locale the bounded fixture writes.
-const BOUNDED_LOCALE: &str = "C.UTF-8";
+pub(super) const BOUNDED_LOCALE: &str = "C.UTF-8";
 
 /// [`a_desktop_built`], its locale `locale` in place of the bounded
 /// fixture's: the language its person's session speaks.
 pub(crate) fn a_desktop_built_in(at: &Path, locale: &str) -> PathBuf {
-    a_desktop_built_of(at, ("", ""), &["socat"], locale, (&[], false), None)
+    a_desktop_built_of(
+        at,
+        ("", ""),
+        &["socat"],
+        locale,
+        (Fittings::NOTHING, false),
+        None,
+    )
 }
 
 /// [`a_desktop_built`], its desktop block saying `choice` of its
 /// applications, its machine's file given the blocks `beside`, with
-/// `packages` installed, its locale `locale`, and its test image laying
-/// `laid` over its root at boot where there is anything to lay
-/// ([`laying`]), and where `road` declaring its daemon the session's test
-/// agent ([`on_the_road`]); and `second`, where it names one, a second
+/// `packages` installed, its locale `locale`, and its test image made again
+/// with every fitting `asked` names where it names any
+/// ([`fitted_with`](super::building::fitted_with)), and where `road`
+/// declaring its daemon the session's test agent ([`on_the_road`]); and `second`, where it names one, a second
 /// person who logs in by SSH alone, by a key made at `key-<second>`
 /// ([`a_desktop_built_beside`]).
-fn a_desktop_built_of(
+pub(super) fn a_desktop_built_of(
     at: &Path,
     (choice, beside): (&str, &str),
     packages: &[&str],
     locale: &str,
-    (laid, road): (&[Laid], bool),
+    (asked, road): (Fittings<'_>, bool),
     second: Option<&str>,
 ) -> PathBuf {
     let key = at.join("key");
@@ -506,8 +563,8 @@ fn a_desktop_built_of(
     its_raw_disk(at);
     if road {
         on_the_road(at, &configuration);
-    } else if !laid.is_empty() {
-        laying(at, &configuration, laid);
+    } else if asked.any() {
+        super::building::fitted_with(at, &configuration, &asked);
     }
     key
 }
@@ -1965,16 +2022,18 @@ pub(crate) fn below_the_bar(picture: &Picture, bar: usize) -> Picture {
 /// no app, as GNOME's login opens none, and any an earlier step left open
 /// is stopped -- the desktop rests five minutes before every process of
 /// the machine is read, as root with `root`'s key.
-pub(crate) fn the_desktop_at_rest(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+pub(crate) fn the_desktop_at_rest(machine: &mut Machine, port: u16, (key, root): (&Path, &Path)) {
     let budgets = memory_budgets::budgets();
     let ask = |script: &str, what: &str| as_ada(port, key, script, what);
     let read = |when: &str| readout(port, root, when);
     let as_root = |script: &str| super::pooled::as_root(port, root, script);
-    let stopped = || {
+    let stopped = |machine: &Machine| {
         every_app_stopped(machine, port, key);
     };
     until_logged_in(machine, port, key);
-    memory_budgets::the_desktop_s_memory_at_rest(&budgets, &ask, &as_root, &read, &stopped);
+    memory_budgets::the_desktop_s_memory_at_rest(
+        &budgets, machine, &ask, &as_root, &read, &stopped,
+    );
 }
 
 /// The connection kept for `ada`'s logins over SSH ended, and its server on
@@ -2008,7 +2067,7 @@ fn her_logins_over_ssh_ended(machine: &Machine, port: u16) {
 /// naming each that was drawn otherwise ([`drawn_otherwise`]), so that one
 /// run shows every picture a change moved.
 pub(crate) fn every_app_draws(
-    machine: &Machine,
+    machine: &mut Machine,
     port: u16,
     (key, root): (&Path, &Path),
     screens: &Path,
@@ -2021,7 +2080,7 @@ pub(crate) fn every_app_draws(
     every_app_stopped(machine, port, key);
     no_app_runs(port, key, "an app runs before the first is opened");
     her_logins_over_ssh_ended(machine, port);
-    memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
+    memory_budgets::the_session_s_memory(&budgets, machine, &ask, &as_root, &read);
     the_apps_found_are_the_kit_s(&as_root);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     let apps = atomos_programs::desktop()
@@ -2092,7 +2151,13 @@ pub(crate) fn every_app_draws(
             });
         }
         // The breakers once, on the first app.
-        memory_budgets::an_app_s_memory(&budgets, (app, &unit), index == 0, &ask, &read);
+        memory_budgets::an_app_s_memory(
+            &budgets,
+            (&mut *machine, app, &unit),
+            index == 0,
+            &ask,
+            &read,
+        );
         as_ada(
             port,
             key,

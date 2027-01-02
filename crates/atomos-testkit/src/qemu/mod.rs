@@ -50,6 +50,8 @@ mod said;
 
 pub mod probe_data;
 
+mod fitted;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;

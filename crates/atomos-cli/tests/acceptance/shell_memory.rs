@@ -31,6 +31,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
+use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::{Button, Picture};
 
@@ -87,18 +88,15 @@ pub(crate) struct Drawing {
     /// Its name in the readout.
     pub(crate) name: &'static str,
     /// The variables the shell's parts are started with on top of their
-    /// units', by a drop-in in `/run`.
+    /// units', by a drop-in over each that the test image lays
+    /// ([`Drawing::laid`]).
     pub(crate) shell: &'static [(&'static str, &'static str)],
-    /// The variables the person's service manager starts the apps with on
-    /// top (`systemctl --user set-environment`).
-    pub(crate) apps: &'static [(&'static str, &'static str)],
     /// Whether the parts may map memory writable and executable, which
     /// llvmpipe's compiler needs (`MemoryDenyWriteExecute=no`): for the
     /// measurement alone.
     pub(crate) executable: bool,
     /// Whether the compositor is set to draw so too -- its variables and
-    /// its memory -- and the session started again with it, the apps
-    /// opened again after it.
+    /// its memory --, by the same drop-in over the session's unit.
     pub(crate) compositor: bool,
     /// How long the idle session is watched.
     pub(crate) idle: Duration,
@@ -112,7 +110,6 @@ pub(crate) struct Drawing {
 pub(crate) const AS_THE_IMAGE: Drawing = Drawing {
     name: "as the image sets it",
     shell: &[],
-    apps: &[],
     executable: false,
     compositor: false,
     idle: Duration::from_secs(600),
@@ -125,7 +122,6 @@ pub(crate) const AS_THE_IMAGE: Drawing = Drawing {
 pub(crate) const ALL_ON_LLVMPIPE: Drawing = Drawing {
     name: "llvmpipe for the compositor and the shell",
     shell: &[("GALLIUM_DRIVER", "llvmpipe")],
-    apps: &[],
     executable: true,
     compositor: true,
     idle: Duration::from_secs(120),
@@ -137,12 +133,49 @@ pub(crate) const ALL_ON_LLVMPIPE: Drawing = Drawing {
 pub(crate) const LLVMPIPE: Drawing = Drawing {
     name: "GL on llvmpipe for the shell",
     shell: &[("GSK_RENDERER", "gl"), ("GALLIUM_DRIVER", "llvmpipe")],
-    apps: &[],
     executable: true,
     compositor: false,
     idle: Duration::from_secs(60),
     repeats: 40,
 };
+
+impl Drawing {
+    /// What the test image lays over the root for the run, so that the
+    /// machine starts drawn as the run asks -- never a unit's configuration
+    /// rewritten while it runs (decision 0414, point 2): a drop-in over
+    /// each of the shell's parts' units, and over the session's where the
+    /// compositor draws so too, with its variables -- the drawing unit's
+    /// file set aside, which systemd reads after every `Environment=` and so
+    /// would override the run's -- and, where the parts map memory writable
+    /// and executable, that.
+    pub(crate) fn laid(&self) -> Vec<Laid> {
+        let mut laid = Vec::new();
+        if !self.shell.is_empty() || self.executable {
+            let mut lines = String::from(
+                "# Written by atomos for a test: the session drawn as a measurement asks.\n\
+                 [Service]\nEnvironmentFile=\n",
+            );
+            for (variable, value) in self.shell {
+                let _ = writeln!(lines, "Environment={variable}={value}");
+            }
+            if self.executable {
+                lines.push_str("MemoryDenyWriteExecute=no\n");
+            }
+            let units = atomos_programs::SHELL_PARTS
+                .iter()
+                .map(|part| atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
+                .chain(self.compositor.then(|| "atomos-desktop.service".to_owned()));
+            for unit in units {
+                let path = format!("/etc/systemd/system/{unit}.d/96-atomos-test-drawing.conf");
+                laid.push(
+                    Laid::file(&path, 0o644, lines.clone().into_bytes())
+                        .unwrap_or_else(|why| panic!("{path}: {why}")),
+                );
+            }
+        }
+        laid
+    }
+}
 
 /// The kinds of mapping of a process's `smaps`, summed per kind by `mawk`:
 /// its rows `<kind> vmas <n> rss <kB> anon <kB> huge <kB>` -- the last
@@ -202,6 +235,35 @@ MESA_LOADER_DRIVER_OVERRIDE)=' | tr '\\n' ' ')\"; \
          echo \"  anonymous executable $(mawk '$2 ~ /x/ && NF < 6' /proc/$pid/maps | wc -l)\"; \
          else echo \"{name} not running\"; fi; "
     )
+}
+
+/// Where the machine is not drawn as `drawing` asks, by what it says of
+/// itself: each of `units` -- the shell's parts, and the compositor where
+/// the drawing sets it too -- as [`drawn_with`] reads it, `drawn`, not
+/// started with each of the drawing's variables. A fitting that did not
+/// take hold -- a drop-in another file of the image shadows -- would
+/// otherwise measure the image as it ships, and stay green.
+fn not_drawn_as_asked(drawing: &Drawing, units: &[String], drawn: &str) -> Vec<String> {
+    let mut astray = Vec::new();
+    for unit in units {
+        let said = drawn.lines().find_map(|line| {
+            line.strip_prefix(unit.as_str())?
+                .strip_prefix(" pid ")?
+                .split_once(" draws with:")
+                .map(|(_, variables)| variables.trim())
+        });
+        let Some(variables) = said else {
+            astray.push(format!("{unit}: not read running"));
+            continue;
+        };
+        for (variable, value) in drawing.shell {
+            let asked = format!("{variable}={value}");
+            if !variables.split_whitespace().any(|set| set == asked) {
+                astray.push(format!("{unit}: started without {asked}: {variables}"));
+            }
+        }
+    }
+    astray
 }
 
 /// The processes read: each part of the shell by its unit, the
@@ -289,113 +351,6 @@ impl Sampler<'_> {
     }
 }
 
-/// The shell's `parts` and the apps set to draw as `drawing` says, each
-/// started again: the parts by a drop-in in `/run`, the apps by their
-/// service manager's environment.
-fn drawn_as(
-    machine: &Machine,
-    (port, key, root): (u16, &Path, &Path),
-    parts: &[String],
-    drawing: &Drawing,
-) {
-    if !drawing.shell.is_empty() || drawing.executable {
-        // The drawing unit's file set aside, which systemd reads after
-        // every `Environment=` and so would override the run's.
-        let mut lines = String::from("[Service]\\nEnvironmentFile=\\n");
-        for (variable, value) in drawing.shell {
-            let _ = write!(lines, "Environment={variable}={value}\\n");
-        }
-        if drawing.executable {
-            lines.push_str("MemoryDenyWriteExecute=no\\n");
-        }
-        let session = "atomos-desktop.service".to_owned();
-        let units: Vec<&String> = parts
-            .iter()
-            .chain(drawing.compositor.then_some(&session))
-            .collect();
-        for unit in &units {
-            as_root(
-                port,
-                root,
-                &format!(
-                    "mkdir -p /run/systemd/system/{unit}.d && printf '{lines}' \
-                     > /run/systemd/system/{unit}.d/50-drawing.conf"
-                ),
-            );
-        }
-        // Her apps closed before the compositor they draw on goes.
-        if drawing.compositor {
-            as_ada(
-                port,
-                key,
-                &format!(
-                    "systemctl --user stop {}",
-                    super::desktop::quoted(&super::desktop::app_units())
-                ),
-                "the apps could not be closed",
-            );
-        }
-        // The session started again restarts its parts, which it upholds.
-        let restarted = if drawing.compositor {
-            vec![&session]
-        } else {
-            units
-        };
-        as_root(
-            port,
-            root,
-            &format!(
-                "systemctl daemon-reload && systemctl restart {}",
-                restarted
-                    .iter()
-                    .map(|unit| unit.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-        );
-        // Her apps opened again once the session started again for the
-        // new compositor, each by its name on the session bus: an app
-        // opened before that compositor serves would end, finding no
-        // display, and stay closed.
-        if drawing.compositor {
-            super::desktop_apps::the_session_started(port, key);
-            super::desktop_apps::opened(port, key, &super::desktop::app_identifiers());
-        }
-    }
-    if !drawing.apps.is_empty() {
-        let set: Vec<String> = drawing
-            .apps
-            .iter()
-            .map(|(variable, value)| format!("{variable}={value}"))
-            .collect();
-        // Closed, and opened again by their names on the session bus, so
-        // that each starts in the environment set.
-        let units: Vec<String> = APPS
-            .iter()
-            .map(|app| atomos_app_id::app_unit(app))
-            .collect();
-        as_ada(
-            port,
-            key,
-            &format!(
-                "systemctl --user set-environment {} && systemctl --user stop {} && {}",
-                set.join(" "),
-                super::desktop::quoted(&units),
-                super::desktop_apps::activations(&APPS)
-            ),
-            "the apps could not be set to draw otherwise",
-        );
-    }
-    // Every app of the kit opened and running, and the session's windows
-    // drawn again over its background: waited for, not waited to settle,
-    // as every app of the kit is open and the System Monitor's graphs,
-    // where no wider window lies above it, show, redrawn each second.
-    super::desktop_apps::every_app_opened(machine, port, key);
-    super::desktop::first_screen_that(machine, "the session's apps drawn again", |picture| {
-        picture.share_of(BACKGROUND, 2) < 0.95
-    });
-}
-
 /// The time from `began` until `region` of the screen differs from
 /// `before` in a third of its pixels at least: the drawing a key or a
 /// click asked for shown.
@@ -433,22 +388,42 @@ fn screen(machine: &Machine) -> Picture {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// [`the_shell_s_memory_measured`] on the desktop machine built in `at`,
+/// its test image laying what `drawing` asks ([`Drawing::laid`]), started
+/// drawn so, root's key at `keys/ssh-root` beneath `at`.
+pub(crate) fn the_shell_s_memory_measured_in(at: &Path, drawing: &Drawing) {
+    let desktop = super::desktop::a_desktop_machine_laying(at, &drawing.laid()).session();
+    the_shell_s_memory_measured(
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
+        drawing,
+    );
+}
+
 /// The shell's memory measured through the idle session and each action
 /// repeated, with every app of the kit opened and running -- each by its
-/// name on the session bus, as a launcher opens it -- the shell and the
-/// apps drawn as `drawing` says ([`drawn_as`]).
-pub(crate) fn the_shell_s_memory_measured(
+/// name on the session bus, as a launcher opens it -- on a machine started
+/// drawn as `drawing` says, by what its test image laid
+/// ([`Drawing::laid`]).
+fn the_shell_s_memory_measured(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
     drawing: &Drawing,
 ) {
+    // Every app of the kit opened and running, and the session's windows
+    // drawn over its background: waited for, not waited to settle, as every
+    // app of the kit is open and the System Monitor's graphs, where no
+    // wider window lies above it, show, redrawn each second.
     super::desktop_apps::every_app_opened(machine, port, key);
+    super::desktop::first_screen_that(machine, "the session's apps drawn", |picture| {
+        picture.share_of(BACKGROUND, 2) < 0.95
+    });
     let parts: Vec<String> = atomos_programs::SHELL_PARTS
         .iter()
         .map(|part| atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
         .collect();
-    drawn_as(machine, (port, key, root), &parts, drawing);
     let uid = as_root(port, root, "id -u ada").trim().to_owned();
     let slice = atomos_peer::unit::session_slice(
         uid.parse()
@@ -472,10 +447,8 @@ pub(crate) fn the_shell_s_memory_measured(
         last: None,
     };
     println!("{READ} drawing {}", drawing.name);
-    println!(
-        "{READ} drawn with, at the start\n{}",
-        as_root(port, root, &drawn)
-    );
+    let at_the_start = as_root(port, root, &drawn);
+    println!("{READ} drawn with, at the start\n{at_the_start}");
     // Transparent huge pages as the kernel is set: what of a sparse heap
     // a huge page fills, and what khugepaged collapses while it idles.
     let huge = as_root(
@@ -485,6 +458,22 @@ pub(crate) fn the_shell_s_memory_measured(
          khugepaged/max_ptes_none khugepaged/scan_sleep_millisecs khugepaged/pages_to_scan",
     );
     println!("{READ} transparent huge pages\n{huge}");
+    let drawn_units: Vec<String> = parts
+        .iter()
+        .cloned()
+        .chain(
+            drawing
+                .compositor
+                .then(|| "atomos-desktop.service".to_owned()),
+        )
+        .collect();
+    let astray = not_drawn_as_asked(drawing, &drawn_units, &at_the_start);
+    assert!(
+        astray.is_empty(),
+        "the machine is not drawn as {} asks -- its fitting did not take hold:\n{}",
+        drawing.name,
+        astray.join("\n")
+    );
     sampler.idle("idle", drawing.idle);
     the_openings(machine, (port, root), &mut sampler, (drawing, &drawn));
     her_setting(port, key, SECONDS, Setting::Boolean(true));
@@ -614,4 +603,44 @@ fn an_app_again_and_again(
         )]
         std::thread::sleep(Duration::from_secs(1));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AS_THE_IMAGE, LLVMPIPE, not_drawn_as_asked};
+
+    /// Verifies: decision 0414, point 2. Technique: partition -- each
+    /// drawing as the machine reads it drawn so, and each with its fitting
+    /// not taken hold: a part started without a variable, a part not
+    /// running. Oracle: the drawings' own variables.
+    #[test]
+    fn a_drawing_that_did_not_take_hold_is_named_and_one_that_did_is_not() {
+        let parts = ["atomos-shell-panel.service".to_owned()];
+        let drawn_on_llvmpipe = "atomos-shell-panel.service pid 812 draws with: \
+                                 GSK_RENDERER=gl GALLIUM_DRIVER=llvmpipe \n  libgallium 3\n";
+        let shipped = "atomos-shell-panel.service pid 812 draws with:\n  libgallium 0\n";
+        assert_eq!(
+            not_drawn_as_asked(&LLVMPIPE, &parts, drawn_on_llvmpipe),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            not_drawn_as_asked(&AS_THE_IMAGE, &parts, shipped),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            not_drawn_as_asked(&LLVMPIPE, &parts, shipped),
+            [
+                "atomos-shell-panel.service: started without GSK_RENDERER=gl: ",
+                "atomos-shell-panel.service: started without GALLIUM_DRIVER=llvmpipe: ",
+            ]
+        );
+        assert_eq!(
+            not_drawn_as_asked(
+                &LLVMPIPE,
+                &parts,
+                "atomos-shell-panel.service not running\n"
+            ),
+            ["atomos-shell-panel.service: not read running"]
+        );
+    }
 }

@@ -91,9 +91,9 @@ use crate::acceptance::desktop_served::{
 };
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
-    the_console_race_built, the_console_stays_its_holder_s,
-    the_graphics_device_is_the_compositor_s_alone, the_holder_followed_the_session_s_asked_stop,
-    the_undriven_graphics_rule_reads_in_udev,
+    every_compositor_taken_over_holds_the_console, the_console_race_built,
+    the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
+    the_holder_followed_the_session_s_asked_stop, the_undriven_graphics_rule_reads_in_udev,
 };
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
@@ -455,11 +455,8 @@ fn the_shell_s_memory_through_a_session_measured() {
     // mapping, every ten seconds, through ten idle minutes and each action
     // repeated 200 times, GTK and Mesa drawing as the image sets them.
     let at = workspace();
-    let desktop = a_desktop_machine(&at).session();
-    acceptance::shell_memory::the_shell_s_memory_measured(
-        &desktop.machine,
-        desktop.port,
-        (&desktop.key, &at.join("keys/ssh-root")),
+    acceptance::shell_memory::the_shell_s_memory_measured_in(
+        &at,
         &acceptance::shell_memory::AS_THE_IMAGE,
     );
 }
@@ -471,11 +468,8 @@ fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measu
     // The compositor and the shell on Mesa's llvmpipe, briefly: the
     // compositor's processor time and the parts' frames there.
     let at = workspace();
-    let desktop = a_desktop_machine(&at).session();
-    acceptance::shell_memory::the_shell_s_memory_measured(
-        &desktop.machine,
-        desktop.port,
-        (&desktop.key, &at.join("keys/ssh-root")),
+    acceptance::shell_memory::the_shell_s_memory_measured_in(
+        &at,
         &acceptance::shell_memory::ALL_ON_LLVMPIPE,
     );
 }
@@ -487,11 +481,8 @@ fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
     // The shell drawn by GSK's GL renderer on Mesa's llvmpipe in place of
     // softpipe, briefly: what of the shell's memory is softpipe's.
     let at = workspace();
-    let desktop = a_desktop_machine(&at).session();
-    acceptance::shell_memory::the_shell_s_memory_measured(
-        &desktop.machine,
-        desktop.port,
-        (&desktop.key, &at.join("keys/ssh-root")),
+    acceptance::shell_memory::the_shell_s_memory_measured_in(
+        &at,
         &acceptance::shell_memory::LLVMPIPE,
     );
 }
@@ -1244,10 +1235,11 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
     // ballast past its row.
     let at = workspace();
     // The session is handed out after the claims' summary (M0.455).
-    let desktop = a_desktop_machine(&at).session();
+    // Its test image lays the ballast the breaker starts in ada's slice.
+    let mut desktop = acceptance::desktop_memory::a_desktop_machine_loaded(&at).session();
     it_handed_over(&plain(&desktop.machine.said()));
     acceptance::desktop::the_desktop_at_rest(
-        &desktop.machine,
+        &mut desktop.machine,
         desktop.port,
         (&desktop.key, &at.join("keys/ssh-root")),
     );
@@ -1375,7 +1367,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop_shell::a_new_session_starts_every_component_afresh(port, &root, shell);
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
-    every_app_draws(&machine, port, (&key, &root), &at.directory("screens"));
+    every_app_draws(&mut machine, port, (&key, &root), &at.directory("screens"));
     an_ended_app_leaves_no_picture(&machine, port, &key);
     acceptance::desktop_menus::a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         &machine,
@@ -1551,7 +1543,10 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
     let _machines = qemu::declared(desktops(1, Display::Vga));
     // Rule 2's console (decision 0293), on a machine of its own after its
     // first login, as it ends the session: the console held against every
-    // way her processes took it, and the session ended with its holder.
+    // way her processes took it, and the session ended with its holder --
+    // then, the same build, once for each way of a compositor taken over,
+    // on a machine whose test image runs the daemon's stand-in in the
+    // compositor's place from its start (decision 0414, point 2).
     let at = workspace();
     let console_race = the_console_race_built(&at);
     let DesktopMachine {
@@ -1566,6 +1561,7 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    every_compositor_taken_over_holds_the_console(&at, (&key, &root), &console_race);
 }
 
 /// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s

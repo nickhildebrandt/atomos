@@ -23,9 +23,8 @@
 //!   it holds no block a measured build finds;
 //! - `ATOMOS_SLOT_READS_PROGRAMS`: the programs started cold, apart by
 //!   spaces, each as `read-cost` reads a start (`docs/boot/testd.md`): run
-//!   to its end, `<path>[,<argument>]...`; a service to its readiness,
-//!   `service:<unit>`; or a program of a person's session to its first
-//!   window's first frame, `window:<person>:<path>[,<argument>]...`;
+//!   to its end, `<path>[,<argument>]...`; or a service to its readiness,
+//!   `service:<unit>`;
 //! - `ATOMOS_SLOT_READS_BUILDS` and `ATOMOS_SLOT_READS_BOOTS`, five each
 //!   where unset, and `ATOMOS_SLOT_READS_READS`, 2,048.
 //!

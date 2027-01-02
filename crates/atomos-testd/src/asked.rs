@@ -145,6 +145,11 @@ pub(crate) enum Command {
     /// the daemon's own, killed while it is down, and how it ended said
     /// ([`crate::opening::abandon`]).
     Abandon(String),
+    /// `start <unit>`, `stop <unit>`, and either with an account before the
+    /// unit: a unit of the test's fittings started or stopped by the
+    /// machine's service manager, or by the person's own
+    /// ([`crate::fitted`]; decision 0414, point 4).
+    Fitted(crate::fitted::Asked),
 }
 
 /// What a line asks of the leases the prober's DHCP servers hand
@@ -315,6 +320,7 @@ pub(crate) fn answered(
         | Command::Lookup(..)
         | Command::Woken(..)
         | Command::Step(_)
+        | Command::Fitted(_)
         // Answered before: by the long run's sampling, and a lease's name
         // answered still once the resolver was reloaded, asked once the
         // prober holds it (decision 0076).
@@ -347,6 +353,26 @@ fn of_a_network(word: &str, rest: &str) -> Option<Command> {
     }
 }
 
+/// What a `lookup` asks after its word (`rest`): a destination, or a
+/// destination, the interface it arrives on and its source, `-` for none.
+fn lookup(rest: &str) -> Option<Command> {
+    match rest.split(' ').collect::<Vec<_>>()[..] {
+        [destination] => Some(Command::Lookup(destination.parse().ok()?, None)),
+        [destination, arriving, source] if !arriving.is_empty() => Some(Command::Lookup(
+            destination.parse().ok()?,
+            Some((
+                arriving.to_owned(),
+                if source == "-" {
+                    None
+                } else {
+                    Some(source.parse().ok()?)
+                },
+            )),
+        )),
+        _ => None,
+    }
+}
+
 /// What `line` asks for, if anything: a word, and an id after it where the
 /// word takes one.
 pub(crate) fn command(line: &str) -> Option<Command> {
@@ -372,21 +398,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
         Some((word @ ("unrule" | "unroute" | "rule" | "up-first" | "lost"), rest)) => {
             of_a_network(word, rest)
         }
-        Some(("lookup", rest)) => match rest.split(' ').collect::<Vec<_>>()[..] {
-            [destination] => Some(Command::Lookup(destination.parse().ok()?, None)),
-            [destination, arriving, source] if !arriving.is_empty() => Some(Command::Lookup(
-                destination.parse().ok()?,
-                Some((
-                    arriving.to_owned(),
-                    if source == "-" {
-                        None
-                    } else {
-                        Some(source.parse().ok()?)
-                    },
-                )),
-            )),
-            _ => None,
-        },
+        Some(("lookup", rest)) => lookup(rest),
         Some(("woken", rest)) => {
             let (unit, seconds) = rest.split_once(' ')?;
             if !crate::woken::named(unit) {
@@ -433,6 +445,10 @@ pub(crate) fn command(line: &str) -> Option<Command> {
         Some((atomos_test_world::coverage::WORD, _)) => {
             atomos_test_world::coverage::read_ask(line).map(Command::Coverage)
         }
+        Some((
+            word @ (atomos_test_world::answer::START | atomos_test_world::answer::STOP),
+            rest,
+        )) => crate::fitted::read(word, rest).map(Command::Fitted),
         Some((word, id)) if !id.is_empty() && !id.contains(char::is_whitespace) => {
             let id = id.to_owned();
             match word {
@@ -937,6 +953,11 @@ mod tests {
                 Some(Command::Reloaded(
                     "atomos-reloaded.lan.example.org".to_owned()
                 )),
+                crate::fitted::read("start", "atomos-test-flood@atomos-test-8mib.service")
+                    .map(Command::Fitted),
+                crate::fitted::read("start", "ada atomos-test-ballast.socket 512")
+                    .map(Command::Fitted),
+                crate::fitted::read("stop", "ada atomos-test-ballast.socket").map(Command::Fitted),
             ]
         );
     }

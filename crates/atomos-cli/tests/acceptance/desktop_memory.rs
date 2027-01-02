@@ -43,10 +43,11 @@ use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
+use super::building::Fittings;
 use super::console_lines::line_said_after;
 use super::desktop::{
-    DesktopMachine, app_identifiers, as_ada, every_app_stopped, first_screen_that, quoted, settled,
-    unit_property,
+    BOUNDED_LOCALE, DesktopMachine, PROCESSORS, a_desktop_built_of, a_desktop_started,
+    app_identifiers, as_ada, every_app_stopped, first_screen_that, quoted, settled, unit_property,
 };
 use super::desktop_apps::every_app_opened;
 use super::login::{Anew, HeldLogin, logged_in, logged_in_anew, logged_in_as, output_as};
@@ -84,6 +85,28 @@ const LAYERS: &str = "base.slice base.slice/*.slice workload.slice workload.slic
 /// lines of what it holds and what was taken from it.
 const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swap.peak \
                        memory.min memory.low memory.max memory.swap.max memory.events";
+
+/// [`a_desktop_machine`](super::desktop::a_desktop_machine), its test image
+/// laying the loads a test lays in the person's slice
+/// (`atomos_test_image::fitting::Fitting::SessionLoads`): the ballast of the
+/// breakers of the memory budgets.
+pub(crate) fn a_desktop_machine_loaded(at: &Path) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_of(
+        at,
+        ("", ""),
+        &["socat"],
+        BOUNDED_LOCALE,
+        (
+            Fittings {
+                session_loads: &[atomos_test_image::fitting::SessionLoad::Ballast],
+                ..Fittings::NOTHING
+            },
+            false,
+        ),
+        None,
+    );
+    a_desktop_started(at, at, &key, PROCESSORS)
+}
 
 /// Everything the kernel says of the memory now, as root reads it: printed
 /// under `READ memory <when>`, and answered. Beside the control groups,

@@ -124,6 +124,9 @@ static ROOT: Command = Command {
         &DRAFT_WRITES,
         &TRACE_REST,
         &HOLD_ACCESSIBILITY_BUS,
+        &FLOOD_JOURNAL,
+        &MEASURE_JOURNALS,
+        &STAND_IN_COMPOSITOR,
         &XDP_UNCARRY,
         &UNLINK,
         &VXLAN,
@@ -973,7 +976,7 @@ pub static FLOOD_ANNOUNCEMENTS: Command = Command {
 pub static READ_COST: Command = Command {
     description: "Times what reading the files under UNDER costs, READS reads in an order SEED \
                   draws, and each START cold -- a program to its end, a service to its \
-                  readiness, a window to its first frame -- and writes it to REPORT.",
+                  readiness -- and writes it to REPORT.",
     operands: &[
         Operand::new(
             Argument::new("UNDER", Kind::Path),
@@ -998,7 +1001,7 @@ pub static READ_COST: Command = Command {
         Operand::new(
             Argument::new("START", Kind::Text).read_as::<Started>(),
             Arity::Any,
-            "PROGRAM[,ARGUMENT]..., service:UNIT or window:PERSON:PROGRAM[,ARGUMENT]...",
+            "PROGRAM[,ARGUMENT]... or service:UNIT",
         ),
     ],
     exits: &EXITS,
@@ -1072,13 +1075,22 @@ pub static HELD: Flag = Flag::long(
 )
 .takes(Argument::new("MEBIBYTES", Kind::Number).read_as::<NonZeroUsize>());
 
-/// `fill-memory [--held=MEBIBYTES | FILE]`.
+/// `fill-memory --held-as-asked`.
+pub static HELD_AS_ASKED: Flag = Flag::long(
+    "held-as-asked",
+    "hold as many MiB of its own memory as root asks on its standard input, one line, until \
+     stopped or until that input ends: a person's ballast, started by her own manager on the \
+     daemon's line",
+);
+
+/// `fill-memory [--held=MEBIBYTES | --held-as-asked | FILE]`.
 pub static FILL_MEMORY: Command = Command {
     description: "Fills its own memory until stopped or killed -- as much as --held says and no \
-                  more, where it is given -- or FILE, of a file system in memory, until the file \
-                  system refuses it: the memory bombs' attacks. A file and --held together are \
-                  refused.",
-    flags: &[&HELD],
+                  more, or as much as root asks with --held-as-asked, where either is given -- \
+                  or FILE, of a file system in memory, until the file system refuses it: the \
+                  memory bombs' attacks and a person's ballast. Any two of a file, --held and \
+                  --held-as-asked are refused.",
+    flags: &[&HELD, &HELD_AS_ASKED],
     operands: &[Operand::new(
         Argument::new("FILE", Kind::Path),
         Arity::Optional,
@@ -1435,6 +1447,30 @@ pub static HOLD_ACCESSIBILITY_BUS: Command = reading_itself(
      of the person's may, and says every call it is asked.",
 );
 
+/// `flood-journal WORD...`.
+pub static FLOOD_JOURNAL: Command = reading_itself(
+    atomos_test_world::fitted::FLOOD_VERB,
+    "Flood a namespace of the journal",
+    "Writes the lines it is given a count of into the journal's namespace its unit runs in, as \
+     fast as they go: the flood a test's fitting of the journal's sizes starts.",
+);
+
+/// `measure-journals WORD...`.
+pub static MEASURE_JOURNALS: Command = reading_itself(
+    atomos_test_world::fitted::MEASURE_VERB,
+    "Measure what each journal file size costs a reader",
+    "Starts the fitting's flood of each size it is given and says what reading each \
+     namespace's journal cost, the rounds it is given each.",
+);
+
+/// `stand-in-compositor WORD...`.
+pub static STAND_IN_COMPOSITOR: Command = reading_itself(
+    atomos_test_world::fitted::TAKEN_OVER_VERB,
+    "Stand in the compositor's place",
+    "Stands in the compositor's place in a person's session as a compositor taken over would, \
+     and lets the console go the way it is given.",
+);
+
 /// `xdp-uncarry WORD...`.
 pub static XDP_UNCARRY: Command = reading_itself(
     "xdp-uncarry",
@@ -1774,6 +1810,7 @@ mod tests {
         (&["fill-memory"], &["fill-memory"]),
         (&["fill-memory", "/dev/shm/x"], &["fill-memory"]),
         (&["fill-memory", "--held", "64"], &["fill-memory"]),
+        (&["fill-memory", "--held-as-asked"], &["fill-memory"]),
         (
             &["flood-syns", "10.0.0.9", "10.0.0.1", "443", "20"],
             &["flood-syns"],
@@ -1867,6 +1904,15 @@ mod tests {
         (&["unlink", "vx0"], &["unlink"]),
         (&["vxlan", "vx0", "42", "4789"], &["vxlan"]),
         (&["weighed", "0", "cat", "-A", "a file"], &["weighed"]),
+        (&["flood-journal", "4096"], &["flood-journal"]),
+        (
+            &["measure-journals", "3", "4096", "8", "64"],
+            &["measure-journals"],
+        ),
+        (
+            &["stand-in-compositor", "give-up"],
+            &["stand-in-compositor"],
+        ),
         (
             &["write-xor-execute", "control", "segment"],
             &["write-xor-execute"],

@@ -23,9 +23,11 @@
 //! image. A fixture's files ([`Fitting::Fixtures`]) are laid as the test
 //! that declared them wrote them: a test's own code, which no image ships.
 
+use atomos_config::accounts::MACHINE_PIDS;
 use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
 use atomos_image_names::TEST_PARTS;
 use atomos_initramfs::Content;
+use atomos_journal::STREAM;
 use atomos_modules::systemd::tested::{self, AtTheStop, TestSocket, TestUnit, Tester, Told, Word};
 use atomos_program_manifest::Kind;
 use atomos_test_world::{FIXTURES, TEST_SLICE};
@@ -478,8 +480,8 @@ pub fn entries(
     for (path, mode, content) in radios(fitting.aired)? {
         lay(Fitting::Radios, &path, mode, content);
     }
-    for (path, mode, content) in standing_in_for_setup(fitting)? {
-        lay(Fitting::SetupStandIn, &path, mode, content);
+    for (made_by, path, mode, content) in units_of_the_test_s(fitting)? {
+        lay(made_by, &path, mode, content);
     }
     // The session road: the one unit the compositor tells what the session
     // shows, the daemon's own, in the test's slice (D-20261227-1526-4).
@@ -1178,6 +1180,283 @@ fn fixtures(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content)> {
         .collect()
 }
 
+/// What a test's layer lays for the journal's file sizes a test measures a
+/// reader by ([`Fitting::JournalSizes`]), at rest, started on the daemon's
+/// line (decision 0414, point 2): for each size, journald's configuration
+/// of a namespace of its own -- `systemd-journald@.service`'s instance,
+/// which reads `/etc/systemd/journald@<namespace>.conf` and not the
+/// machine's (journald.conf(5)) -- the machine's own as it ships, but its
+/// file size that size and no rate limit ([`namespace_configured`]); a
+/// template whose instance of a namespace logs there and floods it with
+/// the fitting's lines; and the unit that floods each namespace by its
+/// unit, one after another, and reads each whole by turns, the fitting's
+/// rounds, saying what it measured on the console. Root's, the flood in a
+/// PID namespace of its own and the measurement, which asks systemd's
+/// manager, in the machine's, saying why; each stopped by the one signal
+/// that reaches it wherever it runs; in the test's slice, as every unit of
+/// the test's.
+fn journal_sizes(asked: crate::fitting::JournalSizes<'_>) -> Vec<(String, u32, Content)> {
+    use atomos_test_world::fitted::{
+        FLOOD, FLOOD_MOST, FLOOD_VERB, MEASURE, MEASURE_VERB, namespace,
+    };
+
+    let file = |path: String, text: String| (path, 0o644, Content::File(text.into_bytes()));
+    let mut out: Vec<(String, u32, Content)> = asked
+        .mebibytes
+        .iter()
+        .map(|mebibytes| {
+            file(
+                format!("/etc/systemd/journald@{}.conf", namespace(*mebibytes)),
+                namespace_configured(asked.shipped, *mebibytes),
+            )
+        })
+        .collect();
+    let flood_most = FLOOD_MOST.as_secs();
+    let lines = asked.lines;
+    out.push(file(
+        format!("/etc/systemd/system/{FLOOD}"),
+        format!(
+            "[Unit]\n\
+             Description=Flood the journal's namespace %i for a measurement\n\
+             Documentation=file:///usr/share/doc/atomos/testd.md\n\
+             \n\
+             [Service]\n\
+             Type=oneshot\n\
+             Slice={TEST_SLICE}\n\
+             PrivatePIDs=yes\n\
+             KillSignal=SIGKILL\n\
+             # Its lines into the namespace's journal alone, every one of them.\n\
+             LogNamespace=%i\n\
+             LogRateLimitIntervalSec=0\n\
+             # A oneshot's run is its start: bounded as one.\n\
+             TimeoutStartSec={flood_most}\n\
+             StandardOutput=journal\n\
+             StandardError=journal+console\n\
+             # By its stream (decision 0256): its program ends by itself.\n\
+             UnsetEnvironment={STREAM}\n\
+             ExecStart={DAEMON} {FLOOD_VERB} {lines}\n"
+        ),
+    ));
+    let sizes: Vec<String> = asked.mebibytes.iter().map(u32::to_string).collect();
+    out.push(file(
+        format!("/etc/systemd/system/{MEASURE}"),
+        format!(
+            "[Unit]\n\
+             Description=Measure what each file size of the journal costs a reader\n\
+             Documentation=file:///usr/share/doc/atomos/testd.md\n\
+             \n\
+             [Service]\n\
+             Type=exec\n\
+             Slice={TEST_SLICE}\n\
+             {MACHINE_PIDS}=it starts each flood by systemd's manager, whose private socket \
+             a client reads the pid of and refuses where it is not seen (ENODATA)\n\
+             KillSignal=SIGKILL\n\
+             StandardOutput=journal+console\n\
+             StandardError=journal+console\n\
+             # By its stream (decision 0256): its program ends by itself.\n\
+             UnsetEnvironment={STREAM}\n\
+             ExecStart={DAEMON} {MEASURE_VERB} {} {lines} {}\n",
+            asked.rounds,
+            sizes.join(" ")
+        ),
+    ));
+    out
+}
+
+/// journald's configuration for a namespace a reader is measured at
+/// `mebibytes` a file by: the machine's as it ships (`shipped`), every
+/// line of it, but two, each said where the shipped one says none -- its
+/// `SystemMaxFileSize=`, which is that size; and its `RateLimitIntervalSec=`,
+/// none, so that every line of the flood is kept. A unit's own
+/// `LogRateLimitIntervalSec=0` is systemd's default, which it does not
+/// hand to journald: a namespace's kept the burst of one interval alone,
+/// 37,502 entries of 600,000 (QEMU, 2026-12-31), where the reader is
+/// measured over a flood's every line.
+fn namespace_configured(shipped: &str, mebibytes: u32) -> String {
+    let changed = [
+        ("SystemMaxFileSize=", format!("{mebibytes}M")),
+        ("RateLimitIntervalSec=", "0".to_owned()),
+    ];
+    let mut text = String::from(
+        "# Written by atomos for a test: the machine's journal at a file size a reader\n\
+         # is measured by (decisions 0094 and 0100), in a namespace of its own, every\n\
+         # line of its flood kept.\n",
+    );
+    let mut said = [false; 2];
+    for line in shipped.lines() {
+        let setting = line.trim_start();
+        let found = changed
+            .iter()
+            .zip(said.iter_mut())
+            .find(|((key, _), _)| setting.starts_with(key));
+        match found {
+            Some(((key, value), said)) => {
+                text.push_str(key);
+                text.push_str(value);
+                *said = true;
+            }
+            None => text.push_str(line),
+        }
+        text.push('\n');
+    }
+    for ((key, value), said) in changed.iter().zip(said) {
+        if !said {
+            text.push_str(key);
+            text.push_str(value);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// The drop-in a test's layer lays over the person's session's unit for a
+/// compositor taken over ([`Fitting::CompositorTakenOver`]): the daemon's
+/// stand-in run the `way` it names in the compositor's place, in the
+/// session's own unit -- in the person's name, with the session's PAM and
+/// logind's session -- from the machine's start, laid at rest (decision
+/// 0414, point 2). Named after the unit's own drop-ins, so that it is read
+/// last and its `ExecStart=` is the one that stands; the rest of the unit
+/// as shipped, its watchdog among it, which the stand-in feeds.
+fn taken_over(way: atomos_test_world::fitted::TakenOver) -> (String, u32, Content) {
+    (
+        format!(
+            "/etc/systemd/system/{}.service.d/96-atomos-test-taken-over.conf",
+            atomos_config::schema::desktop::SESSION
+        ),
+        0o644,
+        Content::File(
+            format!(
+                "# Written by atomos for a test: a compositor taken over (decision 0293).\n\
+                 [Service]\n\
+                 # It says READY=1, feeds the watchdog and holds the console.\n\
+                 ExecStart=\n\
+                 ExecStart={DAEMON} {} {}\n",
+                atomos_test_world::fitted::TAKEN_OVER_VERB,
+                way.word()
+            )
+            .into_bytes(),
+        ),
+    )
+}
+
+/// The units a test's layer lays beyond the daemon's, each with the
+/// fitting that lays it: the stand-in for atomos Setup
+/// ([`Fitting::SetupStandIn`]), then those laid at rest, which the daemon
+/// starts on its line (decision 0414, points 2 and 4) -- the journal's
+/// sizes ([`Fitting::JournalSizes`]), a compositor taken over
+/// ([`Fitting::CompositorTakenOver`]), and the loads in a person's slice
+/// ([`Fitting::SessionLoads`]).
+fn units_of_the_test_s(
+    fitting: &TestFitting<'_>,
+) -> Result<Vec<(Fitting, String, u32, Content)>, crate::Error> {
+    let made_by = |fitting: Fitting| {
+        move |(path, mode, content): (String, u32, Content)| (fitting, path, mode, content)
+    };
+    let mut out: Vec<(Fitting, String, u32, Content)> = standing_in_for_setup(fitting)?
+        .into_iter()
+        .map(made_by(Fitting::SetupStandIn))
+        .collect();
+    out.extend(
+        fitting
+            .journal_sizes
+            .map_or_else(Vec::new, journal_sizes)
+            .into_iter()
+            .map(made_by(Fitting::JournalSizes)),
+    );
+    out.extend(
+        fitting
+            .taken_over
+            .map(taken_over)
+            .map(made_by(Fitting::CompositorTakenOver)),
+    );
+    out.extend(
+        session_loads(fitting.session_loads)
+            .into_iter()
+            .map(made_by(Fitting::SessionLoads)),
+    );
+    Ok(out)
+}
+
+/// The loads a test's layer lays in a person's slice
+/// ([`Fitting::SessionLoads`]), each as [`session_load`] lays it.
+fn session_loads(loads: &[crate::fitting::SessionLoad]) -> Vec<(String, u32, Content)> {
+    loads.iter().flat_map(|load| session_load(*load)).collect()
+}
+
+/// A load a test's layer lays in a person's slice
+/// ([`Fitting::SessionLoads`]), units of every person's own service manager
+/// (`/etc/systemd/user`), at rest until the daemon asks for it: a socket
+/// unit her manager listens on from each of its starts (`sockets.target`),
+/// in her runtime directory and hers and root's alone
+/// ([`atomos_test_world::fitted::line_of`]), and the load, an instance of
+/// which her manager starts by itself for each connection it accepts, the
+/// connection its standard input and output (systemd.socket(5),
+/// `Accept=yes`) -- the daemon connects as root, asks no manager of hers
+/// and takes on no one's identity (decision 0414, points 2 and 4;
+/// CONTRIBUTING §7). The ballast a breaker of a memory budget lays holds as
+/// many MiB as root says on the line -- bytes no compressor shrinks, so
+/// that zram keeps none of it for less --, says so there, is started once it
+/// holds them all (`Type=notify`), and ends once the line's input ends.
+fn session_load(load: crate::fitting::SessionLoad) -> Vec<(String, u32, Content)> {
+    use atomos_test_world::fitted::{BALLAST, BALLAST_SERVICE, line_of};
+
+    match load {
+        crate::fitting::SessionLoad::Ballast => {
+            let socket = format!("/etc/systemd/user/{BALLAST}");
+            vec![
+                (
+                    socket.clone(),
+                    0o644,
+                    Content::File(
+                        format!(
+                            "[Unit]\n\
+                             Description=Hear the test's daemon ask for a ballast in the \
+                             person's slice\n\
+                             Documentation=file:///usr/share/doc/atomos/testd.md\n\
+                             \n\
+                             [Socket]\n\
+                             ListenStream=%t/{line}\n\
+                             SocketMode=0600\n\
+                             Accept=yes\n\
+                             MaxConnections=1\n",
+                            line = line_of(BALLAST),
+                        )
+                        .into_bytes(),
+                    ),
+                ),
+                (
+                    format!("/etc/systemd/user/sockets.target.wants/{BALLAST}"),
+                    0o777,
+                    Content::Symlink(socket),
+                ),
+                (
+                    format!("/etc/systemd/user/{BALLAST_SERVICE}"),
+                    0o644,
+                    Content::File(
+                        format!(
+                            "[Unit]\n\
+                             Description=Ballast of the MiB the test's daemon asks in the \
+                             person's slice, for a breaker of a memory budget\n\
+                             Documentation=file:///usr/share/doc/atomos/testd.md\n\
+                             \n\
+                             [Service]\n\
+                             Type=notify\n\
+                             NotifyAccess=main\n\
+                             StandardInput=socket\n\
+                             StandardOutput=socket\n\
+                             StandardError=journal\n\
+                             # By its stream (decision 0256): its program ends by itself.\n\
+                             UnsetEnvironment={STREAM}\n\
+                             ExecStart={DAEMON} fill-memory --held-as-asked\n"
+                        )
+                        .into_bytes(),
+                    ),
+                ),
+            ]
+        }
+    }
+}
+
 /// What a test's layer adds to stand in for atomos Setup
 /// ([`TestFitting::setup`], [`TestFitting::provisioning`]): its program,
 /// once, and the units of the installation and of the NV indices asked for.
@@ -1730,6 +2009,9 @@ mod tests {
             provisioning: None,
             road: Observer::Nobody,
             updates_said: false,
+            journal_sizes: None,
+            taken_over: None,
+            session_loads: &[],
             laid: &[],
             measured: Vec::new(),
         };
