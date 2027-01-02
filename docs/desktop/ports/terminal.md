@@ -358,6 +358,17 @@ The comparison with VTE has its open parts too (roadmap M22.731, M22.736):
 - the parser at VTE's own build's speed (REQ-TERMINAL-9, not met: 0.72 of
   VTE's at `-O3`, measurement 0511), M22.736.
 
+The terminal's daemon that holds the emulator (roadmap M22.857) stands
+in its first part, `atomos-terminald` (terminald): it reads what a
+program writes one slice of 4 KiB a turn of its loop and feeds each to
+the emulator, answers the program's questions while no view is attached
+with the emulator's own answers -- `Terminal::take_replies`, nothing
+else ever reaching the program's input --, lets what a view would be
+told go until one attaches, and keeps a finished program's last screen
+for a day. A view's attach and protocol, its unit, its start by
+atomos-console-host and its budgets are its later parts
+(06-terminald2 to 06-terminald5).
+
 ## 11. Improvement list
 
 **F** marks a defect fixed or a change no person sees; **D** a change a

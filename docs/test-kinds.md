@@ -255,6 +255,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
 | atomos-terminal-emulator | yes | yes | yes | yes |
+| atomos-terminald | yes | yes | yes | no -- it parses no bytes of its own: what it reads is fed to the emulator, whose targets `drive_terminal`, `drive_terminal_parser`, `drive_terminal_operations` and `drive_utf8_decoder` fuzz it |
 | atomos-terminal-input | yes | yes | yes | yes |
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-node-health | yes | yes | yes | yes |

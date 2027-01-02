@@ -8,7 +8,7 @@
 //! its terminal. Its settings are a terminal's, `atomos_syscall_process::
 //! termios`; the multiplexer is a file opened here.
 
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::PathBuf;
 
 use atomos_syscall_process::Errno;
@@ -53,6 +53,20 @@ pub fn open() -> Result<PseudoTerminal, Errno> {
     Ok(PseudoTerminal { controller, number })
 }
 
+/// The number of the terminal side of `controller`, a pseudo-terminal's
+/// controlling side (`ioctl(TIOCGPTN)`, as `ptsname(3)` asks it): what a
+/// program handed a descriptor to be such a side tells it by, as only a
+/// controlling side answers it -- a terminal side, any other terminal and
+/// any other file are refused.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTTY` for a descriptor that is no
+/// pseudo-terminal's controlling side.
+pub fn number(controller: impl AsFd) -> Result<u32, Errno> {
+    raw::pseudo_terminal::pseudo_terminal_number(controller.as_fd())
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
@@ -80,6 +94,16 @@ mod tests {
         controller.read_exact(&mut read).expect("read");
         assert_eq!(&read, b"ok\r\n");
         assert!(termios::tcgetattr(&side).is_ok(), "the side is a terminal");
+    }
+
+    #[test]
+    fn only_a_controlling_side_answers_its_number() {
+        let terminal = super::open().expect("a pseudo-terminal");
+        assert_eq!(super::number(&terminal.controller), Ok(terminal.number));
+        let side = std::fs::File::open(terminal.path()).expect("the terminal side");
+        assert_eq!(super::number(&side), Err(Errno::NOTTY));
+        let file = std::fs::File::open("/proc/self/status").expect("a file");
+        assert_eq!(super::number(&file), Err(Errno::NOTTY));
     }
 
     #[test]
