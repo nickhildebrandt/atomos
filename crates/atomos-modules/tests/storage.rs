@@ -1020,31 +1020,46 @@ fn no_pool_is_read_before_the_barrier_that_closes_the_seal_s_moment() {
     }
 }
 
-/// Verifies: M7.34. Technique: equivalence partitioning -- Bluetooth's
-/// bonds kept on an encrypted pool, and on a plain one. Oracle:
+/// Verifies: M7.34. Technique: equivalence partitioning -- the journal
+/// shipper's cursor kept on an encrypted pool, and on a plain one (a place
+/// of `atomos_modules::systemd`'s asking places: required by its unit's
+/// state directory, kept nowhere in memory; Bluetooth's bonds, the place
+/// this test asked before, went with Bluetooth, cf9ab4f36c85). Oracle:
 /// specification (the coordinator's ruling of 2026-12-30 22:13): the unit
 /// that keeps its state on a dataset a key opens asks whether that dataset
 /// is mounted, in a drop-in of its own beside the package's unit; on a
 /// plain pool it asks nothing.
 #[test]
 fn a_place_kept_on_a_dataset_a_key_opens_is_asked_whether_it_is_mounted() {
-    use atomos_config::state::BONDS;
+    use atomos_config::state::CURSOR;
 
-    let drop_in = "/etc/systemd/system/bluetooth.service.d/10-atomos-on-its-dataset.conf";
-    let image = build(
-        &format!("{ENCRYPTED_FIRST}hardware: [bluetooth]\n"),
+    // The journal shipper's project and its network: its cursor is kept
+    // where the machine's pool keeps its journal.
+    let project = "domain: office.example.com\ntelemetry:\n  to: \
+                   https://telemetry.office.example.com:4318\nnetworks:\n  - name: lan\n    \
+                   internet: outbound\n";
+    let on_the_network = "networks:\n  - network: lan\n";
+    let drop_in = format!(
+        "/etc/systemd/system/{}.d/10-atomos-on-its-dataset.conf",
+        atomos_config::schema::telemetry::UNIT
+    );
+    let image = common::build_case(
+        (project, &format!("{on_the_network}{ENCRYPTED_FIRST}")),
         &Recording::default(),
     );
-    let asked = text(&image, drop_in);
+    let asked = text(&image, &drop_in);
     assert!(
-        asked.ends_with(&format!("\nConditionPathIsMountPoint={}\n", BONDS.path)),
+        asked.ends_with(&format!("\nConditionPathIsMountPoint={}\n", CURSOR.path)),
         "{asked}"
     );
-    let plain = build(
-        &format!("{INSTALLED}hardware: [bluetooth]\n"),
+    let plain = common::build_case(
+        (
+            project,
+            &format!("{on_the_network}vault:\n  unlock: passphrase\n{INSTALLED}"),
+        ),
         &Recording::default(),
     );
-    assert!(!plain.exists(drop_in));
+    assert!(!plain.exists(&drop_in));
 }
 
 #[test]
