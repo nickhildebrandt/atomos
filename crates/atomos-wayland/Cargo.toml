@@ -10,14 +10,12 @@ description = "The Wayland protocol as the atomos compositor serves it: Smithay'
 
 [package.metadata.atomos]
 # It serves the compositor alone (decision 0112), so it is the compositor's
-# part and carries the component's name (the coordinator's 12.7,
-# 2026-12-22).
+# part.
 domain = "desktop/session/compositor"
 # The features only the fuzz targets may turn on: no build root of the
 # main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
 # holds over what cargo resolves.
 fuzzing-only = ["harness"]
-renamed = "atomos-compositor-wayland"
 # The features only a test's build turns on, never a program's: the
 # reference compositor, which a test of another crate drives its client
 # against; the `deps` stage's rule C-CRYPTO-3 holds every other build root
