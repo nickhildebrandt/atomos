@@ -75,6 +75,11 @@ pub const CANARY: &str = "use-application-dns.net";
 /// (WPAD) and a router of IPv6 over IPv4 (ISATAP, RFC 5214).
 pub const DISCOVERED: [&str; 2] = ["wpad", "isatap"];
 
+/// The type of the zone a network's view holds of each name it answers
+/// absent ([`answered_absent`]): Unbound's word, which the resolver's unit
+/// writes the view with and a breaker that told the view sets again.
+pub const ABSENT_ZONE: &str = "always_nxdomain";
+
 /// The names the resolver answers absent, with every name beneath them, to
 /// the clients of a network whose DNS bypass is closed and that declares no
 /// proxy (REQ-NET-609, Q-568), whose clients search `domains`: the canary

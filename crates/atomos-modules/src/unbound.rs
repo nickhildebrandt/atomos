@@ -53,6 +53,7 @@ use core::net::IpAddr;
 use core::net::Ipv4Addr;
 use std::fmt::Write as _;
 
+use atomos_config::egress::ABSENT_ZONE;
 use atomos_config::layers::Layer;
 use atomos_config::schema::dns::{
     Forwarding, ProjectResolver, Resolution, SERVED_CERTIFICATE, SERVED_KEY,
@@ -1298,7 +1299,7 @@ pub fn served(served: &Served) -> Result<String, Error> {
     let mut searched: Vec<&str> = domain.as_deref().into_iter().collect();
     searched.push(instance.as_str());
     for absent in atomos_config::egress::answered_absent(&searched) {
-        let _ = writeln!(out, "    local-zone: \"{absent}.\" always_nxdomain");
+        let _ = writeln!(out, "    local-zone: \"{absent}.\" {ABSENT_ZONE}");
     }
     for record in &records {
         let _ = writeln!(out, "    local-data: \"{record}\"");

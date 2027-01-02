@@ -8,9 +8,10 @@
 
 use atomos_config::expectations::{Argv, Check, Level, NameFrom};
 use atomos_config::schema::firewall::Port;
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
-use super::common::claims::{breaks, claim, claims_on};
+use super::common::claims::{breaks, claim, claims_on, commands};
 
 /// The project of [`ROUTER`]: `lan` and `lab`, which it serves -- `lan`'s
 /// addresses handed out, `lab`'s set by hand -- and `uplink`, its way out.
@@ -158,11 +159,33 @@ fn the_canary_and_each_discovery_are_claimed_answered_absent() {
         }
         other => panic!("{other:?}"),
     }
+    // Told and mended by the test daemon over the resolver's control
+    // socket: no image carries Debian's `unbound-control` (decision 0313).
+    // Mended to the zone the view was written with, answered absent.
+    let (broken, mended, outcome) = commands(&canary.breaker);
     assert_eq!(
-        breaks(canary),
-        "unbound-control view_local_zone_remove 'lan' 'use-application-dns.net.' && \
-         unbound-control view_local_data 'lan' 'use-application-dns.net. 300 IN A 192.0.2.66'"
+        (broken, mended, outcome),
+        (
+            "/usr/lib/atomos/atomos-testd view-local-zone 'lan' 'use-application-dns.net.' \
+             static && /usr/lib/atomos/atomos-testd view-local-data 'lan' \
+             'use-application-dns.net.' '192.0.2.66'",
+            "/usr/lib/atomos/atomos-testd view-local-zone-remove 'lan' \
+             'use-application-dns.net.' && /usr/lib/atomos/atomos-testd view-local-zone 'lan' \
+             'use-application-dns.net.' always_nxdomain",
+            Outcome::Otherwise
+        )
     );
+    for claim in claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("networks:absent/"))
+    {
+        let (broken, mended, _) = commands(&claim.breaker);
+        assert!(
+            !broken.contains("unbound-control") && !mended.contains("unbound-control"),
+            "{}: {broken} / {mended}",
+            claim.id
+        );
+    }
 }
 
 /// Verifies: REQ-NET-609. Technique: partition, a network whose addresses

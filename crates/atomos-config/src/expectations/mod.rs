@@ -2198,20 +2198,44 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
 /// Debian's `unbound-control` (decision 0313). Its claim meets another
 /// answer: the resolver answers as it is told.
 fn told_the_view(network: &str, name: &str, address: Option<&str>) -> Breaker {
+    told_the_view_over(network, name, address, None)
+}
+
+/// [`told_the_view`] of a name whose own zone the view was written with,
+/// of the type `written` (`always_nxdomain` where the view answers the
+/// name absent, REQ-NET-609): the break sets the zone to what it says
+/// over the written one -- Unbound gives an existing zone the type it is
+/// told -- and the mend takes the zone away, with whatever it was given,
+/// and sets it again as it was written, so that the view is left as it
+/// was. One spelling of the resolver's verbs, the test daemon's, for every
+/// breaker that tells a view.
+fn told_the_view_over(
+    network: &str,
+    name: &str,
+    address: Option<&str>,
+    written: Option<&str>,
+) -> Breaker {
     // A name written whole, with its root's dot, is the same name.
     let name = name.strip_suffix('.').unwrap_or(name);
     let (view, zone) = (quoted(network), quoted(&format!("{name}.")));
     let testd = reading::TESTD;
+    let removed = format!("{testd} view-local-zone-remove {view} {zone}");
     Breaker::Commands {
         breaks: match address {
-            None => format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
+            None => format!(
+                "{testd} view-local-zone {view} {zone} {}",
+                crate::egress::ABSENT_ZONE
+            ),
             Some(address) => format!(
                 "{testd} view-local-zone {view} {zone} static && {testd} view-local-data {view} \
                  {zone} {}",
                 quoted(address)
             ),
         },
-        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
+        mends: match written {
+            None => removed,
+            Some(kind) => format!("{removed} && {testd} view-local-zone {view} {zone} {kind}"),
+        },
         outcome: Outcome::Otherwise,
     }
 }
