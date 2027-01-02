@@ -1571,8 +1571,10 @@ ordersheld-r12-1). The command kinds of `Check` hold an
 `expectations::Argv`, whose one public constructor refuses an interpreter
 as the program -- `sh`, `bash`, `awk` and their kin, by file name and
 version, written first or behind a runner such as `timeout`, `env`,
-`nohup` or `find -exec` -- and a runner's own line for a shell, `flock -c`
-or `env -S`, with a message naming the decision and the typed kinds that
+`nohup` or `find -exec`, where behind a runner only a unit's name alone
+(`php8-fpm.service`) and a person's home one name below `/home`
+(`/home/ruby`) are taken as words that start nothing -- and a runner's
+own line for a shell, `flock -c` or `env -S`, with a message naming the decision and the typed kinds that
 ask instead. The claim families whose command was a script at his word of
 2026-12-27 15:26, those written after it that the coordinator's
 rulings put there as debts (D-20261231-1857-3), and fourteen written
