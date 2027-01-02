@@ -174,3 +174,18 @@ character's class atomos-terminal-text does not say yet: the
 coordinator's ruling of 2026-12-31 (03:2x, through the Shell's lead)
 keeps both variables, queues that class as 03-widthclass, and the table
 goes once it lands.
+
+## Amended 2027-01-02: `unicode-segmentation` gone
+
+(The coordinator's ruling of 2027-01-02 02:2x, coretech-r169, under
+D-20270101-2317: the terminal counts one character at a time, as
+terminals do.) `printf`'s precision was the Shell's one use of grapheme
+clusters. It now cuts a text one character at a time: before the first
+character whose columns, by atomos-terminal-text, would pass the
+precision, a character of no column there staying with the one it
+follows. So the cut falls where the terminal draws its columns, and a
+flag of two regional indicators or a family joined by ZERO WIDTH JOINERs
+may be cut between its characters, where fish cut only whole clusters.
+No crate of the Shell declares `unicode-segmentation`; its row left
+`ci/dependencies.tsv` and the lock, no crate of ICU4X took its place,
+and seven of the ten crates of Decision 2 stay.
