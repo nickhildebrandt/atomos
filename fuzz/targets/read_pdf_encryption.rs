@@ -36,9 +36,6 @@ use atomos_secret::SecretString;
 /// The document's budget of one run.
 const BYTES: u64 = 2 << 20;
 
-/// The limits of one run: those a document is read with by default.
-const LIMITS: Limits = Limits::DEFAULT.with_stream_bytes(2 << 20);
-
 /// qpdf's encryption dictionaries of one document, each opened by the
 /// passwords `user` and `owner` under [`IDENTIFIER`].
 const QPDF: [&str; 4] = [
@@ -154,7 +151,7 @@ fn exercise(data: &[u8]) {
     });
     {
         let data = file(&entries, title, content, choice & 0x20 != 0);
-        let context = Context::new(budget.clone(), LIMITS);
+        let context = Context::new(budget.clone(), Limits::DEFAULT);
         // No password is the one a document is first read with.
         let read = if password.is_empty() {
             Document::read(data, context)
