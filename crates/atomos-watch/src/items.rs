@@ -217,11 +217,12 @@ impl Trigger {
     }
 }
 
-/// What an item is of: the crate's directory -- or the lock -- the
+/// What an item is of: the crate -- or the lock -- the
 /// upstream, and the release.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key {
-    /// The adopting crate's directory, or the lock that pins a dependency.
+    /// The adopting crate's directory, the lock that pins a dependency, or
+    /// the crates whose tests a public test collection judges, by name.
     pub directory: String,
     /// The upstream.
     pub upstream: String,
