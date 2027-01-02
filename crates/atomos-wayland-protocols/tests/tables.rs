@@ -20,6 +20,9 @@ use atomos_wayland_protocols as protocols;
 use atomos_wayland_scanner::tables::{Entry, Null, Table, Wire, expected};
 use atomos_wayland_scanner::{Side, Source, attribution, pins};
 use atomos_wayland_server::bounds::VERSIONS;
+use atomos_wayland_server::{
+    DISPLAY_ERRORS, WL_CALLBACK_INTERFACE, WL_DISPLAY_INTERFACE, WL_REGISTRY_INTERFACE,
+};
 use wayland_backend::protocol::{
     ANONYMOUS_INTERFACE, AllowNull, ArgumentType, Interface, MessageDesc, same_interface,
 };
@@ -257,6 +260,63 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // Block xdgdialog's xdg-dialog-v1 adds one protocol of 2 interfaces and
     // 5 messages (the same `grep -c`).
     assert_eq!((sources.len(), interfaces, messages), (30, 97, 473));
+}
+
+/// Verifies: M22.5 (the tables of `wl_display`, `wl_registry` and
+/// `wl_callback` the server serves by itself are `wayland.xml`'s, as the
+/// generated ones are). Technique: exhaustive over the three interfaces
+/// the server holds tables of its own for. Oracle: the reader's model of
+/// the pinned `wayland.xml`, through `tables::expected`, as above.
+#[test]
+fn the_server_s_own_core_tables_are_what_the_pinned_wayland_xml_says() {
+    let sources = sources();
+    let wayland = sources
+        .iter()
+        .find(|source| source.module == "wayland")
+        .expect("wayland.xml is pinned");
+    let wanted = expected(&wayland.protocol);
+    for table in [
+        &WL_DISPLAY_INTERFACE,
+        &WL_REGISTRY_INTERFACE,
+        &WL_CALLBACK_INTERFACE,
+    ] {
+        let pinned = wanted
+            .iter()
+            .find(|wanted| wanted.name == table.name)
+            .unwrap_or_else(|| panic!("wayland.xml has no interface {}", table.name));
+        assert_eq!(&read(table), pinned, "{}", table.name);
+    }
+}
+
+/// Verifies: M0.830 (the codes a client is ended with are the protocol's).
+/// Technique: exhaustive over the codes of `wl_display.error` the server
+/// posts. Oracle: the reader's model of the pinned `wayland.xml`: the
+/// entries of `wl_display`'s enumeration `error`, names and values, in its
+/// order.
+#[test]
+fn the_server_s_codes_of_wl_display_error_are_what_the_pinned_wayland_xml_says() {
+    let sources = sources();
+    let wayland = sources
+        .iter()
+        .find(|source| source.module == "wayland")
+        .expect("wayland.xml is pinned");
+    let display = wayland
+        .protocol
+        .interfaces
+        .iter()
+        .find(|interface| interface.name == "wl_display")
+        .expect("wayland.xml has wl_display");
+    let error = display
+        .enumerations
+        .iter()
+        .find(|enumeration| enumeration.name == "error")
+        .expect("wl_display has its enumeration error");
+    let pinned: Vec<(&str, u32)> = error
+        .entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.value))
+        .collect();
+    assert_eq!(pinned, DISPLAY_ERRORS);
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
