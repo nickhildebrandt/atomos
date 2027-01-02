@@ -7,10 +7,13 @@
 //!
 //! - **the release's** ([`Environment::Reference`], decision 0115 §1)
 //!   packages the programs stage 3 built and tested, in stage 3's own
-//!   checkout and target directory, compiling nothing: the commit's
-//!   `ci/release-package.sh` refuses a package of programs nobody tested.
-//!   A release is built once (decision 0115 as amended on 2026-12-24,
-//!   D-20261224-0010), and what is signed is then what stage 3 tested;
+//!   checkout and target directory, compiling nothing of the package: the
+//!   commit's `ci/release-package.sh` refuses a package of programs nobody
+//!   tested. A release is built once (decision 0115 as amended on
+//!   2026-12-24, D-20261224-0010), and what is signed is then what stage 3
+//!   tested; what it compiles is the proof that a program under the GPL,
+//!   version 2, builds from the source it writes beside it, in a directory
+//!   of its own, which the package never holds;
 //! - **a rebuild** ([`Environment::Changed`]) compiles the release anew
 //!   from the commit alone, in a checkout and a target directory of its
 //!   own (`--compile`), to show with `release verify` that builds are
@@ -40,7 +43,9 @@
 //!
 //! What it leaves, under `<builds>/`:
 //!
-//! - `<commit>/`: the artefacts, `SHA256SUMS` over them, and
+//! - `<commit>/`: the artefacts -- the package, and the source of every
+//!   program the release set carries under the GPL, version 2
+//!   ([`crate::release::source`]) --, `SHA256SUMS` over them, and
 //!   `provenance.json`, made whole under `<commit>.part/` and moved there in
 //!   one step; a commit built already is not built again;
 //! - `<commit>.work/`: the build's log, and a rebuild's checkout, kept as
@@ -69,6 +74,7 @@ use crate::continuous::tables::Second;
 use crate::machine;
 use crate::process::Program;
 use crate::release::provenance::{Made, Source, Statement};
+use crate::release::source;
 use crate::release::sums::{Digest, Entry, Sums, valid_name};
 use crate::repository;
 
@@ -324,6 +330,16 @@ pub enum Error {
         /// What it said.
         said: String,
     },
+    /// The programs the release carries under the GPL, version 2, could
+    /// not be told, or the source of one not written: each says which.
+    #[error(transparent)]
+    Source(#[from] source::Error),
+    /// A source written does not build its program as the release built it.
+    #[error(transparent)]
+    Unsourced(Box<source::Unsourced>),
+    /// The revision the source states could not be stated.
+    #[error("the revision the source of a program states could not be stated")]
+    Unstated(#[source] Box<crate::release::programs::Error>),
 }
 
 /// What a build left.
@@ -450,6 +466,13 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
         &surroundings,
         &out,
         (&version, epoch),
+    )?;
+    sourced(
+        &checkout,
+        (&commit, &version, epoch),
+        (&surroundings, &homes.rustup),
+        (&work, &out),
+        crate::release::programs::stated,
     )?;
     // What the build leaves is the release's, readable as every release
     // file is, whatever mask it was built under.
@@ -760,6 +783,49 @@ fn packaged(
         (&log, &log_path),
         (within, stop),
     )
+}
+
+/// The source of every program the release set of `commit` carries under
+/// GPL-2.0-only ([`source::owing`]) -- of the release's `version`, the
+/// commit's time `epoch` -- written into `out` beside the package from the
+/// checkout at `checkout`, laid out first under `work`, and proved to build
+/// the program before the list is made ([`source::proved`]): listed by
+/// `SHA256SUMS` and named by the statement as every artefact is, and so
+/// covered by the signature. Cargo is asked in `surroundings`, as the
+/// build's own programs are, and the proof builds with the toolchains of
+/// `rustup`, rustup's home the build keeps ([`Homes`]); the revision the
+/// source states is the checkout's as `stating` states it
+/// ([`crate::release::programs::stated`]). Where no program is owed,
+/// nothing is written, resolved or stated.
+pub(crate) fn sourced(
+    checkout: &Path,
+    (commit, version, epoch): (&str, &str, u64),
+    (surroundings, rustup): (&Surroundings, &Path),
+    (work, out): (&Path, &Path),
+    stating: impl FnOnce(&Path) -> Result<Vec<(String, String)>, crate::release::programs::Error>,
+) -> Result<(), Error> {
+    let owing = source::owing(checkout, commit)?;
+    if owing.is_empty() {
+        return Ok(());
+    }
+    let cargo = surrounded(Program::cargo(), surroundings);
+    let owed = source::owed(checkout, &cargo, &owing)?;
+    let stated = stating(checkout).map_err(|error| Error::Unstated(Box::new(error)))?;
+    let release = source::Release {
+        root: checkout,
+        commit,
+        version,
+        epoch,
+        stated: &stated,
+    };
+    let laid = work.join("source");
+    fs::create_dir_all(&laid).map_err(unmade(&laid))?;
+    for program in &owed {
+        let file = source::written(&release, program, &cargo, (&laid, out))?;
+        source::proved(program, &out.join(&file), &file, rustup)
+            .map_err(|unsourced| Error::Unsourced(Box::new(unsourced)))?;
+    }
+    Ok(())
 }
 
 /// `program`, said as `named`, run to its end within `within`, its output

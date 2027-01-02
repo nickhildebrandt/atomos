@@ -475,7 +475,7 @@ fn commit_of(verbose: &str) -> Result<String, Error> {
 }
 
 /// `value` as a basic string of TOML, as cargo's `--config` reads it.
-fn toml_string(value: &str) -> String {
+pub(crate) fn toml_string(value: &str) -> String {
     let mut written = String::from("\"");
     for character in value.chars() {
         match character {

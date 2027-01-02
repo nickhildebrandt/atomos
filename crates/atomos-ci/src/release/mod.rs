@@ -32,6 +32,11 @@
 //!   the release step, the README and every hint build them, and the
 //!   programs a machine's test alone runs ([`programs`], decision 0318).
 //!
+//! A program the release set carries under the GPL, version 2 -- the atomos
+//! Shell -- has its complete corresponding source beside it, a file of the
+//! same release that `release build` writes and `release request` holds the
+//! release to ([`source`]).
+//!
 //! What a release builds in its one cargo invocation, the release set, is
 //! [`set`]'s: read from where each program is declared, recorded as the
 //! epoch generator's root `release` and written down for the release's
@@ -53,6 +58,7 @@ pub mod programs;
 pub mod provenance;
 pub mod set;
 pub mod sign;
+pub mod source;
 pub mod sums;
 
 use std::path::{Path, PathBuf};
