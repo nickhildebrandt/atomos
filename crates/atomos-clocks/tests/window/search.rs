@@ -115,7 +115,11 @@ fn metas() {
             &[BERLIN.to_owned(), HONOLULU.to_owned(), "nowhere".to_owned()],
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let metas = items::metas(&asked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let metas = items::metas(
+        &atomos_desktop_kit::carried::value(&asked)
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     let format = clock().format();
     let written = |hour, minute| {
         clock_face::written(time(hour, minute, 0, 0), format, false, &Words::english())
@@ -146,7 +150,7 @@ fn metas() {
             },
         ]
     );
-    assert!(own.connection().unregister_object(registration).is_ok());
+    drop(registration);
 }
 
 /// Verifies: R21.6. Technique: state transition (a place not kept is
@@ -301,7 +305,11 @@ fn started_for_a_search() {
     let described = shell
         .metas(NAME, OBJECT, &narrowed)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let metas = items::metas(&described).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let metas = items::metas(
+        &atomos_desktop_kit::carried::value(&described)
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
         metas
             .iter()

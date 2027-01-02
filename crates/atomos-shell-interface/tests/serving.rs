@@ -1,77 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A provider's list served on the harness's private bus, as the shell asks
-//! it (decision 0262): `GetItems` answers what is held, every change is
-//! said once and whole by `ItemsChanged`, the introspection is the calls'
-//! and a list dropped is served no more.
+//! A provider's list served on a bus of the test's own, on atomos's event
+//! loop, as the shell asks it (decision 0262): `GetItems` answers what is
+//! held, every change is said once and whole by `ItemsChanged`, the
+//! introspection is the one description's, a call of another shape is
+//! refused before it reaches the list, and a list dropped is served no
+//! more.
 
 use std::cell::RefCell;
-use std::process::ExitCode;
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
-use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::wait::{drained, until_undrained};
+use atomos_dbus::connection::{Connection, Error};
+use atomos_dbus::dispatch::{Dispatcher, Signalled};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{INTROSPECTABLE, INVALID_ARGS};
+use atomos_dbus::value::Value;
+use atomos_event_loop::{EventLoop, LoopHandle};
 use atomos_palette::Accent;
-use atomos_shell_interface::interface::{
-    Call, DATE_MENU_XML, GET_ITEMS, ITEMS_CHANGED, Interface, LIVE_ITEMS_XML,
-};
+use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED, Interface};
 use atomos_shell_interface::items;
-use atomos_shell_interface::serving::Served;
-use atomos_shell_model::provided::{Action, Button, DATE_MENU, Item, LIVE_ITEMS, Time};
-use gio::prelude::*;
+use atomos_shell_interface::serving::List;
+use atomos_shell_model::provided::{Action, Button, Item, Time};
+use atomos_testkit::bus::Bus;
+use atomos_testkit::timeout::Timeout;
 
 /// Where the tests serve.
 const PATH: &str = "/test/atomos/Provider";
 
-fn main() -> ExitCode {
-    Harness::new(vec![
-        Test::new("a_list_served_answers_what_it_holds", answers_what_it_holds),
-        Test::new("a_change_is_said_once_and_whole", said_once_and_whole),
-        Test::new(
-            "each_introspection_is_its_calls",
-            introspection_is_its_calls,
-        ),
-        Test::new("a_call_of_another_shape_is_refused", other_calls_refused),
-        Test::new("a_list_dropped_is_served_no_more", dropped_no_more),
-        Test::new("a_list_served_twice_at_one_path_is_refused", served_twice),
-    ])
-    .run()
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-/// A connection of the test's own to the private bus.
-fn connection() -> gio::DBusConnection {
-    let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    gio::DBusConnection::for_address_sync(
-        &address,
-        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
-            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
-        None,
-        gio::Cancellable::NONE,
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-/// `GetItems` of `interface` asked of `provider` from `client`.
-fn asked(
-    client: &gio::DBusConnection,
-    provider: &gio::DBusConnection,
-    interface: Interface,
-) -> Result<glib::Variant, glib::Error> {
-    let name = provider.unique_name().map(|name| name.to_string());
-    glib::MainContext::default().block_on(client.call_future(
-        name.as_deref(),
-        PATH,
-        interface.word(),
-        GET_ITEMS,
-        None,
-        None,
-        gio::DBusCallFlags::NONE,
-        2000,
-    ))
-}
+/// How long an answer is waited for.
+const PATIENCE: Duration = Timeout::Answer.duration();
 
 /// A timer and a clock, as a provider gives them.
 fn items() -> Vec<Item> {
@@ -106,148 +65,150 @@ fn items() -> Vec<Item> {
     ]
 }
 
-fn answers_what_it_holds() {
-    let (provider, client) = (connection(), connection());
-    for interface in [Interface::LiveItems, Interface::DateMenu] {
-        let served = Served::on(&provider, PATH, interface)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let empty = asked(&client, &provider, interface)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(items::read(&empty.child_value(0)), Ok(Vec::new()));
-        assert_eq!(served.set(items()), Ok(true));
-        assert_eq!(served.items(), items());
-        let answer = asked(&client, &provider, interface)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(items::read(&answer.child_value(0)), Ok(items()));
+/// A connection to `bus`, driven by `handle`'s loop, and its unique name.
+fn connected_on(bus: &Bus, handle: &LoopHandle<()>) -> (Dispatcher, String) {
+    let connection = Connection::open(bus.address(), PATIENCE)
+        .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)));
+    let name = connection.unique_name().to_string();
+    let dispatcher = Dispatcher::on_bus(connection, handle, |why| {
+        panic!("the connection ended: {why}")
+    })
+    .unwrap_or_else(|error| panic!("dispatched: {}", atomos_error::said(&error)));
+    (dispatcher, name)
+}
+
+/// What a client was answered, kept.
+type Answers = Rc<RefCell<Vec<Result<Message, Error>>>>;
+
+/// The loop turned until `answers` holds `count`, within an answer's
+/// time.
+fn until(event_loop: &mut EventLoop<()>, holds: impl Fn() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !holds() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "nothing came within {PATIENCE:?}");
+        event_loop
+            .dispatch(Some(left), &mut ())
+            .unwrap_or_else(|error| panic!("a turn: {}", atomos_error::said(&error)));
     }
 }
 
-fn said_once_and_whole() {
-    let (provider, client) = (connection(), connection());
-    let served = Served::on(&provider, PATH, Interface::LiveItems)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let heard: Rc<RefCell<Vec<Vec<Item>>>> = Rc::default();
-    let _subscription = client.subscribe_to_signal(
-        provider.unique_name().as_deref(),
-        Some(LIVE_ITEMS.word()),
-        Some(ITEMS_CHANGED),
-        Some(PATH),
-        None,
-        gio::DBusSignalFlags::NONE,
-        {
-            let heard = Rc::clone(&heard);
-            move |signal| {
-                let list = items::read(&signal.parameters.child_value(0))
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                heard.borrow_mut().push(list);
-            }
-        },
-    );
-    // The subscription reaches the bus before the change is sent.
-    let _ = asked(&client, &provider, Interface::LiveItems);
-    assert_eq!(served.set(items()), Ok(true));
-    assert_eq!(
-        served.set(items()),
-        Ok(false),
-        "the same items are no change"
-    );
-    assert_eq!(served.set(Vec::new()), Ok(true));
-    until_undrained("both changes heard", || heard.borrow().len() == 2);
-    // Nothing more comes: the change that was none was not said.
-    let _ = asked(&client, &provider, Interface::LiveItems);
-    drained();
-    assert_eq!(*heard.borrow(), [items(), Vec::new()]);
+/// `call` asked of `client`, answered within the loop's turns: its answer.
+fn asked(
+    event_loop: &mut EventLoop<()>,
+    client: &Dispatcher,
+    call: Message,
+) -> Result<Message, Error> {
+    let answers: Answers = Rc::default();
+    let kept = Rc::clone(&answers);
+    client
+        .call(call, PATIENCE, move |answer| kept.borrow_mut().push(answer))
+        .unwrap_or_else(|error| panic!("sent: {}", atomos_error::said(&error)))
+        .detach();
+    until(event_loop, || !answers.borrow().is_empty());
+    answers.borrow_mut().remove(0)
 }
 
-fn introspection_is_its_calls() {
-    for (interface, xml, name) in [
-        (Interface::LiveItems, LIVE_ITEMS_XML, LIVE_ITEMS),
-        (Interface::DateMenu, DATE_MENU_XML, DATE_MENU),
-    ] {
-        assert_eq!(interface.word(), name.word());
-        assert_eq!(interface.xml(), xml);
-        let info = interface
-            .info()
+/// The items `answer` carries.
+fn read(answer: &Result<Message, Error>) -> Vec<Item> {
+    let answer = answer
+        .as_ref()
+        .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
+    let body = answer.body().unwrap_or_default();
+    items::read(&body[0]).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Verifies: R14.1, REQ-BUS-165. Technique: scenario (each interface
+/// asked empty, filled, a change said once, a change that is none, a call
+/// of another shape, Introspect, the list dropped). Oracle: specification
+/// (decision 0262: `GetItems` and `ItemsChanged`; the D-Bus
+/// Specification: `InvalidArgs` before the call is served).
+#[test]
+fn a_list_served_answers_what_it_holds_and_says_each_change_once() {
+    let bus = Bus::start("shell-interface-serving");
+    let mut event_loop = EventLoop::<()>::new()
+        .unwrap_or_else(|error| panic!("a loop: {}", atomos_error::said(&error)));
+    let handle = event_loop.handle();
+    let (provider, unique) = connected_on(&bus, &handle);
+    let (client, _) = connected_on(&bus, &handle);
+    for interface in [Interface::LiveItems, Interface::DateMenu] {
+        let list = Rc::new(RefCell::new(List::new(interface, PATH)));
+        let object = Rc::new(
+            interface
+                .object()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        );
+        let served = provider
+            .serve(PATH, object, list.clone())
+            .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
+        let get = || {
+            interface
+                .get_items(&unique, PATH)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        assert_eq!(read(&asked(&mut event_loop, &client, get())), []);
+        let heard: Rc<RefCell<Vec<Vec<Item>>>> = Rc::default();
+        let rule = MatchRule::new()
+            .kind(Kind::Signal)
+            .interface(interface.word())
+            .and_then(|rule| rule.member(ITEMS_CHANGED))
+            .unwrap_or_else(|error| panic!("a rule: {}", atomos_error::said(&error)));
+        let kept = Rc::clone(&heard);
+        let _subscription = client
+            .subscribe(rule, move |signalled| {
+                if let Signalled::Signal(signal) = signalled {
+                    let body = signal.body().unwrap_or_default();
+                    kept.borrow_mut().push(
+                        items::read(&body[0])
+                            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                    );
+                }
+            })
+            .unwrap_or_else(|error| panic!("subscribed: {}", atomos_error::said(&error)));
+        // The subscription reaches the bus before the change is sent.
+        let _ = asked(&mut event_loop, &client, get());
+        let change = list
+            .borrow_mut()
+            .set(items())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(info.lookup_method(GET_ITEMS).is_some());
-        assert!(info.lookup_signal(ITEMS_CHANGED).is_some());
-        assert!(info.lookup_method("SetItems").is_none());
-        assert_eq!(
-            <Call as gio::prelude::DBusMethodCall>::parse_call(
-                PATH,
-                Some(name.word()),
-                GET_ITEMS,
-                ().to_variant()
-            ),
-            Ok(Call::GetItems)
+        assert_eq!(list.borrow().items(), items());
+        assert!(
+            list.borrow_mut()
+                .set(items())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .is_none(),
+            "the same items are no change"
+        );
+        provider
+            .send(change.unwrap_or_else(|| panic!("the change said")))
+            .unwrap_or_else(|error| panic!("sent: {}", atomos_error::said(&error)));
+        until(&mut event_loop, || heard.borrow().len() == 1);
+        assert_eq!(read(&asked(&mut event_loop, &client, get())), items());
+        assert_eq!(*heard.borrow(), [items()]);
+        let other = get()
+            .with_body(vec![Value::from("more")])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        match asked(&mut event_loop, &client, other) {
+            Err(Error::Refused { name, .. }) => assert_eq!(name, INVALID_ARGS.word()),
+            other => panic!("a call of another shape answered: {other:?}"),
+        }
+        let introspect = Message::method_call(PATH, "Introspect")
+            .and_then(|call| call.with_interface(INTROSPECTABLE))
+            .and_then(|call| call.with_destination(&unique))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let document = asked(&mut event_loop, &client, introspect)
+            .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
+        let document = document.body().unwrap_or_default()[0]
+            .string()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(document.contains(&format!("<interface name=\"{}\">", interface.word())));
+        assert!(document.contains(&format!("<method name=\"{GET_ITEMS}\">")));
+        assert!(document.contains(&format!("<signal name=\"{ITEMS_CHANGED}\">")));
+        drop(served);
+        assert!(
+            asked(&mut event_loop, &client, get()).is_err(),
+            "a list dropped is served no more"
         );
     }
-}
-
-fn other_calls_refused() {
-    let unknown = <Call as gio::prelude::DBusMethodCall>::parse_call(
-        PATH,
-        Some(LIVE_ITEMS.word()),
-        "SetItems",
-        ().to_variant(),
-    );
-    assert!(
-        unknown.is_err_and(|error| error.matches(gio::DBusError::UnknownMethod)
-            && error.message().contains(LIVE_ITEMS.word()))
-    );
-    let nameless =
-        <Call as gio::prelude::DBusMethodCall>::parse_call(PATH, None, "SetItems", ().to_variant());
-    assert!(nameless.is_err_and(|error| error.message().contains("the interface")));
-    let shaped = <Call as gio::prelude::DBusMethodCall>::parse_call(
-        PATH,
-        Some(LIVE_ITEMS.word()),
-        GET_ITEMS,
-        (1_u32,).to_variant(),
-    );
-    assert!(shaped.is_err_and(|error| error.matches(gio::DBusError::InvalidArgs)));
-}
-
-fn dropped_no_more() {
-    let (provider, client) = (connection(), connection());
-    let served = Served::on(&provider, PATH, Interface::DateMenu)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(asked(&client, &provider, Interface::DateMenu).is_ok());
-    drop(served);
-    assert!(asked(&client, &provider, Interface::DateMenu).is_err());
-    // A list served on a connection that closed takes nothing back.
-    let closing = connection();
-    let served = Served::on(&closing, PATH, Interface::DateMenu)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // The close's end is not the moment the connection refuses to send:
-    // GIO returns the close when its worker has shut the stream, and marks
-    // the connection closed when the worker's read then fails, two events
-    // of its thread in no fixed order. `closed` is said after the mark, so
-    // waiting for it settles the order (measurement 0214).
-    let vanished = Arc::new(OnceLock::new());
-    closing.connect_closed({
-        let vanished = Arc::clone(&vanished);
-        move |_, remote_peer_vanished, _| {
-            let _ = vanished.set(remote_peer_vanished);
-        }
-    });
-    glib::MainContext::default()
-        .block_on(closing.close_future())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until_undrained("the connection's closed", || vanished.get().is_some());
-    assert_eq!(vanished.get(), Some(&false), "closed here, not by the bus");
-    assert!(
-        served
-            .set(items())
-            .is_err_and(|error| error.matches(gio::IOErrorEnum::Closed)),
-        "a closed connection sends nothing"
-    );
-    assert_eq!(served.items(), items(), "the items are held all the same");
-    drop(served);
-}
-
-fn served_twice() {
-    let provider = connection();
-    let _served = Served::on(&provider, PATH, Interface::LiveItems)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(Served::on(&provider, PATH, Interface::LiveItems).is_err());
 }

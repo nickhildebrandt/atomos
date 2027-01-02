@@ -43,6 +43,8 @@ use atomos_clocks_model::sound::Sound;
 use atomos_clocks_model::timer::Timer;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{TimeZone, Timestamp, Weekday};
+use atomos_dbus::message::Message;
+use atomos_desktop_kit::carried;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
@@ -106,6 +108,19 @@ pub(crate) fn alarm_tests() -> Vec<Test> {
             listed,
         ),
         test("a_record_that_does_not_read_is_left_out", unread_records),
+        test("a_stranger_s_changed_is_not_heard", stranger_s_changed),
+        test(
+            "a_forged_owner_change_of_the_service_is_not_heard",
+            forged_owner_change,
+        ),
+        test(
+            "a_name_of_the_service_come_to_an_owner_is_read_anew",
+            new_owner,
+        ),
+        test(
+            "a_call_on_a_bus_gone_is_refused_without_a_name",
+            bus_gone_under_a_call,
+        ),
         test("a_silent_alarm_rings_without_a_bell", silent),
         test(
             "a_face_outside_a_window_or_unattached_does_nothing_amiss",
@@ -930,35 +945,190 @@ fn unread_records() {
     broken[0].1 = Value::Text("not an identifier".to_owned());
     let kept = record::alarm_record(&alarm_of(8, 0, "Kept", Weekdays::NONE, None));
     let unread: Record = vec![("id".to_owned(), Value::Text("timer-1".to_owned()))];
-    let said_records = |parameters: &glib::Variant| {
+    let said_records = |body: Vec<atomos_dbus::value::Value>| {
         let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        connection
-            .emit_signal(
-                None,
-                interface::PATH,
-                interface::INTERFACE.word(),
-                interface::CHANGED,
-                Some(parameters),
-            )
+        let signal = Message::signal(interface::PATH, interface::INTERFACE, interface::CHANGED)
+            .and_then(|signal| signal.with_body(body))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
+        carried::send(&connection, &signal).unwrap_or_else(|error| panic!("{}", said(&error)));
         bus_drained();
     };
-    said_records(&glib::Variant::tuple_from_iter([
+    said_records(vec![
         records::written(&[broken, kept]),
         records::written(&[unread]),
-    ]));
+    ]);
     let items = window.alarm().alarms();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].name(), "Kept");
     assert_eq!(window.timer().timers().len(), 0);
-    said_records(&("not records",).to_variant());
+    said_records(vec![atomos_dbus::value::Value::from("not records")]);
     assert_eq!(
         window.alarm().alarms().len(),
         1,
         "what does not read is no change"
     );
     window.destroy();
+}
+
+/// A stranger on the bus -- a connection that does not own the service's
+/// name -- says the service's `Changed` from its path: the Clocks do not
+/// hear it. Breaker: subscribing to `Changed` of any sender
+/// (`carried::subscribe` in `AlarmService::follow` given `None`) shows the
+/// stranger's alarm.
+fn stranger_s_changed() {
+    let clock = clock();
+    serve(&clock);
+    let window = alarm_window(&clock);
+    until_undrained("the service read", || window.alarm().alarms().is_empty());
+    let stranger = atomos_desktop_testkit::activation::App::served("test.atomos.Stranger")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let kept = record::alarm_record(&alarm_of(8, 0, "Forged", Weekdays::NONE, None));
+    let signal =
+        interface::changed(&[kept], &[]).unwrap_or_else(|error| panic!("{}", said(&error)));
+    carried::send(stranger.connection(), &signal)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let name = stranger
+        .connection()
+        .unique_name()
+        .unwrap_or_else(|| panic!("the stranger has no name"));
+    atomos_desktop_testkit::wait::answered_through(
+        &gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        &name,
+    );
+    bus_drained();
+    assert_eq!(window.alarm().alarms().len(), 0);
+    window.destroy();
+}
+
+/// A stranger says, in a `NameOwnerChanged` of its own, that the alarm
+/// service's name came to it and that its owner left it: the Clocks read
+/// the service neither again nor less for it -- their listeners are told
+/// nothing. Breaker: a subscription that took `NameOwnerChanged` of any
+/// sender (`carried::subscribe` in `AlarmService::follow` given `None` for
+/// the bus's name) asks `Get` again and tells its listeners once more.
+fn forged_owner_change() {
+    let clock = clock();
+    serve(&clock);
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let client = AlarmService::on(Some(bus.clone()), interface::NAME.word());
+    let told = Rc::new(Cell::new(0_u32));
+    let counted = Rc::clone(&told);
+    client.connect_changed(move |_| counted.set(counted.get() + 1));
+    // Told twice, the service read and the boot's identity read, each
+    // once: the second comes of a task of its own, at a time of its own.
+    until_undrained("the service and the boot read", || {
+        client.is_read() && told.get() == 2
+    });
+    bus_drained();
+    let before = told.get();
+    let stranger = atomos_desktop_testkit::activation::App::served("test.atomos.Forger")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let forger = stranger
+        .connection()
+        .unique_name()
+        .unwrap_or_else(|| panic!("the stranger has no name"));
+    let owner = bus
+        .unique_name()
+        .unwrap_or_else(|| panic!("the service has no name"));
+    for (old, new) in [("", forger.as_str()), (owner.as_str(), "")] {
+        let change = Message::signal(
+            atomos_dbus::specified::BUS_PATH,
+            atomos_dbus::specified::BUS,
+            "NameOwnerChanged",
+        )
+        .and_then(|signal| {
+            signal.with_body(vec![interface::NAME.word().into(), old.into(), new.into()])
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        carried::send(stranger.connection(), &change)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    atomos_desktop_testkit::wait::answered_through(&bus, &forger);
+    bus_drained();
+    assert_eq!(told.get(), before, "told again for a forged owner change");
+    assert!(client.is_read());
+}
+
+/// The client of a service whose name no one owns, then owned: the bus
+/// says the name came to an owner, and the client asks it `Get` anew --
+/// the refusal kept is the new owner's, no longer the bus's that no one
+/// owned it. Breaker: no subscription to `NameOwnerChanged` in
+/// `AlarmService::follow` (or one of the name gone, not come) leaves the
+/// bus's refusal kept.
+fn new_owner() {
+    const LATER: &str = "test.atomos.AlarmsLater";
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let client = AlarmService::on(Some(bus), LATER);
+    until_undrained("the call to a name of no owner refused", || {
+        client.failure().is_some()
+    });
+    let unknown = client.failure().unwrap_or_default();
+    assert!(
+        unknown.contains("org.freedesktop.DBus.Error.ServiceUnknown"),
+        "{unknown}"
+    );
+    assert_eq!(
+        journal::awaited(Sought::Text(&unknown)).priority,
+        Priority::Warning
+    );
+    let taker = atomos_desktop_testkit::activation::App::served(LATER)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_undrained("read anew", || client.failure() != Some(unknown.clone()));
+    let refusal = client.failure().unwrap_or_default();
+    assert!(
+        refusal.starts_with("the alarm service did not take Get: org.freedesktop.DBus.Error."),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("ServiceUnknown"), "{refusal}");
+    assert_eq!(
+        journal::awaited(Sought::Text(&refusal)).priority,
+        Priority::Warning
+    );
+    assert!(!client.is_read());
+    drop(taker);
+}
+
+/// The client's own connection to the bus closed after it read the
+/// service: a change asked then is refused -- its caller told, the
+/// failure kept without an error's name, as the bus gave none. Breaker:
+/// naming every failure as a refusal of the service's (`named` in
+/// `AlarmService::asked` without its other arm) says a name no one gave.
+fn bus_gone_under_a_call() {
+    let clock = clock();
+    serve(&clock);
+    let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let own = gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let client = AlarmService::on(Some(own.clone()), interface::NAME.word());
+    until_undrained("the service read", || client.is_read());
+    own.close_sync(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let refused = Rc::new(Cell::new(false));
+    let told = Rc::clone(&refused);
+    client.call_or(&Call::RemoveAlarm("none".to_owned()), move || {
+        told.set(true);
+    });
+    until_undrained("the call refused", || refused.get());
+    let failure = client.failure().unwrap_or_default();
+    assert!(
+        failure.starts_with("the alarm service did not take RemoveAlarm: "),
+        "{failure}"
+    );
+    assert_eq!(
+        journal::awaited(Sought::Text(&failure)).priority,
+        Priority::Warning
+    );
 }
 
 /// An alarm without a sound rings, without the bell.

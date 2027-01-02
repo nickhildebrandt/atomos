@@ -2,19 +2,29 @@
 
 //! The shell's two interfaces of atomos's own, which a provider serves at
 //! its application's object path (decision 0262):
-//! `de.ts13.atomos.DesktopShell.LiveItems1` and `de.ts13.atomos.DesktopShell.DateMenu1`.
-//! Both have one shape, the Clocks' alarm service's (decision 0138):
+//! `de.ts13.atomos.DesktopShell.LiveItems1` and
+//! `de.ts13.atomos.DesktopShell.DateMenu1`. Both have one shape, the
+//! Clocks' alarm service's (decision 0138):
 //!
 //! - `GetItems` answers every item, `aa{sv}`;
 //! - `ItemsChanged` says them all again after any change, whole, so that
 //!   the shell, which missed one, misses nothing.
 //!
-//! What the person does with an item is the app's own action, run by
+//! Each is described once ([`Interface::description`]): its
+//! introspection, and the refusal of a call of a method it has not, are
+//! `atomos-dbus`'s from it (decision 0393). What the person does with an
+//! item is the app's own action, run by
 //! `org.freedesktop.Application.ActivateAction` -- the one launcher's,
 //! `atomos_activation`'s --, as a notification's button runs one: the
 //! interfaces have no method for it.
 
-use atomos_shell_model::provided::{DATE_MENU, LIVE_ITEMS};
+use atomos_dbus::description::{self, Argument, Method, Object, Signal};
+use atomos_dbus::message::{self, Message};
+use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
+use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS};
+
+use crate::items;
 
 /// The method that answers every item.
 pub const GET_ITEMS: &str = "GetItems";
@@ -22,36 +32,23 @@ pub const GET_ITEMS: &str = "GetItems";
 /// The signal that says every item after a change.
 pub const ITEMS_CHANGED: &str = "ItemsChanged";
 
-/// The live items' introspection, as GDBus serves it.
-pub const LIVE_ITEMS_XML: &str = concat!(
-    r#"<node>
-  <interface name=""#,
-    atomos_namespace::reverse_domain!("DesktopShell", "LiveItems1"),
-    r#"">
-    <method name="GetItems">
-      <arg name="items" type="aa{sv}" direction="out"/>
-    </method>
-    <signal name="ItemsChanged">
-      <arg name="items" type="aa{sv}"/>
-    </signal>
-  </interface>
-</node>"#
+/// What `GetItems` answers and `ItemsChanged` carries: every item.
+const ITEMS: &[Argument] = &[Argument::new("items", "aa{sv}")];
+
+/// The live items' interface, described.
+pub const LIVE_ITEMS_DESCRIPTION: description::Interface = description::Interface::new(
+    LIVE_ITEMS,
+    &[Method::new(GET_ITEMS, &[], ITEMS)],
+    &[Signal::new(ITEMS_CHANGED, ITEMS)],
+    &[],
 );
 
-/// The date menu's entries' introspection, as GDBus serves it.
-pub const DATE_MENU_XML: &str = concat!(
-    r#"<node>
-  <interface name=""#,
-    atomos_namespace::reverse_domain!("DesktopShell", "DateMenu1"),
-    r#"">
-    <method name="GetItems">
-      <arg name="items" type="aa{sv}" direction="out"/>
-    </method>
-    <signal name="ItemsChanged">
-      <arg name="items" type="aa{sv}"/>
-    </signal>
-  </interface>
-</node>"#
+/// The date menu's entries' interface, described.
+pub const DATE_MENU_DESCRIPTION: description::Interface = description::Interface::new(
+    DATE_MENU,
+    &[Method::new(GET_ITEMS, &[], ITEMS)],
+    &[Signal::new(ITEMS_CHANGED, ITEMS)],
+    &[],
 );
 
 /// One of the two interfaces.
@@ -66,91 +63,130 @@ pub enum Interface {
 impl Interface {
     /// Its name.
     #[must_use]
-    pub const fn word(self) -> &'static str {
+    pub const fn name(self) -> ReverseDomainName {
         match self {
-            Self::LiveItems => LIVE_ITEMS.word(),
-            Self::DateMenu => DATE_MENU.word(),
+            Self::LiveItems => LIVE_ITEMS,
+            Self::DateMenu => DATE_MENU,
         }
     }
 
-    /// Its introspection.
+    /// Its name's text.
     #[must_use]
-    pub const fn xml(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
+        self.name().word()
+    }
+
+    /// Its description: what `Introspect` answers and a call is held to.
+    #[must_use]
+    pub const fn description(self) -> &'static description::Interface {
         match self {
-            Self::LiveItems => LIVE_ITEMS_XML,
-            Self::DateMenu => DATE_MENU_XML,
+            Self::LiveItems => &LIVE_ITEMS_DESCRIPTION,
+            Self::DateMenu => &DATE_MENU_DESCRIPTION,
         }
     }
 
-    /// Its description in its introspection.
+    /// The object a provider serves it by.
     ///
     /// # Errors
     ///
-    /// GIO's, where the introspection does not read, and
-    /// `org.freedesktop.DBus.Error.UnknownInterface` where it does not
-    /// describe the interface.
-    pub fn info(self) -> Result<gio::DBusInterfaceInfo, glib::Error> {
-        info_of(self.xml(), self.word())
+    /// `atomos-dbus`'s, were the description to break the grammars, which a
+    /// test holds it to.
+    pub fn object(self) -> Result<Object, description::Error> {
+        Object::new(&[self.description()])
+    }
+
+    /// The call `GetItems` of the provider named `destination` at `path`.
+    ///
+    /// # Errors
+    ///
+    /// `atomos-dbus`'s, where `destination` is no bus name or `path` no
+    /// object path.
+    pub fn get_items(self, destination: &str, path: &str) -> Result<Message, message::Error> {
+        Message::method_call(path, GET_ITEMS)?
+            .with_interface(self.name())?
+            .with_destination(destination)
+    }
+
+    /// The signal `ItemsChanged` from `path`, saying `items`.
+    ///
+    /// # Errors
+    ///
+    /// `atomos-dbus`'s, where `path` is no object path.
+    pub fn items_changed(self, path: &str, items: &[Item]) -> Result<Message, message::Error> {
+        Message::signal(path, self.name(), ITEMS_CHANGED)?.with_body(answer(items))
     }
 }
 
-/// The interface `word` the introspection `xml` describes.
-///
-/// # Errors
-///
-/// GIO's where `xml` is no introspection, and
-/// `org.freedesktop.DBus.Error.UnknownInterface` where it does not
-/// describe `word`.
-fn info_of(xml: &str, word: &str) -> Result<gio::DBusInterfaceInfo, glib::Error> {
-    gio::DBusNodeInfo::for_xml(xml)?
-        .lookup_interface(word)
-        .ok_or_else(|| glib::Error::new(gio::DBusError::UnknownInterface, word))
-}
-
-/// A call of either interface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Call {
-    /// `GetItems`.
-    GetItems,
-}
-
-impl gio::prelude::DBusMethodCall for Call {
-    fn parse_call(
-        _object: &str,
-        interface: Option<&str>,
-        method: &str,
-        parameters: glib::Variant,
-    ) -> Result<Self, glib::Error> {
-        match method {
-            GET_ITEMS if parameters.n_children() == 0 => Ok(Self::GetItems),
-            GET_ITEMS => Err(glib::Error::new(
-                gio::DBusError::InvalidArgs,
-                &format!("{GET_ITEMS} takes no arguments, not {}", parameters.type_()),
-            )),
-            _ => Err(glib::Error::new(
-                gio::DBusError::UnknownMethod,
-                &format!(
-                    "{} has no method {method}",
-                    interface.unwrap_or("the interface")
-                ),
-            )),
-        }
-    }
+/// `GetItems`' answer and `ItemsChanged`'s argument: every item.
+#[must_use]
+pub fn answer(items: &[Item]) -> Vec<Value> {
+    vec![items::written(items)]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Interface, info_of};
+    use atomos_dbus::message::Kind;
+    use atomos_shell_model::provided::Item;
 
+    use super::{GET_ITEMS, ITEMS_CHANGED, Interface};
+
+    /// Verifies: R21.6. Technique: partition (each interface). Oracle:
+    /// specification (decision 0262: one shape, `GetItems` and
+    /// `ItemsChanged`; the D-Bus Specification's introspection format).
     #[test]
-    fn an_introspection_that_does_not_describe_the_interface_is_refused() {
-        let word = Interface::LiveItems.word();
-        let refused = info_of("<node/>", word)
-            .err()
-            .unwrap_or_else(|| panic!("an empty node describes {word}"));
-        assert!(refused.matches(gio::DBusError::UnknownInterface));
-        assert_eq!(refused.message(), word);
-        assert!(info_of("<node", word).is_err());
-        assert!(info_of(Interface::DateMenu.xml(), Interface::DateMenu.word()).is_ok());
+    fn each_interface_is_described_once_and_introspected_from_it() {
+        for interface in [Interface::LiveItems, Interface::DateMenu] {
+            let object = interface
+                .object()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let document = object.document();
+            assert!(document.contains(interface.word()), "{interface:?}");
+            assert!(document.contains(&format!("<method name=\"{GET_ITEMS}\">")));
+            assert!(document.contains(&format!("<signal name=\"{ITEMS_CHANGED}\">")));
+            assert_eq!(interface.description().name(), interface.name());
+        }
+        assert_eq!(
+            Interface::LiveItems.word(),
+            "de.ts13.atomos.DesktopShell.LiveItems1"
+        );
+        assert_eq!(
+            Interface::DateMenu.word(),
+            "de.ts13.atomos.DesktopShell.DateMenu1"
+        );
+    }
+
+    /// Verifies: R21.6. Technique: example (the call and the signal).
+    /// Oracle: relation (the items said read back).
+    #[test]
+    fn the_call_and_the_signal_name_the_interface_and_say_every_item() {
+        let call = Interface::DateMenu
+            .get_items("org.example.Weather", "/org/example/Weather")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(call.kind(), Kind::MethodCall);
+        assert_eq!(
+            call.interface().map(ToString::to_string).as_deref(),
+            Some(Interface::DateMenu.word())
+        );
+        assert!(Interface::DateMenu.get_items("no name!", "/a").is_err());
+        let item = Item {
+            id: "a".to_owned(),
+            title: "A".to_owned(),
+            ..Item::default()
+        };
+        let signal = Interface::LiveItems
+            .items_changed("/org/example/Clocks", std::slice::from_ref(&item))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(signal.kind(), Kind::Signal);
+        assert_eq!(
+            signal.member().map(ToString::to_string).as_deref(),
+            Some(ITEMS_CHANGED)
+        );
+        let body = signal.body().unwrap_or_default();
+        assert_eq!(crate::items::read(&body[0]), Ok(vec![item]));
+        assert!(
+            Interface::LiveItems
+                .items_changed("not a path", &[])
+                .is_err()
+        );
     }
 }

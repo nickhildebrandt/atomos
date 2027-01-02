@@ -117,13 +117,15 @@ fn made(flags: gio::ApplicationFlags, session: &Session) -> adw::Application {
     });
     // Served as the application registers on the bus, before its name is
     // asked for, so that the search the bus starts it for finds it
-    // (`program::on_registration`); nothing unregisters it.
+    // (`program::on_registration`); the application's shutdown withdraws
+    // it.
     program::on_registration(&application, |application, connection, _| {
-        let _ = search_provider::registered(
+        let held = std::cell::RefCell::new(search_provider::registered(
             Some(connection),
             application,
             search_provider::Answers::system(),
-        );
+        ));
+        application.connect_shutdown(move |_| drop(held.take()));
     });
     program::ends_idle_as_a_service(&application, search_provider::IDLE);
     application.connect_startup(|_| {

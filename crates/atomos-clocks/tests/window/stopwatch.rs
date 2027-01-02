@@ -31,7 +31,7 @@ use atomos_clocks::stopwatch_page::{StopwatchPage, file_name};
 use atomos_clocks::stopwatch_row::StopwatchRow;
 use atomos_clocks::stopwatch_setup_dialog::StopwatchSetupDialog;
 use atomos_clocks::window::Window;
-use atomos_clocks_interface::{files, records};
+use atomos_clocks_interface::files;
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::record::{self, NAME_LIMIT};
 use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
@@ -1150,9 +1150,8 @@ fn changed_before_read() {
     let path = directory.path().join("stopwatches");
     let mut broken = record::stopwatch_record(&kept_paused());
     broken.retain(|(key, _)| key != "state");
-    let kept = records::written(&[broken, record::stopwatch_record(&kept_paused())]);
-    std::fs::write(&path, &files::encoded(&kept)[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let kept = files::stopwatches_written(&[broken, record::stopwatch_record(&kept_paused())]);
+    std::fs::write(&path, kept).unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
     let _reading = face.keep_in(
@@ -1192,14 +1191,13 @@ fn changed_before_full() {
             ..kept_paused()
         })
         .collect();
-    let kept = records::written(
+    let kept = files::stopwatches_written(
         &full
             .iter()
             .map(record::stopwatch_record)
             .collect::<Vec<_>>(),
     );
-    std::fs::write(&path, &files::encoded(&kept)[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(&path, kept).unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
     let _reading = face.keep_in(

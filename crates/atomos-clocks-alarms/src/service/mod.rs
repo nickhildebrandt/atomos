@@ -31,12 +31,20 @@
 //! ringing page has both. A timer's notification asks nothing of the
 //! person and opens nothing. The stand-in goes when M22.382 lands.
 
+mod carried;
 mod imp;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use atomos_clocks_interface::interface::{self, Call};
+use atomos_clocks_model::record::Record;
+use atomos_dbus::description::{Interface as Described, Method, Property};
+use atomos_dbus::message::Message;
+use atomos_dbus::served::{Failure, Implementation, Outcome};
+use atomos_dbus::specified::INVALID_ARGS;
+use atomos_dbus::value::Value;
 use atomos_gstreamer::said;
 use atomos_journal::message::clocks_alarms::{
     ALARMS_ACTION_NOT_CARRIED_OUT, ALARMS_BUS_NOT_TOLD, ALARMS_CLOCKS_NOT_OPENED,
@@ -45,7 +53,7 @@ use atomos_journal::message::clocks_alarms::{
 use atomos_journal::{Journal, Priority};
 use atomos_notifications_interface::freedesktop;
 use atomos_shell_interface::interface::Interface;
-use atomos_shell_interface::serving::Served;
+use atomos_shell_interface::serving::List;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -184,39 +192,52 @@ impl Service {
         connection: &gio::DBusConnection,
         object_path: &str,
     ) -> Result<(), glib::Error> {
-        let info = interface::info()?;
-        // Held by the registration, which the service withdraws as it shuts
-        // down: the service outlives every call the bus hands it.
-        let service = self.clone();
-        let registration = connection
-            .register_object(interface::PATH, &info)
-            .typed_method_call::<Call>()
-            .invoke(move |_, _, call, invocation| match service.called(call) {
-                Ok(answer) => invocation.return_value(answer.as_ref()),
-                Err((refusal, why)) => invocation.return_dbus_error(refusal.name().word(), &why),
-            })
-            .build()?;
+        let alarms = Rc::new(interface::object().map_err(carried::failed)?);
+        // Held weakly by the registration, which the service withdraws as it
+        // shuts down.
+        let registration = carried::serve(
+            connection,
+            interface::PATH,
+            alarms,
+            Rc::new(RefCell::new(Alarms {
+                service: self.downgrade(),
+            })),
+        )?;
+        let list = Rc::new(RefCell::new(List::new(Interface::LiveItems, object_path)));
+        let live = carried::serve(
+            connection,
+            object_path,
+            Rc::new(Interface::LiveItems.object().map_err(carried::failed)?),
+            list.clone(),
+        )?;
         let imp = self.imp();
         imp.connection.replace(Some(connection.clone()));
         imp.registration.replace(Some(registration));
-        imp.live.replace(Some(Served::on(
-            connection,
-            object_path,
-            Interface::LiveItems,
-        )?));
+        imp.live.replace(Some((live, list)));
         Ok(())
     }
 
     /// Says the live items anew, from the schedule as it is: where the
     /// engine has started and the items are served.
     fn lived(&self) {
-        if let (Some(engine), Some(served)) = (self.engine(), self.imp().live.borrow().as_ref()) {
-            told(
-                &mut atomos_journal::Process,
-                served.set(live::items(&engine.schedule())),
-                "the live items could not be said",
-            );
-        }
+        let imp = self.imp();
+        let list = imp.live.borrow().as_ref().map(|(_, list)| Rc::clone(list));
+        let (Some(engine), Some(connection), Some(list)) =
+            (self.engine(), imp.connection.borrow().clone(), list)
+        else {
+            return;
+        };
+        // A list unchanged says nothing; one that could not be written is
+        // said as one that could not be sent.
+        let changed = list.borrow_mut().set(live::items(&engine.schedule()));
+        let sent = changed
+            .map_err(carried::failed)
+            .and_then(|list| list.map_or(Ok(()), |signal| carried::send(&connection, &signal)));
+        told(
+            &mut atomos_journal::Process,
+            sent,
+            "the live items could not be said",
+        );
     }
 
     /// Opens the Clocks for a ringing alarm where no notification server
@@ -257,10 +278,7 @@ impl Service {
     ///
     /// The engine's refusal ([`Engine::call`]), or
     /// [`interface::Refusal::Failed`] before the service started.
-    pub fn called(
-        &self,
-        call: Call,
-    ) -> Result<Option<glib::Variant>, (interface::Refusal, String)> {
+    pub fn called(&self, call: Call) -> Result<Option<Vec<Value>>, (interface::Refusal, String)> {
         let _held = self.hold();
         let engine = self.engine().ok_or_else(|| {
             (
@@ -269,6 +287,39 @@ impl Service {
             )
         })?;
         engine.call(call)
+    }
+}
+
+/// The alarms' interface as the service serves it: each call read by its
+/// one description and carried out ([`Service::called`]); a call of other
+/// arguments refused as `InvalidArgs`.
+struct Alarms {
+    /// The service.
+    service: glib::WeakRef<Service>,
+}
+
+impl Implementation for Alarms {
+    fn call(&mut self, _: &'static Described, method: &'static Method, call: &Message) -> Outcome {
+        let read = match Call::read(method, call.body().unwrap_or_default()) {
+            Ok(read) => read,
+            Err(mistyped) => {
+                return Outcome::Failed(Failure::new(INVALID_ARGS, mistyped.to_string()));
+            }
+        };
+        let Some(service) = self.service.upgrade() else {
+            return Outcome::Failed(
+                interface::Refusal::Failed.failure("the service has shut down"),
+            );
+        };
+        match service.called(read) {
+            Ok(answer) => Outcome::Returned(answer.unwrap_or_default()),
+            Err((refusal, why)) => Outcome::Failed(refusal.failure(why)),
+        }
+    }
+
+    /// The interface has no property: never asked.
+    fn property(&self, _: &'static Described, _: &'static Property) -> Value {
+        Value::from(false)
     }
 }
 
@@ -299,7 +350,7 @@ impl Outside for Reached {
         }
     }
 
-    fn changed(&self, alarms: &glib::Variant, timers: &glib::Variant) {
+    fn changed(&self, alarms: &[Record], timers: &[Record]) {
         let Some(service) = self.service.upgrade() else {
             return;
         };
@@ -307,16 +358,12 @@ impl Outside for Reached {
         let Some(connection) = service.imp().connection.borrow().clone() else {
             return;
         };
-        let parameters = glib::Variant::tuple_from_iter([alarms.clone(), timers.clone()]);
+        let sent = interface::changed(alarms, timers)
+            .map_err(carried::failed)
+            .and_then(|signal| carried::send(&connection, &signal));
         told(
             &mut atomos_journal::Process,
-            connection.emit_signal(
-                None,
-                interface::PATH,
-                interface::INTERFACE.word(),
-                interface::CHANGED,
-                Some(&parameters),
-            ),
+            sent,
             "the change could not be said",
         );
     }
@@ -392,10 +439,17 @@ fn unopened(journal: &mut dyn Journal, answer: Result<(), glib::Error>) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_clocks_interface::interface;
+    use atomos_dbus::description::{Access, Property};
+    use atomos_dbus::message::Message;
+    use atomos_dbus::served::{Implementation, Outcome};
+    use atomos_dbus::specified::INVALID_ARGS;
+    use atomos_dbus::value::Value;
+    use atomos_error::said;
     use atomos_journal::Recording;
     use atomos_journal::message::clocks_alarms::{ALARMS_BUS_NOT_TOLD, ALARMS_CLOCKS_NOT_OPENED};
 
-    use super::{told, unopened};
+    use super::{Alarms, told, unopened};
 
     /// Equivalence: what the bus was told says nothing; what it was not
     /// told is said with what it was and why, as an instance of its
@@ -434,6 +488,46 @@ mod tests {
             journal.entries[0].text,
             "the Clocks could not be opened for the ringing alarm: \
              G_DBUS_ERROR_SERVICE_UNKNOWN (its text withheld)"
+        );
+    }
+
+    /// Equivalence: a call of other arguments is refused as `InvalidArgs`,
+    /// one the service has shut down under as the interface's `Failed`;
+    /// the interface has no property, and one asked all the same is
+    /// answered with none of the service's.
+    #[test]
+    fn a_call_of_other_arguments_or_after_the_shutdown_is_refused() {
+        const NONE: Property = Property::new("None", "b", Access::Read);
+        let mut alarms = Alarms {
+            service: glib::WeakRef::new(),
+        };
+        let remove = interface::DESCRIPTION
+            .method("RemoveAlarm")
+            .unwrap_or_else(|| panic!("RemoveAlarm"));
+        let called = |body: Vec<Value>| {
+            Message::method_call(interface::PATH, "RemoveAlarm")
+                .and_then(|call| call.with_body(body))
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+        };
+        let Outcome::Failed(mistyped) = alarms.call(
+            &interface::DESCRIPTION,
+            remove,
+            &called(vec![Value::Int32(7)]),
+        ) else {
+            panic!("a call of other arguments was carried out");
+        };
+        assert_eq!(mistyped.name(), INVALID_ARGS);
+        let Outcome::Failed(gone) = alarms.call(
+            &interface::DESCRIPTION,
+            remove,
+            &called(vec![Value::from("alarm-1")]),
+        ) else {
+            panic!("a call after the shutdown was carried out");
+        };
+        assert_eq!(gone.name(), interface::Refusal::Failed.name());
+        assert_eq!(
+            alarms.property(&interface::DESCRIPTION, &NONE),
+            Value::from(false)
         );
     }
 }

@@ -4,57 +4,62 @@
 //! viewers read, show and run them: one catalogue of what the installed
 //! entries declare ([`Catalogue`]), a menu's section of what fits a
 //! selection ([`section`]), and the hand-over of the files chosen to the
-//! app ([`run`]).
+//! app ([`handover`]).
 //!
 //! The catalogue reads only what the image installed and declares by
 //! `Implements=` ([`crate::declaration`]), of an app a launcher reaches by
 //! D-Bus activation (`DBusActivatable=true`, decision 0239): the menu is
 //! known without starting anything, and nothing an app answers can hold
-//! it up. The installed apps are GIO's list, as the shell's providers
-//! are; each declaring entry's file is read by GIO's asynchronous reading,
-//! which holds no main thread (the rulebook, R12.4), its group by GLib's
-//! key-file reader with every language's keys, its `Name` in the person's
-//! language, and handed to the model's reader ([`FileAction::read`]); a
-//! declaration that does not read is refused whole and said to the
-//! caller, which says it to the journal. The catalogue is read again
-//! whenever GIO says the installed apps changed.
+//! it up. The installed apps are the table of the applications installed
+//! (`atomos_desktop_entry::installed`), the one the shell's list,
+//! providers and search read: the catalogue opens no file, it takes each
+//! declaring entry's group as the table read it, its `Name` in the
+//! person's language, and hands it to the model's reader
+//! ([`FileAction::read`]); a declaration that does not read is refused
+//! whole and said to the caller, which says it to the journal. The
+//! catalogue is taken again ([`Catalogue::renew`]) whenever the table is
+//! read again.
 //!
 //! The hand-over is the person's choice in the menu: the app is asked, on
 //! the session bus, to run its own action with the URIs of exactly the
 //! files chosen (`org.freedesktop.Application.ActivateAction`, the
-//! parameter an `as`), started by the bus in its own unit where it does
-//! not run. Each file is checked against what the action declared -- that
-//! the person may read it, and write it where the action `Changes` them --
+//! parameter an `as`, [`crate::application`]), started by the bus in its
+//! own unit where it does not run. Each file is checked against what the
+//! action declared -- that the person may read it, and write it where the
+//! action `Changes` them, as access(2) says with the person's own IDs --
 //! and a file the person may not use so is refused before the app is
-//! asked. Once a confined app
-//! sees the person's files only through the document store (roadmap
-//! M22.3 and M22.43), the grant is the store's for exactly these files,
-//! and the URIs are the documents'.
+//! asked. Once a confined app sees the person's files only through the
+//! document store (roadmap M22.3 and M22.43), the grant is the store's for
+//! exactly these files, and the URIs are the documents'.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use atomos_activation::{self as activation, Request};
+use atomos_app_id::AppId;
+use atomos_dbus::message::Message;
+use atomos_desktop_entry::entry::{self, Flag, List};
+use atomos_desktop_entry::installed::Installed;
+use atomos_desktop_entry::keyfile::{KeyFile, Locale};
 use atomos_shell_model::file_action::{self, Access, Declared, FileAction, Malformed, Offer};
 use atomos_shell_model::provided::{FILE_ACTION, Kind};
-use gio::prelude::*;
+use atomos_syscall::fs::{AtFlags, CWD};
+use atomos_syscall_process::Errno;
 
-use crate::declaration;
+use crate::{application, declaration};
 
-/// The desktop entry's main group.
-const DESKTOP_ENTRY: &str = "Desktop Entry";
+/// The key of an entry's `Name`, the one key of the group in the person's
+/// language.
+const NAME: &str = "Name";
 
-/// The attributes the hand-over reads of a file: whether the person may
-/// read it and write it.
-const ACCESS_ATTRIBUTES: &str = "access::can-read,access::can-write";
+/// The parameter an action a file action runs takes: the files' URIs.
+pub const URIS: &str = "as";
 
-/// Why a file action was not taken, or not run. A file handed to the
-/// action is the person's, and its URI -- below their home, naming their
-/// document -- is held as their content, which no text of the error says
-/// and no journal entry holds (CONTRIBUTING §12d); nor is the app's reply
-/// said, which may repeat it, but by the D-Bus error's name alone.
+/// Why a file action was not taken, or not handed over. A file handed to
+/// the action is the person's, and its URI or path -- below their home,
+/// naming their document -- is held as their content, which no text of
+/// the error says and no journal entry holds (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The entry's app is not reached by D-Bus activation, by which alone
@@ -64,17 +69,18 @@ pub enum Error {
         /// The entry's desktop file ID.
         desktop_id: String,
     },
-    /// The entry could not be read. Its file is held, never said: an
-    /// entry of the person's own lies below the home.
+    /// The entry's group of the file action is not there, or a value of it
+    /// does not read. Its file is held, never said: an entry of the
+    /// person's own lies below the home.
     #[error("the file action of {desktop_id} could not be read")]
     Unread {
         /// The entry's desktop file ID.
         desktop_id: String,
         /// Its file.
         file: PathBuf,
-        /// GLib's reason.
+        /// What is wrong with the group.
         #[source]
-        source: glib::Error,
+        source: Unread,
     },
     /// The declaration does not read.
     #[error("the file action of {desktop_id} is refused")]
@@ -103,9 +109,16 @@ pub enum Error {
     Unknown {
         /// The file's URI, for the person.
         uri: String,
-        /// GIO's reason.
+        /// The system's reason.
         #[source]
-        source: glib::Error,
+        source: Errno,
+    },
+    /// A file named by a relative path, which names no one file. The path
+    /// is held, never said.
+    #[error("a file handed to the action names no one file: its path is relative")]
+    Relative {
+        /// The path, for the person.
+        path: PathBuf,
     },
     /// The app's name makes no name on the bus.
     #[error("{desktop_id} names no app on the bus")]
@@ -113,218 +126,187 @@ pub enum Error {
         /// The entry's desktop file ID.
         desktop_id: String,
     },
-    /// The app refused the action, or was not reached. The reply is its
-    /// source, which the desktop kit's journal says by the D-Bus error's
-    /// name alone, never by its text, which may name a file handed to it.
-    #[error("{desktop_id} did not run its file action")]
-    Run {
+    /// The call that asks the app could not be made of its name and
+    /// path.
+    #[error("the file action of {desktop_id} cannot be asked on the bus")]
+    Unmade {
         /// The entry's desktop file ID.
         desktop_id: String,
-        /// The bus's reason.
+        /// atomos-dbus's reason.
         #[source]
-        source: glib::Error,
+        source: atomos_dbus::message::Error,
     },
 }
 
-/// An entry that declares a file action, as the main thread finds it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Found {
-    /// Its desktop file ID.
-    desktop_id: String,
-    /// Its file.
-    file: PathBuf,
+/// What is wrong with an entry's group of the file action.
+#[derive(Debug, thiserror::Error)]
+pub enum Unread {
+    /// The entry declares the file action and has no such group.
+    #[error("it has no group [{FILE_ACTION}]")]
+    Groupless,
+    /// A value of the group does not read.
+    #[error("a value of [{FILE_ACTION}] does not read")]
+    Value(#[source] atomos_desktop_entry::keyfile::Malformed),
 }
 
-/// The entries `apps` that declare a file action, beneath `installed`,
-/// and the refusals of those whose app no launcher reaches.
-fn found(apps: &[gio::AppInfo], installed: &Path) -> (Vec<Found>, Vec<Error>) {
-    let mut entries = Vec::new();
-    let mut refused = Vec::new();
-    for info in apps {
-        let Some(declared) = declaration::of(info, installed) else {
-            continue;
-        };
-        if !declared.kinds.contains(&Kind::FileAction) {
-            continue;
-        }
-        if activation::activatable(info).is_none() {
-            refused.push(Error::Unreachable {
-                desktop_id: declared.desktop_id,
-            });
-            continue;
-        }
-        entries.push(Found {
-            desktop_id: declared.desktop_id,
-            file: declared.file,
-        });
-    }
-    (entries, refused)
-}
-
-/// The keys of the group `FILE_ACTION` of `key_file`, each with its value
-/// unescaped -- `Name` in the person's language -- without the names of
-/// another language (`Name[de]`), which GLib chose from. Any other key of
-/// a language (`Action[de]`) stays, for the declaration to refuse: only
-/// the name is translated.
+/// The keys of the group `FILE_ACTION` of `key_file`, in the file's order,
+/// each with its value unescaped -- `Name` in the person's language
+/// `locale` -- without the names of another language (`Name[de]`), which
+/// the one chosen is of. Any other key of a language (`Action[de]`) stays,
+/// for the declaration to refuse: only the name is translated.
 ///
 /// # Errors
 ///
-/// GLib's, where the entry has no such group or a value is no string.
-pub fn group(key_file: &glib::KeyFile) -> Result<Vec<(String, String)>, glib::Error> {
-    key_file
-        .keys(FILE_ACTION.word())?
-        .iter()
-        .map(ToString::to_string)
-        .filter(|key| !key.starts_with("Name["))
+/// [`Unread`] where the entry has no such group or a value does not read.
+pub fn group(key_file: &KeyFile, locale: Option<&Locale>) -> Result<Vec<(String, String)>, Unread> {
+    let word = FILE_ACTION.word();
+    let mut keys: Vec<String> = Vec::new();
+    let mut grouped = false;
+    for (group, pair) in key_file.pairs() {
+        if group != word {
+            continue;
+        }
+        grouped = true;
+        let key = match pair.locale() {
+            None => pair.key().to_owned(),
+            Some(_) if pair.key() == NAME => continue,
+            Some(locale) => format!("{}[{locale}]", pair.key()),
+        };
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    if !grouped && !key_file.groups().contains(&word) {
+        return Err(Unread::Groupless);
+    }
+    keys.into_iter()
         .map(|key| {
-            let value = if key == "Name" {
-                key_file.locale_string(FILE_ACTION.word(), &key, None)?
-            } else {
-                key_file.string(FILE_ACTION.word(), &key)?
+            let value = match (key.as_str(), locale) {
+                (NAME, Some(locale)) => key_file.localised(word, NAME, locale),
+                _ => localised_key(key_file, word, &key),
             };
-            Ok((key, value.to_string()))
+            let value = value.map_or(
+                Ok(String::new()),
+                atomos_desktop_entry::keyfile::Value::string,
+            );
+            value.map(|value| (key, value)).map_err(Unread::Value)
         })
         .collect()
 }
 
-/// The file action `entry`'s file declares, read by GIO's asynchronous
-/// reading.
-async fn read_one(entry: &Found) -> Result<Declared, Error> {
-    let unread = |source| Error::Unread {
-        desktop_id: entry.desktop_id.clone(),
-        file: entry.file.clone(),
-        source,
-    };
-    let (contents, _) = gio::File::for_path(&entry.file)
-        .load_contents_future()
-        .await
-        .map_err(unread)?;
-    let key_file = glib::KeyFile::new();
+/// The value of `key` -- with its locale, `Action[de]`, where it names one
+/// -- in `group` of `key_file`.
+fn localised_key<'a>(
+    key_file: &'a KeyFile,
+    group: &str,
+    key: &str,
+) -> Option<&'a atomos_desktop_entry::keyfile::Value> {
+    let (bare, locale) = key
+        .strip_suffix(']')
+        .and_then(|key| key.split_once('['))
+        .map_or((key, None), |(bare, locale)| (bare, Some(locale)));
     key_file
-        .load_from_bytes(
-            &glib::Bytes::from_owned(contents),
-            glib::KeyFileFlags::KEEP_TRANSLATIONS,
-        )
-        .map_err(unread)?;
-    let pairs = group(&key_file).map_err(unread)?;
-    let action = FileAction::read(&pairs).map_err(|source| Error::Refused {
-        desktop_id: entry.desktop_id.clone(),
-        source,
-    })?;
-    Ok(Declared {
-        app: entry.desktop_id.clone(),
-        action,
-    })
+        .pairs()
+        .filter(|(found, pair)| *found == group && pair.key() == bare && pair.locale() == locale)
+        .map(|(_, pair)| pair.value())
+        .last()
 }
 
-/// What the entries beneath `installed` declare, and what was refused;
-/// each entry's file read without holding the main thread.
-pub async fn read(installed: &Path) -> (Vec<Declared>, Vec<Error>) {
-    let (entries, mut refused) = found(&gio::AppInfo::all(), installed);
+/// What the entries of `installed` beneath `image` declare -- the image's
+/// `/usr`, [`declaration::INSTALLED`], or a test's directory -- each
+/// `Name` in `locale`, and what was refused. No file is opened: each
+/// entry is as the table read it.
+#[must_use]
+pub fn read(
+    installed: &Installed,
+    image: &Path,
+    locale: Option<&Locale>,
+) -> (Vec<Declared>, Vec<Error>) {
     let mut declared = Vec::new();
-    for entry in &entries {
-        match read_one(entry).await {
-            Ok(one) => declared.push(one),
-            Err(error) => refused.push(error),
+    let mut refused = Vec::new();
+    for app in installed.apps() {
+        let Some(declaration) = declaration::of(app, image) else {
+            continue;
+        };
+        if !declaration.kinds.contains(&Kind::FileAction) {
+            continue;
+        }
+        let desktop_id = declaration.desktop_id;
+        if !app.entry().is(Flag::DBusActivatable) {
+            refused.push(Error::Unreachable { desktop_id });
+            continue;
+        }
+        let pairs = match group(app.entry().key_file(), locale) {
+            Ok(pairs) => pairs,
+            Err(source) => {
+                refused.push(Error::Unread {
+                    desktop_id,
+                    file: declaration.file,
+                    source,
+                });
+                continue;
+            }
+        };
+        match FileAction::read(&pairs) {
+            Ok(action) => declared.push(Declared {
+                app: desktop_id,
+                action,
+            }),
+            Err(source) => refused.push(Error::Refused { desktop_id, source }),
         }
     }
     (declared, refused)
 }
 
 /// What a catalogue holds and asks.
+#[derive(Debug)]
 struct Inner {
     /// Where the entries that declare lie: [`declaration::INSTALLED`], or
     /// a test's directory.
-    installed: PathBuf,
+    image: PathBuf,
+    /// The person's language, of each action's name.
+    locale: Option<Locale>,
     /// The actions taken at the last read.
     declared: RefCell<Rc<[Declared]>>,
-    /// The reads begun.
-    begun: Cell<u64>,
-    /// The reads ended and taken.
-    ended: Cell<u64>,
-    /// What is told of each refusal.
-    refused: Box<dyn Fn(&Error)>,
-    /// GIO's watch of the installed apps.
-    monitor: gio::AppInfoMonitor,
-    /// The watch's handler, kept to be let go with the catalogue: one, once
-    /// the catalogue is made.
-    changed: RefCell<Vec<glib::SignalHandlerId>>,
+    /// The reads taken.
+    reads: Cell<u64>,
     /// The apps whose action a menu withheld, each said once.
     withheld: RefCell<BTreeSet<String>>,
 }
 
-impl Drop for Inner {
-    fn drop(&mut self) {
-        for handler in self.changed.take() {
-            self.monitor.disconnect(handler);
-        }
-    }
-}
-
-/// The file actions the installed entries declare, read at once and again
-/// whenever the installed apps change. A clone is the same catalogue.
-#[derive(Clone)]
+/// The file actions the installed entries declare, taken from the table
+/// of the applications installed each time it is read. A clone is the
+/// same catalogue.
+#[derive(Debug, Clone)]
 pub struct Catalogue {
     inner: Rc<Inner>,
 }
 
-impl std::fmt::Debug for Catalogue {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Catalogue")
-            .field("installed", &self.inner.installed)
-            .field("declared", &self.inner.declared.borrow())
-            .field("reads", &self.inner.ended.get())
-            .finish_non_exhaustive()
-    }
-}
-
 impl Catalogue {
-    /// The catalogue of the entries beneath `installed` --
-    /// [`declaration::INSTALLED`], or a test's directory; `refused` is told
-    /// of each declaration not taken.
+    /// The catalogue of the entries beneath `image` --
+    /// [`declaration::INSTALLED`], or a test's directory -- each action's
+    /// name in `locale`: empty until it is first [renewed](Self::renew).
     #[must_use]
-    pub fn follow(installed: PathBuf, refused: impl Fn(&Error) + 'static) -> Self {
-        let monitor = gio::AppInfoMonitor::get();
-        let inner = Rc::new(Inner {
-            installed,
-            declared: RefCell::new(Rc::from([])),
-            begun: Cell::new(0),
-            ended: Cell::new(0),
-            refused: Box::new(refused),
-            monitor,
-            changed: RefCell::new(Vec::new()),
-            withheld: RefCell::default(),
-        });
-        let handler = inner.monitor.connect_changed(glib::clone!(
-            #[weak]
-            inner,
-            move |_| Self { inner }.read_again()
-        ));
-        inner.changed.borrow_mut().push(handler);
-        let catalogue = Self { inner };
-        catalogue.read_again();
-        catalogue
+    pub fn new(image: PathBuf, locale: Option<Locale>) -> Self {
+        Self {
+            inner: Rc::new(Inner {
+                image,
+                locale,
+                declared: RefCell::new(Rc::from([])),
+                reads: Cell::new(0),
+                withheld: RefCell::default(),
+            }),
+        }
     }
 
-    /// Reads the entries again, as it does whenever GIO says the installed
-    /// apps changed; a read begun before it ends unheeded. The read holds
-    /// the catalogue until it ends.
-    pub fn read_again(&self) {
-        let number = self.inner.begun.get() + 1;
-        self.inner.begun.set(number);
-        let inner = Rc::clone(&self.inner);
-        glib::spawn_future_local(async move {
-            let (declared, refused) = read(&inner.installed).await;
-            // A read begun since is the one that counts.
-            if inner.begun.get() == number {
-                for refusal in &refused {
-                    (inner.refused)(refusal);
-                }
-                inner.declared.replace(Rc::from(declared));
-                inner.ended.set(number);
-            }
-        });
+    /// Takes the actions of `installed` again, as the table was read anew,
+    /// and hands back the declarations not taken, for the caller to say.
+    #[must_use = "the declarations not taken are the caller's to say"]
+    pub fn renew(&self, installed: &Installed) -> Vec<Error> {
+        let (declared, refused) = read(installed, &self.inner.image, self.inner.locale.as_ref());
+        self.inner.declared.replace(Rc::from(declared));
+        self.inner.reads.set(self.inner.reads.get() + 1);
+        refused
     }
 
     /// The actions taken at the last read.
@@ -333,15 +315,14 @@ impl Catalogue {
         Rc::clone(&self.inner.declared.borrow())
     }
 
-    /// How many reads have ended and been taken: the newest's number, 0
-    /// before the first.
+    /// How many reads have been taken: 0 before the first.
     #[must_use]
     pub fn reads(&self) -> u64 {
-        self.inner.ended.get()
+        self.inner.reads.get()
     }
 
     /// What a menu of `own` labels offers of `declared` -- the catalogue's
-    /// actions -- for files of `types` (see [`file_action::offer`], GIO
+    /// actions -- for files of `types` (see [`file_action::offer`], `is_a`
     /// saying whether a type is of another), and the actions it withholds
     /// that no menu of the process withheld before, for the caller to say
     /// once.
@@ -351,12 +332,11 @@ impl Catalogue {
         declared: &'a [Declared],
         types: &[String],
         own: &[String],
+        is_a: impl Fn(&str, &str) -> bool,
     ) -> (Offer<'a>, Vec<&'a Declared>) {
         let types: Vec<&str> = types.iter().map(String::as_str).collect();
         let own: Vec<&str> = own.iter().map(String::as_str).collect();
-        let offer = file_action::offer(declared, &types, &own, |one, other| {
-            gio::content_type_is_a(one, other)
-        });
+        let offer = file_action::offer(declared, &types, &own, is_a);
         let first: Vec<&Declared> = offer
             .withheld
             .iter()
@@ -375,9 +355,15 @@ impl Catalogue {
     /// of `types` now, shown or under "More Actions": what a menu's item
     /// runs, looked up again as it is chosen.
     #[must_use]
-    pub fn chosen(&self, app: &str, types: &[String], own: &[String]) -> Option<Declared> {
+    pub fn chosen(
+        &self,
+        app: &str,
+        types: &[String],
+        own: &[String],
+        is_a: impl Fn(&str, &str) -> bool,
+    ) -> Option<Declared> {
         let declared = self.declared();
-        let (offer, _) = self.offered(&declared, types, own);
+        let (offer, _) = self.offered(&declared, types, own, is_a);
         offer
             .shown
             .iter()
@@ -398,190 +384,190 @@ pub fn withholding(declared: &Declared) -> String {
     )
 }
 
-/// `menu` with `section` inserted after its item `after`: a copy, each of
-/// its items whole, links and attributes.
-#[must_use]
-pub fn inserted(menu: &gio::MenuModel, after: i32, section: &gio::MenuModel) -> gio::MenuModel {
-    let whole = gio::Menu::new();
-    for index in 0..menu.n_items() {
-        whole.append_item(&gio::MenuItem::from_model(menu, index));
-        if index == after {
-            whole.append_section(None, section);
-        }
-    }
-    whole.upcast()
+/// An item of a menu's section: an action offered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    /// Its label, the action's name, every `_` doubled so that a menu
+    /// shows it as it is rather than read it as an access key's mark.
+    pub label: String,
+    /// The app's desktop file ID, the target of the menu's action.
+    pub app: String,
+    /// The icon the action names, if any.
+    pub icon: Option<String>,
 }
 
-/// The labels of every item of `menu`, its sections and submenus: the
-/// menu's own names, which no action may take.
-#[must_use]
-pub fn labels(menu: &gio::MenuModel) -> Vec<String> {
-    let mut found = Vec::new();
-    for index in 0..menu.n_items() {
-        if let Some(label) = menu
-            .item_attribute_value(
-                index,
-                gio::MENU_ATTRIBUTE_LABEL,
-                Some(glib::VariantTy::STRING),
-            )
-            .and_then(|label| label.str().map(str::to_owned))
-        {
-            found.push(label);
-        }
-        let links = menu.iterate_item_links(index);
-        while let Some((_, linked)) = links.next() {
-            found.extend(labels(&linked));
-        }
-    }
-    found
+/// A menu's section of an offer: the actions shown, and the rest under a
+/// submenu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    /// The items shown.
+    pub shown: Vec<Item>,
+    /// The submenu's label and items, where there are more.
+    pub more: Option<(String, Vec<Item>)>,
 }
 
-/// A menu's section of `offer`: an item for each action shown, its name
-/// with every `_` shown as it is rather than read as an access key's mark,
-/// its icon where it names one, running the window's or application's
-/// action `detailed` with the app's desktop file ID as its target; and
-/// the rest under a submenu `more`.
+/// A menu's section of `offer`: an item for each action shown, and the
+/// rest under a submenu `more`.
 #[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the actions other apps declare on a file, in those apps' own words, and the submenu's label the app hands it, its own translated command (ci/owners.tsv)"
-)]
-pub fn section(offer: &Offer<'_>, detailed: &str, more: &str) -> gio::Menu {
+pub fn section(offer: &Offer<'_>, more: &str) -> Section {
     let items = |declared: &[&Declared]| {
-        let menu = gio::Menu::new();
-        for declared in declared {
-            let label = declared.action.name().replace('_', "__");
-            let item = gio::MenuItem::new(Some(&label), None);
-            item.set_action_and_target_value(Some(detailed), Some(&declared.app.to_variant()));
-            if let Some(icon) = declared.action.icon() {
-                item.set_icon(&gio::ThemedIcon::new(icon));
-            }
-            menu.append_item(&item);
-        }
-        menu
+        declared
+            .iter()
+            .map(|declared| Item {
+                label: declared.action.name().replace('_', "__"),
+                app: declared.app.clone(),
+                icon: declared.action.icon().map(str::to_owned),
+            })
+            .collect::<Vec<Item>>()
     };
-    let section = items(&offer.shown);
-    if !offer.more.is_empty() {
-        section.append_submenu(Some(more), &items(&offer.more));
+    Section {
+        shown: items(&offer.shown),
+        more: (!offer.more.is_empty()).then(|| (more.to_owned(), items(&offer.more))),
     }
-    section
 }
 
-/// Whether the person may use `file` as `access` says: GIO's reading of
-/// its access, off the main thread.
-async fn checked(file: &gio::File, access: Access) -> Result<(), Error> {
-    let uri = file.uri().to_string();
-    let info = file
-        .query_info_future(
-            ACCESS_ATTRIBUTES,
-            gio::FileQueryInfoFlags::NONE,
-            glib::Priority::DEFAULT,
-        )
-        .await
-        .map_err(|source| Error::Unknown {
-            uri: uri.clone(),
-            source,
-        })?;
-    if !info.boolean(gio::FILE_ATTRIBUTE_ACCESS_CAN_READ) {
-        return Err(Error::Unreadable { uri });
-    }
-    if access == Access::Write && !info.boolean(gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE) {
-        return Err(Error::Unwritable { uri });
+/// Whether the person may use `path`, whose URI is `uri`, as `access`
+/// says: access(2) with the person's own IDs, as GIO reads a file's
+/// access -- read first, then written where the action writes.
+fn checked(path: &Path, uri: &str, access: Access) -> Result<(), Error> {
+    let asked = |mode| atomos_syscall::fs::accessat(CWD, path, mode, AtFlags::empty());
+    asked(atomos_syscall::fs::Access::READ_OK)
+        .map_err(|source| refused(source, uri, Access::Read))?;
+    if access == Access::Write {
+        asked(atomos_syscall::fs::Access::WRITE_OK)
+            .map_err(|source| refused(source, uri, Access::Write))?;
     }
     Ok(())
 }
 
-/// Hands `files` to `declared`'s app, which runs its action on them, with
-/// the activation token `token`: each file checked as the action declares,
-/// then `ActivateAction` asked on the session bus with their URIs.
+/// The refusal of `uri`, whose check of `access` failed with `source`:
+/// the person's own, or one the system's.
+fn refused(source: Errno, uri: &str, access: Access) -> Error {
+    let uri = uri.to_owned();
+    match (source, access) {
+        (Errno::ACCESS | Errno::PERM, Access::Read) => Error::Unreadable { uri },
+        (Errno::ACCESS | Errno::PERM | Errno::ROFS, Access::Write) => Error::Unwritable { uri },
+        _ => Error::Unknown { uri, source },
+    }
+}
+
+/// The hand-over of files to an app's file action: whom to ask, and what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handover {
+    /// The app's desktop file ID.
+    pub desktop_id: String,
+    /// Its app's ID, its name on the bus.
+    pub app: AppId,
+    /// The action it runs.
+    pub action: String,
+    /// The URIs of the files, in the order chosen.
+    pub uris: Vec<String>,
+}
+
+impl Handover {
+    /// The call that asks the app, with the activation `token` where the
+    /// person's act came with one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where the call cannot be made of the app's name
+    /// and path.
+    pub fn message(&self, token: Option<&str>) -> Result<Message, Error> {
+        let files = atomos_dbus::value::Array::of_strings(self.uris.clone());
+        let files = Some(atomos_dbus::value::Value::Array(files));
+        self.made(application::activate_action(
+            &self.app,
+            &self.action,
+            files,
+            token,
+        ))
+    }
+
+    /// The call `made` of the app's name and path, or the refusal that
+    /// names the entry whose call could not be made: what a person reading
+    /// the journal is told.
+    fn made(&self, made: Result<Message, atomos_dbus::message::Error>) -> Result<Message, Error> {
+        made.map_err(|source| Error::Unmade {
+            desktop_id: self.desktop_id.clone(),
+            source,
+        })
+    }
+}
+
+/// The hand-over of `files` to `declared`'s app: each file checked as the
+/// action declares, before the app is asked.
 ///
 /// # Errors
 ///
-/// [`Error::Unreadable`], [`Error::Unwritable`] or [`Error::Unknown`] for a
-/// file the action may not be handed, before the app is asked;
-/// [`Error::Nameless`] and [`Error::Run`] where the app is not reached or
-/// refuses.
-pub async fn run(
-    declared: &Declared,
-    files: &[gio::File],
-    token: Option<&str>,
-) -> Result<(), Error> {
-    for file in files {
-        checked(file, declared.action.access()).await?;
+/// [`Error::Relative`], [`Error::Unreadable`], [`Error::Unwritable`] or
+/// [`Error::Unknown`] for a file the action may not be handed;
+/// [`Error::Nameless`] where the app has no name on the bus.
+pub fn handover(declared: &Declared, files: &[PathBuf]) -> Result<Handover, Error> {
+    let mut uris = Vec::with_capacity(files.len());
+    for path in files {
+        let uri =
+            atomos_uri::file::write(path).map_err(|_| Error::Relative { path: path.clone() })?;
+        checked(path, &uri, declared.action.access())?;
+        uris.push(uri);
     }
-    let bus_name = activation::bus_name(&declared.app).ok_or_else(|| Error::Nameless {
+    let app = declaration::bus_name(&declared.app).ok_or_else(|| Error::Nameless {
         desktop_id: declared.app.clone(),
     })?;
-    let uris: Vec<String> = files.iter().map(|file| file.uri().to_string()).collect();
-    let parameter = uris.to_variant();
-    activation::ask(
-        bus_name,
-        Request::Action {
-            name: declared.action.action(),
-            parameter: Some(&parameter),
-        },
-        token,
-    )
-    .await
-    .map_err(|source| Error::Run {
+    Ok(Handover {
         desktop_id: declared.app.clone(),
-        source,
+        app,
+        action: declared.action.action().to_owned(),
+        uris,
     })
 }
 
-/// Hands `files` to `declared`'s app as [`run`] does, with the activation
-/// `token` of `context` where it made one; where the action does not run,
-/// the token is withdrawn, so that no window waits on it.
-///
-/// # Errors
-///
-/// [`run`]'s.
-pub async fn launched(
-    declared: &Declared,
-    files: &[gio::File],
-    context: &gio::AppLaunchContext,
-    token: Option<&str>,
-) -> Result<(), Error> {
-    let ran = run(declared, files, token).await;
-    if ran.is_err()
-        && let Some(token) = token
-    {
-        context.launch_failed(token);
-    }
-    ran
-}
+/// How an app's action takes its parameter, as a provider's own tests
+/// find it: `None` where the app has no such action, `Some(None)` where
+/// it takes none, else the parameter's D-Bus signature.
+pub type Parameter = Option<Option<String>>;
 
 /// What keeps the file action that the desktop entry `template` declares
-/// from being offered and run by `application`, the app the entry names:
-/// one sentence each, empty where nothing does or the entry declares
-/// none. A provider's own tests hold it to this.
+/// from being offered and run by the app the entry names, whose action
+/// `name` takes the parameter `parameter(name)` says: one sentence each,
+/// empty where nothing does or the entry declares none. A provider's own
+/// tests hold it to this.
 #[must_use]
-pub fn violations(application: &impl IsA<gio::Application>, template: &Path) -> Vec<String> {
-    let key_file = glib::KeyFile::new();
-    if let Err(error) = key_file.load_from_file(template, glib::KeyFileFlags::KEEP_TRANSLATIONS) {
-        return vec![format!(
-            "the entry {} does not read: {}",
-            template.display(),
-            atomos_error::said(&error)
-        )];
-    }
-    let declares = key_file
-        .string_list(DESKTOP_ENTRY, declaration::IMPLEMENTS)
-        .is_ok_and(|list| list.iter().any(|interface| interface == FILE_ACTION.word()));
-    if !declares {
+pub fn violations(template: &Path, parameter: impl Fn(&str) -> Parameter) -> Vec<String> {
+    let text = match std::fs::read_to_string(template) {
+        Ok(text) => text,
+        Err(error) => {
+            return vec![format!(
+                "the entry {} does not read: {}",
+                template.display(),
+                atomos_error::said(&error)
+            )];
+        }
+    };
+    let entry = match entry::read(&text) {
+        Ok(entry) => entry,
+        Err(error) => {
+            return vec![format!(
+                "the entry {} does not read: {}",
+                template.display(),
+                atomos_error::said(&error)
+            )];
+        }
+    };
+    if !entry
+        .list(List::Implements)
+        .iter()
+        .any(|interface| interface == FILE_ACTION.word())
+    {
         return Vec::new();
     }
     let mut found = Vec::new();
-    if !key_file
-        .boolean(DESKTOP_ENTRY, activation::ACTIVATABLE)
-        .unwrap_or(false)
-    {
+    if !entry.is(Flag::DBusActivatable) {
         found.push(format!(
             "the entry declares a file action and does not say {}=true: no launcher runs it",
-            activation::ACTIVATABLE
+            Flag::DBusActivatable.word()
         ));
     }
-    let action = match group(&key_file).map(|pairs| FileAction::read(&pairs)) {
+    let action = match group(entry.key_file(), None).map(|pairs| FileAction::read(&pairs)) {
         Ok(Ok(action)) => action,
         Ok(Err(malformed)) => {
             found.push(format!(
@@ -599,15 +585,13 @@ pub fn violations(application: &impl IsA<gio::Application>, template: &Path) -> 
         }
     };
     let name = action.action();
-    match application.as_ref().lookup_action(name) {
+    match parameter(name) {
         None => found.push(format!(
             "its file action's action {name} is no action of the app's (app.{name})"
         )),
-        Some(found_action)
-            if found_action.parameter_type().as_deref() != Some(glib::VariantTy::STRING_ARRAY) =>
-        {
+        Some(taken) if taken.as_deref() != Some(URIS) => {
             found.push(format!(
-                "its file action's action app.{name} takes no list of URIs (as)"
+                "its file action's action app.{name} takes no list of URIs ({URIS})"
             ));
         }
         Some(_) => {}
@@ -617,14 +601,51 @@ pub fn violations(application: &impl IsA<gio::Application>, template: &Path) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::Error;
+    use std::path::PathBuf;
+
+    use atomos_app_id::AppId;
+    use atomos_dbus::message::Message;
+    use atomos_dbus::specified::BUS;
+    use atomos_syscall_process::Errno;
+
+    use super::{Error, Handover, Unread};
+
+    /// Verifies: R18.9. Technique: fault injection (a call atomos-dbus
+    /// could not make: a path that breaks its grammar). Oracle:
+    /// specification (a hand-over refused names the entry it is of, so
+    /// that the journal says which app's action could not be asked).
+    #[test]
+    fn a_call_that_cannot_be_made_is_refused_naming_its_entry() {
+        let app: AppId = "org.example.Viewer"
+            .parse()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let handover = Handover {
+            desktop_id: "org.example.Viewer.desktop".to_owned(),
+            app,
+            action: "open".to_owned(),
+            uris: Vec::new(),
+        };
+        let unmade = Message::signal("no path", BUS, "Member");
+        let Err(refused) = handover.made(unmade) else {
+            panic!("a call of no path was made");
+        };
+        assert!(matches!(refused, Error::Unmade { .. }), "{refused:?}");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(
+                "the file action of org.example.Viewer.desktop cannot be asked on the bus: "
+            ),
+            "{said}"
+        );
+        assert!(handover.message(None).is_ok());
+    }
 
     /// Verifies: REQ-SEC-250. Technique: partition -- a file unreadable,
-    /// one unwritable, one whose access is unknown, and an app's refusal
-    /// with a D-Bus error's name and without. Oracle: the journal's content
-    /// rule (CONTRIBUTING §12d): each says what kept the action from
-    /// running, never the file's URI nor the reply's text, which may
-    /// repeat it; the URI stays the person's to read.
+    /// one unwritable, one whose access is unknown, one named by a
+    /// relative path, and an entry that does not read. Oracle: the
+    /// journal's content rule (CONTRIBUTING §12d): each says what kept the
+    /// action from running, never the file's URI or path nor the entry's
+    /// file; they stay the person's to read.
     #[test]
     fn a_refused_hand_over_never_names_the_file() {
         let uri = || String::from("file:///home/ada/Letters/to%20Bea.txt");
@@ -641,37 +662,31 @@ mod tests {
             Error::Unwritable { uri: uri() }.to_string(),
             "a file handed to the action, which changes files, may not be written"
         );
+        let unknown = Error::Unknown {
+            uri: uri(),
+            source: Errno::NOENT,
+        };
         assert_eq!(
-            Error::Unknown {
-                uri: uri(),
-                source: glib::Error::new(
-                    gio::IOErrorEnum::NotFound,
-                    "Error when getting information for file /home/ada/to Bea.txt: No such file",
-                ),
-            }
-            .to_string(),
+            unknown.to_string(),
             "whether a file handed to the action may be used could not be read"
         );
-        let reply = || {
-            gio::DBusError::new_for_dbus_error(
-                "org.freedesktop.DBus.Error.Failed",
-                "to Bea.txt is open elsewhere",
-            )
-        };
-        // The refusal says what was not run; the reply, its source, is the
-        // kit's journal's to say by its D-Bus error's name.
-        let refused = Error::Run {
-            desktop_id: String::from("org.example.Reader.desktop"),
-            source: reply(),
+        let relative = Error::Relative {
+            path: PathBuf::from("Letters/to Bea.txt"),
         };
         assert_eq!(
-            refused.to_string(),
-            "org.example.Reader.desktop did not run its file action"
+            relative.to_string(),
+            "a file handed to the action names no one file: its path is relative"
         );
-        let source = std::error::Error::source(&refused)
-            .and_then(|source| source.downcast_ref::<glib::Error>())
-            .and_then(gio::DBusError::remote_error)
-            .map(|name| name.to_string());
-        assert_eq!(source.as_deref(), Some("org.freedesktop.DBus.Error.Failed"));
+        let unread = Error::Unread {
+            desktop_id: String::from("org.example.Reader.desktop"),
+            file: PathBuf::from("/home/ada/.local/share/applications/org.example.Reader.desktop"),
+            source: Unread::Groupless,
+        };
+        let said = atomos_error::said(&unread);
+        assert!(!said.contains("/home/ada"), "{said}");
+        assert!(
+            said.starts_with("the file action of org.example.Reader.desktop could not be read"),
+            "{said}"
+        );
     }
 }

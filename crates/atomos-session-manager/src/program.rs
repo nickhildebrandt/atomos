@@ -647,7 +647,7 @@ impl Service {
 
     /// The dialog at `shell` told to close; where it cannot be, said.
     fn close(&mut self, shell: &str, journal: &mut dyn atomos_journal::Journal) {
-        let closed = Message::method_call(ending::DIALOG_PATH, "Close")
+        let closed = Message::method_call(ending::DIALOG_PATH, atomos_namespace::shell::CLOSE)
             .and_then(|call| call.with_interface(ending::DIALOG))
             .and_then(|call| call.with_destination(shell))
             .map_err(connection::Error::from)
@@ -729,7 +729,7 @@ impl Service {
             ending::seconds_open(!busy.is_empty(), self.asked_at_most).into(),
             Array::of_paths(paths).into(),
         ];
-        let open = Message::method_call(ending::DIALOG_PATH, "Open")?
+        let open = Message::method_call(ending::DIALOG_PATH, atomos_namespace::shell::OPEN)?
             .with_interface(ending::DIALOG)?
             .with_destination(&shell)?
             .with_body(body)?;

@@ -40,19 +40,17 @@
 
 use std::time::Duration;
 
+use atomos_namespace::shell;
+
 /// The name the end-session dialog is served under: the desktop shell's,
-/// whose process the dialog is.
-pub const SHELL: &str = atomos_namespace::reverse_domain!("DesktopShell");
+/// whose process the dialog is ([`atomos_namespace::shell`]).
+pub const SHELL: &str = shell::NAME.word();
 
-/// The dialog's object, as GNOME Shell serves it.
-pub const DIALOG_PATH: &str = "/org/gnome/SessionManager/EndSessionDialog";
+/// The dialog's object.
+pub const DIALOG_PATH: &str = shell::END_SESSION_DIALOG_PATH;
 
-/// The dialog's interface, gnome-session's contract with the shell.
-pub const DIALOG: atomos_namespace::ReverseDomainName =
-    atomos_namespace::ReverseDomainName::standard(
-        atomos_namespace::Standard::Gnome,
-        "org.gnome.SessionManager.EndSessionDialog",
-    );
+/// The dialog's interface, the session manager's contract with the shell.
+pub const DIALOG: atomos_namespace::ReverseDomainName = shell::END_SESSION_DIALOG;
 
 /// How long the dialog stays open before it counts down to the end where
 /// no app is listed, gnome-session's value.
@@ -176,10 +174,10 @@ pub enum Answer {
 #[must_use]
 pub fn answer(member: &str) -> Option<Answer> {
     match member {
-        "ConfirmedLogout" => Some(Answer::Confirmed(End::Logout)),
-        "ConfirmedShutdown" => Some(Answer::Confirmed(End::PowerOff)),
-        "ConfirmedReboot" => Some(Answer::Confirmed(End::Restart)),
-        "Canceled" | "Closed" => Some(Answer::Kept),
+        shell::CONFIRMED_LOGOUT => Some(Answer::Confirmed(End::Logout)),
+        shell::CONFIRMED_SHUTDOWN => Some(Answer::Confirmed(End::PowerOff)),
+        shell::CONFIRMED_REBOOT => Some(Answer::Confirmed(End::Restart)),
+        shell::CANCELLED | shell::CLOSED => Some(Answer::Kept),
         _ => None,
     }
 }

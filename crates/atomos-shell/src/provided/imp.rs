@@ -53,6 +53,10 @@ pub struct Provided {
     pub(super) dated: RefCell<BTreeMap<String, Vec<Item>>>,
     /// The watches of the providers' names and their signals.
     pub(super) following: RefCell<Vec<super::Following>>,
+    /// Each followed provider's name's owner, its unique name, while it
+    /// has one, and how many times the name changed owner: an answer is
+    /// taken of the owner the name has as it comes alone.
+    pub(super) owners: RefCell<BTreeMap<String, (Option<String>, u64)>>,
     /// The wake of the next second a count shows.
     pub(super) wake: RefCell<Option<glib::SourceId>>,
     /// The clock the clocks of the date menu are shown by.
@@ -79,6 +83,7 @@ impl Default for Provided {
             live: RefCell::default(),
             dated: RefCell::default(),
             following: RefCell::default(),
+            owners: RefCell::default(),
             wake: RefCell::default(),
             clock: RefCell::default(),
             boot_clock: Cell::new(super::boot_time),

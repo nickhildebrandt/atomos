@@ -23,12 +23,17 @@
 //! (`program::ends_idle_as_a_service`), as upstream's search
 //! provider ends.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::carried;
 use atomos_journal::Priority;
 use atomos_journal::message::system_settings::SYSTEM_SETTINGS_PANEL_UNKNOWN;
-use atomos_shell_interface::search::{self, Activate, Answer, Call, Initial, Launch, Subsearch};
+use atomos_shell_interface::search::{
+    self, Activate, Answer, Call, Initial, Launch, Owed, Subsearch,
+};
 use atomos_shell_model::provided::Meta;
 use atomos_system_settings_model::panel::{self, ALL, Panel, Searched};
 
@@ -56,7 +61,7 @@ pub const IDLE: Duration = Duration::from_mins(1);
 pub fn registered(
     connection: Option<&gio::DBusConnection>,
     application: &adw::Application,
-) -> Option<gio::RegistrationId> {
+) -> Option<carried::Served> {
     register(connection?, application)
         .inspect_err(|error| {
             atomos_journal::desktop::search_provider_not_served(
@@ -70,23 +75,31 @@ pub fn registered(
         .ok()
 }
 
-/// Serves the search provider at [`OBJECT`] on `connection`.
+/// Serves the search provider at [`OBJECT`] on `connection`: each call
+/// read by the interface's one description and answered at once, by
+/// atomos-dbus's messages GDBus carries ([`carried`]).
 ///
 /// # Errors
 ///
-/// GIO's, where the object is served already.
+/// [`carried::Error`], where the object is served already.
 pub fn register(
     connection: &gio::DBusConnection,
     application: &adw::Application,
-) -> Result<gio::RegistrationId, glib::Error> {
-    let application = application.clone();
-    search::register(connection, OBJECT, move |call| {
-        let application = application.clone();
-        async move {
-            let _held = application.hold();
-            Ok(answered(&application, call))
-        }
-    })
+) -> Result<carried::Served, carried::Error> {
+    let (application, sending) = (application.clone(), connection.clone());
+    let provider = search::Provider::new(move |call, owed: Owed| {
+        let _held = application.hold();
+        let answer = answered(&application, call);
+        // Nothing is sent where no answer is owed (the call expected none).
+        let owed = owed.answered(Ok(answer)).ok().flatten();
+        let _ = owed.map(|message| carried::send(&sending, &message));
+    });
+    carried::serve(
+        connection,
+        OBJECT,
+        Rc::new(search::object()?),
+        Rc::new(RefCell::new(provider)),
+    )
 }
 
 /// The answer to `call`.

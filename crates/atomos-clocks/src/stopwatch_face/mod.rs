@@ -584,7 +584,7 @@ const FLUSH_WAIT: Duration = Duration::from_secs(2);
 /// the new survive a power cut once this returns ([`replace`]). On a
 /// worker thread as the stopwatches change, on the main thread as the
 /// application ends.
-fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), Unstored> {
+fn stored(file: &gio::File, bytes: &[u8]) -> Result<(), Unstored> {
     let path = file.path().ok_or(Unstored::Pathless)?;
     path.parent()
         .map_or(Ok(()), std::fs::create_dir_all)

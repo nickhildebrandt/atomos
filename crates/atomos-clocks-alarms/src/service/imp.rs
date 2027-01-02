@@ -5,7 +5,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
-use atomos_shell_interface::serving::Served;
+use atomos_shell_interface::serving::List;
 use gio::subclass::prelude::*;
 
 use super::Setup;
@@ -21,10 +21,11 @@ pub struct Service {
     pub(super) engine: OnceCell<Rc<Engine>>,
     /// The connection its interface is served on, while it is.
     pub(super) connection: RefCell<Option<gio::DBusConnection>>,
-    /// The interface's registration on that connection.
-    pub(super) registration: RefCell<Option<gio::RegistrationId>>,
-    /// The live items, served on that connection (decision 0262).
-    pub(super) live: RefCell<Option<Served>>,
+    /// The interface, served on that connection.
+    pub(super) registration: RefCell<Option<super::carried::Served>>,
+    /// The live items, served on that connection (decision 0262), and
+    /// their list.
+    pub(super) live: RefCell<Option<(super::carried::Served, Rc<RefCell<List>>)>>,
     /// The hold on the application while anything is pending or rings.
     pub(super) held: RefCell<Option<gio::ApplicationHoldGuard>>,
     /// Whether it failed to start.
@@ -57,12 +58,11 @@ impl ApplicationImpl for Service {
         // which GApplication also calls as it is finalised, when it can no
         // longer be reached as an object.
         self.live.take();
-        if let Some(connection) = self.connection.take()
-            && let Some(registration) = self.registration.take()
-        {
+        self.connection.take();
+        if let Some(registration) = self.registration.take() {
             super::told(
                 &mut atomos_journal::Process,
-                connection.unregister_object(registration),
+                registration.withdraw(),
                 "the interface could not be withdrawn",
             );
         }

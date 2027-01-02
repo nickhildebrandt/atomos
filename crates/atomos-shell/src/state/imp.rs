@@ -88,6 +88,12 @@ pub struct State {
     pub(super) desktop: RefCell<Desktop>,
     /// The apps installed, with their icons.
     pub(super) installed: RefCell<Vec<Installed>>,
+    /// The table of the applications installed, which the apps' list and
+    /// search read.
+    pub(super) table: RefCell<std::rc::Rc<atomos_desktop_entry::installed::Installed>>,
+    /// The follow of that table, while the state reads it again as it
+    /// changes.
+    pub(super) followed: RefCell<Option<atomos_desktop_kit::installed::Followed>>,
     /// The launcher entries.
     pub(super) launchers: RefCell<Launchers>,
     /// Where requests to the compositor go.
@@ -126,6 +132,8 @@ impl Default for State {
             close_dialog: Cell::new(0),
             desktop: RefCell::default(),
             installed: RefCell::default(),
+            table: RefCell::default(),
+            followed: RefCell::default(),
             launchers: RefCell::default(),
             sink: RefCell::default(),
             listening: RefCell::default(),

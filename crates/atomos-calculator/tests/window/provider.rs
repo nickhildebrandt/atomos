@@ -146,7 +146,7 @@ fn served_by(
     program: &Path,
     wait: Duration,
     shown: Duration,
-) -> (Shell, String, gio::RegistrationId) {
+) -> (Shell, String, atomos_desktop_kit::carried::Served) {
     let own = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
     let application = registered();
     let path = program.to_string_lossy().into_owned();
@@ -213,7 +213,11 @@ fn results() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
-        items::metas(&asked).unwrap_or_else(|error| panic!("{}", said(&error))),
+        items::metas(
+            &atomos_desktop_kit::carried::value(&asked)
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error))),
         [
             Meta {
                 id: "1 inch in cm".to_owned(),
@@ -238,7 +242,11 @@ fn results() {
     let again = shell
         .metas(&name, OBJECT, &["1+1".to_owned()])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let again = items::metas(&again).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let again = items::metas(
+        &atomos_desktop_kit::carried::value(&again)
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
         again
             .iter()
@@ -246,7 +254,9 @@ fn results() {
             .collect::<Vec<_>>(),
         ["2"]
     );
-    assert!(own.connection().unregister_object(registration).is_ok());
+    // The registration withdrawn before the connection it is on closes.
+    drop(registration);
+    drop(own);
 }
 
 /// Verifies: R21.6 (a hung provider and an absent one held to the shell's
@@ -273,7 +283,8 @@ fn unanswered() {
             .results(&name, OBJECT, &["2", "+", "2"])
             .unwrap_or_else(|error| panic!("{}: {}", program.display(), said(&error)));
         assert_eq!(found, Vec::<String>::new(), "{}", program.display());
-        assert!(own.connection().unregister_object(registration).is_ok());
+        drop(registration);
+        drop(own);
     }
 }
 
@@ -473,7 +484,7 @@ fn opened_by_the_search() {
     // (serializer.vala:54-63).
     assert_eq!(shown(), "1+ 1");
     assert_eq!(application.windows().len(), 1, "a window of their own");
-    assert!(own.connection().unregister_object(registration).is_ok());
+    drop(registration);
     application.windows().iter().for_each(gtk::Window::destroy);
     drained();
 }
@@ -487,7 +498,7 @@ fn served() {
     let first = search_provider::register(own.connection(), &application, Answers::system())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(search_provider::register(own.connection(), &application, Answers::system()).is_err());
-    assert!(own.connection().unregister_object(first).is_ok());
+    drop(first);
     assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA.word()));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),

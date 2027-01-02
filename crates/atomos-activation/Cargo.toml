@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The object path an app's ID makes, written once with the ID's grammar
+# (decision 0239).
+atomos-app-id = { workspace = true }
 gio = { workspace = true }
 # A desktop entry's keys, read through GIO's desktop app info.
 gio-unix = { workspace = true }

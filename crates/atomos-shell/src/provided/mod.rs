@@ -9,7 +9,9 @@
 //!
 //! - a live-items provider is asked for its items when its name gains an
 //!   owner, followed by `ItemsChanged` from that owner alone, and its items
-//!   go when it leaves the bus;
+//!   go when it leaves the bus; an answer is taken of the name's owner as
+//!   it comes alone, so that an answer late past its provider's leaving
+//!   brings no item back;
 //! - a date-menu provider is asked when the date menu opens
 //!   ([`Provided::refresh_date_menu`]) -- the call starts it -- and
 //!   followed while it runs; what it said last is shown meanwhile;
@@ -27,9 +29,11 @@ mod imp;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use atomos_dbus::value::Value;
+use atomos_desktop_kit::carried;
 use atomos_desktop_kit::translation;
 use atomos_journal::Priority;
-use atomos_shell_interface::interface::ITEMS_CHANGED;
+use atomos_shell_interface::interface::{ITEMS_CHANGED, Interface};
 use atomos_shell_interface::items;
 use atomos_shell_model::clock::{self, Format};
 use atomos_shell_model::provided::{self, Action, Item, Kind, Provider, Time};
@@ -65,7 +69,8 @@ pub fn boot_time() -> i64 {
 pub struct Following {
     /// The watch of its name.
     watch: Option<gio::WatcherId>,
-    /// Its `ItemsChanged`, of each interface it serves.
+    /// Its `ItemsChanged`, of each interface it serves, from its name's
+    /// owner alone.
     _signals: Vec<gio::SignalSubscription>,
 }
 
@@ -154,23 +159,30 @@ impl Provided {
             .filter(|(kind, _)| provider.provides(*kind))
             .map(|(kind, interface)| {
                 let (kind, name) = (*kind, provider.bus_name.clone());
-                bus.subscribe_to_signal(
+                // Of the name's owner alone, as GDBus follows it: a
+                // stranger's signal of the interface is never heard.
+                carried::subscribe(
+                    bus,
                     Some(&provider.bus_name),
-                    Some(interface),
-                    Some(ITEMS_CHANGED),
                     Some(&provider.path),
-                    None,
-                    gio::DBusSignalFlags::NONE,
+                    interface,
+                    ITEMS_CHANGED,
                     glib::clone!(
                         #[weak(rename_to = model)]
                         self,
-                        move |signal| model.told(kind, &name, signal.parameters)
+                        move |signal| {
+                            let body = signal.map_or_else(
+                                |_| Vec::new(),
+                                |signal| signal.body().unwrap_or_default().to_vec(),
+                            );
+                            model.told(kind, &name, &body);
+                        }
                     ),
                 )
             })
             .collect();
         let (appeared, asked_on) = (provider.clone(), bus.clone());
-        let vanished = provider.bus_name.clone();
+        let (owned, vanished) = (provider.bus_name.clone(), provider.bus_name.clone());
         let watch = gio::bus_watch_name_on_connection(
             bus,
             &provider.bus_name,
@@ -178,12 +190,18 @@ impl Provided {
             glib::clone!(
                 #[weak(rename_to = model)]
                 self,
-                move |_, _, _| model.ask(&asked_on, &appeared, Kind::LiveItems)
+                move |_, _, owner| {
+                    model.owned(&owned, Some(owner));
+                    model.ask(&asked_on, &appeared, Interface::LiveItems);
+                }
             ),
             glib::clone!(
                 #[weak(rename_to = model)]
                 self,
-                move |_, _| model.set_items(Kind::LiveItems, &vanished, Vec::new())
+                move |_, _| {
+                    model.owned(&vanished, None);
+                    model.set_items(Kind::LiveItems, &vanished, Vec::new());
+                }
             ),
         );
         Following {
@@ -192,21 +210,69 @@ impl Provided {
         }
     }
 
-    /// Asks `provider` on `bus` for its items of `kind`, where it provides
-    /// them; what it answers replaces what it said before, and a failure is
-    /// said to the journal.
-    fn ask(&self, bus: &gio::DBusConnection, provider: &Declared, kind: Kind) {
+    /// The name `bus_name` of a followed provider is owned by `owner` from
+    /// now on, or by none -- its owner left -- : the owner an answer is
+    /// taken of.
+    pub fn owned(&self, bus_name: &str, owner: Option<&str>) {
+        let mut owners = self.imp().owners.borrow_mut();
+        let (held, left) = owners.entry(bus_name.to_owned()).or_default();
+        if owner.is_none() && held.is_some() {
+            *left += 1;
+        }
+        *held = owner.map(str::to_owned);
+    }
+
+    /// Whether an answer of `sender`, to an ask made when the name
+    /// `bus_name`'s owners had left it `left` times, is taken: no owner
+    /// left it since, and, where its owner is known, `sender` is that
+    /// owner -- a provider the ask started is known once the bus says it
+    /// owns the name. A provider only asked, not followed, is answered as
+    /// the bus routes its call.
+    fn answered_by(&self, bus_name: &str, sender: &str, left: u64) -> bool {
+        self.imp()
+            .owners
+            .borrow()
+            .get(bus_name)
+            .is_none_or(|(owner, now)| {
+                *now == left && owner.as_deref().is_none_or(|owner| owner == sender)
+            })
+    }
+
+    /// How many times an owner of the name `bus_name` has left it.
+    fn changes(&self, bus_name: &str) -> u64 {
+        self.imp()
+            .owners
+            .borrow()
+            .get(bus_name)
+            .map_or(0, |(_, changes)| *changes)
+    }
+
+    /// Asks `provider` on `bus` for its items of `interface`, where it
+    /// provides them; what its name's owner answers replaces what it said before --
+    /// an answer of another sender, or one that comes after the name
+    /// changed owner, is passed over -- and a failure is said to the
+    /// journal.
+    fn ask(&self, bus: &gio::DBusConnection, provider: &Declared, interface: Interface) {
+        let kind = match interface {
+            Interface::LiveItems => Kind::LiveItems,
+            Interface::DateMenu => Kind::DateMenu,
+        };
         if !provider.provides(kind) {
             return;
         }
         let (bus, provider) = (bus.clone(), provider.clone());
+        let changes = self.changes(&provider.bus_name);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = model)]
             self,
             async move {
                 let asked = provider.provider(kind);
-                match providers::items_of(&bus, &asked, kind.interface()).await {
-                    Ok(items) => model.set_items(kind, &provider.bus_name, items),
+                match providers::items_of(&bus, &asked, interface).await {
+                    Ok((items, sender)) => {
+                        if model.answered_by(&provider.bus_name, &sender, changes) {
+                            model.set_items(kind, &provider.bus_name, items);
+                        }
+                    }
                     Err(error) => crate::journal::provider_not_answered(
                         &mut atomos_journal::Process,
                         Priority::Notice,
@@ -226,19 +292,18 @@ impl Provided {
         let bus = self.imp().bus.borrow().clone();
         if let Some(bus) = bus {
             for provider in self.providers() {
-                self.ask(&bus, &provider, Kind::DateMenu);
+                self.ask(&bus, &provider, Interface::DateMenu);
             }
         }
     }
 
-    /// `ItemsChanged`'s `parameters`, of `kind`, from the provider named
+    /// `ItemsChanged`'s `body`, of `kind`, from the provider named
     /// `bus_name` on the bus: its items from now on, or said to the journal
     /// and passed over where they do not read.
-    pub fn told(&self, kind: Kind, bus_name: &str, parameters: &glib::Variant) {
-        let read = if parameters.n_children() == 1 {
-            items::read(&parameters.child_value(0))
-        } else {
-            Err(provided::Malformed::Shape)
+    pub fn told(&self, kind: Kind, bus_name: &str, body: &[Value]) {
+        let read = match body {
+            [list] => items::read(list),
+            _ => Err(provided::Malformed::Shape),
         };
         match read {
             Ok(items) => self.set_items(kind, bus_name, items),

@@ -268,6 +268,18 @@ impl App {
             .collect()
     }
 
+    /// The platform data of each `ActivateAction` it was asked, in order:
+    /// where the activation token came with the action.
+    #[must_use]
+    pub fn action_data(&self) -> Vec<glib::VariantDict> {
+        self.asked
+            .borrow()
+            .iter()
+            .filter(|(method, _)| method == ACTIVATE_ACTION)
+            .map(|(_, parameters)| glib::VariantDict::new(Some(&parameters.child_value(2))))
+            .collect()
+    }
+
     /// The connection it serves on: a test serves another interface of
     /// the app's on it, as the app would on its own.
     #[must_use]

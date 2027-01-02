@@ -13,6 +13,7 @@
 //! and the notification server on it is the test's.
 
 use std::cell::{Cell, RefCell};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -34,6 +35,7 @@ use atomos_clocks_model::schedule::{ALARM_LIMIT, WAKE_LEAD};
 use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_dbus::description::Object;
+use atomos_dbus::message::Message;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{ran_for, until, until_within};
@@ -140,6 +142,10 @@ fn service_tests() -> Vec<Test> {
         Test::new(
             "a_kept_record_that_does_not_read_is_left_out_and_the_rest_kept",
             a_kept_record_that_does_not_read_is_left_out_and_the_rest_kept,
+        ),
+        Test::new(
+            "the_records_on_the_wire_are_the_bytes_gdbus_wrote",
+            the_records_on_the_wire_are_the_bytes_gdbus_wrote,
         ),
         Test::new(
             "the_bell_goes_on_for_another_alarm_and_one_sound_rings_for_timers_ending_together",
@@ -298,10 +304,10 @@ impl Outside for Recorded {
         self.0.borrow_mut().push(Happened::Withdrawn(id.to_owned()));
     }
 
-    fn changed(&self, alarms: &glib::Variant, timers: &glib::Variant) {
+    fn changed(&self, alarms: &[record::Record], timers: &[record::Record]) {
         self.0
             .borrow_mut()
-            .push(Happened::Changed(alarms.n_children(), timers.n_children()));
+            .push(Happened::Changed(alarms.len(), timers.len()));
     }
 
     fn hold(&self, held: bool) {
@@ -397,7 +403,7 @@ fn an_alarm_rings_at_its_time_and_stops_when_stopped() {
         .ok()
         .flatten()
         .unwrap_or_else(|| panic!("Get answers the records"));
-    let read = records::read(&answer.child_value(0));
+    let read = answer.first().map_or_else(Vec::new, records::read);
     assert_eq!(
         read.first()
             .and_then(|kept| record::alarm(kept).ok())
@@ -603,7 +609,8 @@ fn a_change_of_zone_while_the_service_did_not_run_moves_the_alarms() {
 fn a_file_that_cannot_be_read_stops_the_start_and_is_left_alone() {
     let state = directory();
     let file = files::path(state.path(), files::ALARMS);
-    // A directory where the file is: it is there, and cannot be read.
+    // A directory where the file is: it is there, no regular file, and is
+    // not opened.
     std::fs::create_dir_all(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
     let started = Engine::started(
         fixed(),
@@ -614,15 +621,14 @@ fn a_file_that_cannot_be_read_stops_the_start_and_is_left_alone() {
     );
     let error = started.err();
     assert!(
-        matches!(error, Some(engine::Error::Kept(store::Error::Read { .. }))),
+        matches!(error, Some(engine::Error::Kept(store::Error::NoFile))),
         "{:?}",
         error.as_ref().map(|error| said(error))
     );
     assert_eq!(
         error.map(|error| said(&error)),
         Some(
-            "the alarms and timers kept could not be read: the alarms' store could not be read: \
-             Is a directory (os error 21)"
+            "the alarms and timers kept could not be read: the alarms' store is no regular file"
                 .to_owned()
         )
     );
@@ -634,7 +640,7 @@ fn a_file_that_cannot_be_read_stops_the_start_and_is_left_alone() {
     assert_eq!(engine.schedule().alarms(), &[]);
     carried(&engine, Call::SetAlarm(alarm_record("beep-beep")));
     let written = std::fs::read(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert!(files::decoded(&written, files::ALARMS_TYPE).is_some());
+    assert!(files::alarms(&written).is_ok());
 }
 
 fn a_setting_of_the_time_and_a_change_of_zone_move_the_alarms() {
@@ -723,8 +729,13 @@ fn commands_on_nothing_and_malformed_records_are_refused() {
     // `Get` answers both lists.
     let answer = engine.call(Call::Get).ok().flatten();
     assert_eq!(
-        answer.map(|answer| answer.type_().to_string()),
-        Some("(aa{sv}aa{sv})".to_owned())
+        answer.map(|answer| {
+            answer
+                .iter()
+                .map(|value| value.type_of().to_string())
+                .collect::<String>()
+        }),
+        Some("aa{sv}aa{sv}".to_owned())
     );
 }
 
@@ -819,14 +830,115 @@ fn a_kept_record_that_does_not_read_is_left_out_and_the_rest_kept() {
     let state = directory();
     let file = files::path(state.path(), files::ALARMS);
     let unread = vec![("id".to_owned(), Value::Text("x".to_owned()))];
-    let value = glib::Variant::tuple_from_iter([
-        records::written(&[alarm_record("bird"), unread.clone()]),
-        records::written(&[unread]),
-    ]);
-    store::write(&file, &value).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let kept = (vec![alarm_record("bird"), unread.clone()], vec![unread]);
+    store::write(&file, &kept).unwrap_or_else(|error| panic!("{}", said(&error)));
     let (engine, _) = engine_on(fixed(), Some(file), None);
     assert_eq!(engine.schedule().alarms().len(), 1);
     assert_eq!(engine.schedule().timers(), &[]);
+}
+
+/// The body of the message `bytes`: its last bytes, as many as its
+/// header's length of the body (the D-Bus specification's header, the
+/// length at its fifth to eighth byte, little-endian as both write it).
+fn body_of(bytes: &[u8]) -> &[u8] {
+    let length = bytes
+        .get(4..8)
+        .and_then(|length| <[u8; 4]>::try_from(length).ok())
+        .map_or(0, u32::from_le_bytes);
+    let length = usize::try_from(length).unwrap_or(usize::MAX);
+    bytes
+        .get(bytes.len().saturating_sub(length)..)
+        .unwrap_or_default()
+}
+
+/// A record as GDBus wrote it before the move to atomos-dbus: an `a{sv}`,
+/// each value boxed in a variant of its own type, a value of a type the
+/// model never writes left out (the recorded writer of `records`).
+fn gdbus_record(record: &record::Record) -> glib::Variant {
+    let entries = record.iter().filter_map(|(key, value)| {
+        let boxed = match value {
+            Value::Text(text) => text.to_variant(),
+            Value::Integer(integer) => integer.to_variant(),
+            Value::Integers(integers) => integers.to_variant(),
+            Value::Other(_) => return None,
+        };
+        Some(glib::Variant::from_dict_entry(
+            &key.to_variant(),
+            &glib::Variant::from_variant(&boxed),
+        ))
+    });
+    glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT.element(), entries)
+}
+
+/// The list of records as GDBus wrote it: an `aa{sv}`.
+fn gdbus_records(records: &[record::Record]) -> glib::Variant {
+    glib::Variant::array_from_iter_with_type(
+        glib::VariantTy::VARDICT,
+        records.iter().map(gdbus_record),
+    )
+}
+
+/// `Changed` and `Get`'s answer as atomos-dbus writes them hold the very
+/// body GDBus wrote of the same records -- every kind of value the model
+/// writes, a value it never writes left out, an empty record and an empty
+/// list -- and each reads the other's back equal: the clients of before
+/// and after read one another.
+///
+/// Verifies: R14.1. Technique: differential (GDBus's writer). Oracle:
+/// reference implementation.
+fn the_records_on_the_wire_are_the_bytes_gdbus_wrote() {
+    let alarms = vec![
+        vec![
+            ("days".to_owned(), Value::Integers(vec![1, 5])),
+            ("ends".to_owned(), Value::Integer(i64::MAX)),
+            ("hour".to_owned(), Value::Integer(7)),
+            ("name".to_owned(), Value::Text("Wake \u{e4}".to_owned())),
+            ("other".to_owned(), Value::Other("a truth".to_owned())),
+        ],
+        Vec::new(),
+        vec![("days".to_owned(), Value::Integers(Vec::new()))],
+    ];
+    let timers = vec![vec![("duration".to_owned(), Value::Integer(-300))]];
+    for (alarms, timers) in [(alarms.as_slice(), timers.as_slice()), (&[][..], &[][..])] {
+        let ours = interface::changed(alarms, timers)
+            .and_then(|message| message.encode(NonZeroU32::MIN))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let gdbus = gio::DBusMessage::new_signal(
+            interface::PATH,
+            interface::INTERFACE.word(),
+            interface::CHANGED,
+        );
+        gdbus.set_body(&glib::Variant::tuple_from_iter([
+            gdbus_records(alarms),
+            gdbus_records(timers),
+        ]));
+        gdbus.set_serial(1);
+        let theirs = gdbus
+            .to_blob(gio::DBusCapabilityFlags::empty())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(body_of(&ours), body_of(&theirs));
+        let read = Message::read(&theirs).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let said_back = read.body().map(interface::said).ok().flatten();
+        let plain = |records: &[record::Record]| -> Vec<record::Record> {
+            records
+                .iter()
+                .map(|record| {
+                    record
+                        .iter()
+                        .filter(|(_, value)| !matches!(value, Value::Other(_)))
+                        .cloned()
+                        .collect()
+                })
+                .collect()
+        };
+        assert_eq!(said_back, Some((plain(alarms), plain(timers))));
+        assert_eq!(
+            gio::DBusMessage::from_blob(&ours, gio::DBusCapabilityFlags::empty())
+                .ok()
+                .and_then(|message| message.body()),
+            gdbus.body()
+        );
+    }
 }
 
 fn the_bell_goes_on_for_another_alarm_and_one_sound_rings_for_timers_ending_together() {
@@ -971,7 +1083,11 @@ fn the_service_refuses_calls_before_it_starts_and_starts_once() {
 
 fn a_service_whose_object_is_taken_on_the_bus_does_not_register() {
     let connection = bus();
-    let info = interface::info().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let object = interface::object().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let info = gio::DBusNodeInfo::for_xml(object.document())
+        .ok()
+        .and_then(|node| node.lookup_interface(interface::INTERFACE.word()))
+        .unwrap_or_else(|| panic!("the interface describes itself"));
     let taken = connection
         .register_object(interface::PATH, &info)
         .build()
@@ -995,6 +1111,47 @@ fn a_service_whose_object_is_taken_on_the_bus_does_not_register() {
     connection
         .unregister_object(taken)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::mem::forget(service);
+    // The live items' object taken at the service's own path: the alarms'
+    // interface, served first, is withdrawn again, and the service does not
+    // register.
+    let live = atomos_shell_interface::interface::Interface::LiveItems
+        .object()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let live_info = gio::DBusNodeInfo::for_xml(live.document())
+        .ok()
+        .and_then(|node| node.lookup_interface(LIVE_ITEMS.word()))
+        .unwrap_or_else(|| panic!("the live items describe themselves"));
+    let taken = connection
+        .register_object("/de/ts13/atomos/Clocks/Alarms/LiveTaken", &live_info)
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let service = Service::new(
+        "de.ts13.atomos.Clocks.Alarms.LiveTaken",
+        Setup {
+            clocks: fixed(),
+            sink: Sink::Silent,
+            wake: None,
+            file: None,
+        },
+    );
+    let registered = service.register(gio::Cancellable::NONE);
+    assert!(
+        registered
+            .as_ref()
+            .is_err_and(|error| error.matches(gio::IOErrorEnum::Exists)),
+        "{registered:?}"
+    );
+    // Withdrawn: the alarms' path is free again.
+    let again = connection
+        .register_object(interface::PATH, &info)
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for registration in [taken, again] {
+        connection
+            .unregister_object(registration)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
     std::mem::forget(service);
 }
 
@@ -1355,6 +1512,33 @@ impl Drop for Served {
     }
 }
 
+/// `body` as GDBus reads it off the wire: atomos-dbus's writing of it,
+/// in a message GDBus reads, as a tuple of GDBus's.
+fn variant(body: Vec<atomos_dbus::value::Value>) -> glib::Variant {
+    let bytes = Message::signal("/", interface::INTERFACE, "Carried")
+        .and_then(|message| message.with_body(body))
+        .and_then(|message| message.encode(NonZeroU32::MIN))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    gio::DBusMessage::from_blob(&bytes, gio::DBusCapabilityFlags::empty())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .body()
+        .unwrap_or_else(|| glib::Variant::tuple_from_iter(Vec::<glib::Variant>::new()))
+}
+
+/// A tuple of GDBus's, `parameters`, as atomos-dbus reads it off the
+/// wire: GDBus's writing of it, in a message atomos-dbus reads.
+fn values(parameters: &glib::Variant) -> Vec<atomos_dbus::value::Value> {
+    let message = gio::DBusMessage::new_signal("/", interface::INTERFACE.word(), "Carried");
+    message.set_body(parameters);
+    message.set_serial(1);
+    let bytes = message
+        .to_blob(gio::DBusCapabilityFlags::empty())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    Message::read(&bytes)
+        .and_then(|message| message.body().map(<[_]>::to_vec))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
 /// The session bus.
 fn bus() -> gio::DBusConnection {
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
@@ -1416,8 +1600,9 @@ fn live_items(connection: &gio::DBusConnection, name: &str, path: &str) -> Vec<I
         .take()
         .unwrap_or_else(|| panic!("answered"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    atomos_shell_interface::items::read(&answered.child_value(0))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
+    let list = values(&answered);
+    let items = list.first().unwrap_or_else(|| panic!("the items answered"));
+    atomos_shell_interface::items::read(items).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// The tests' running timer, coloured in the Clocks as their dialog sends
@@ -1583,15 +1768,13 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     );
     let empty = asked(&connection, name, "Get", None).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(empty.type_().as_str(), "(aa{sv}aa{sv})");
-    assert_eq!(empty.child_value(0).n_children(), 0);
+    assert_eq!(
+        interface::said(&values(&empty)).map(|(alarms, _)| alarms.len()),
+        Some(0)
+    );
     let record = records::dictionary(&named(alarm_record("beep-beep"), "Tea"));
-    asked(
-        &connection,
-        name,
-        "SetAlarm",
-        Some(&glib::Variant::tuple_from_iter([record])),
-    )
-    .unwrap_or_else(|why| panic!("{why}"));
+    asked(&connection, name, "SetAlarm", Some(&variant(vec![record])))
+        .unwrap_or_else(|why| panic!("{why}"));
     until("Changed", || !changed.borrow().is_empty());
     assert_eq!(
         changed.borrow().first().map(String::as_str),
@@ -1723,7 +1906,7 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
         &connection,
         interface::NAME.word(),
         "SetTimer",
-        Some(&glib::Variant::tuple_from_iter([record])),
+        Some(&variant(vec![record])),
     )
     .unwrap_or_else(|why| panic!("{why}"));
     asked(

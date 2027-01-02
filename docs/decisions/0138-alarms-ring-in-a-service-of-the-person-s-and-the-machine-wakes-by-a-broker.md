@@ -9,7 +9,32 @@ standby rules; stopwatches and their laps survive a restart, Q9; the
 design is the block's) · **Amends:** [0110](0110-the-clocks-clock-is-the-kernel-s-timers.md),
 whose alarms rang on the app's minute tick · **Paragraphs:** §3, §5, §12,
 §12b · roadmap M12.20, M12.34, M12.35 · Q-540 · **Amended by:**
-[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the alarm's sound)
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the alarm's sound);
+the block uiportinterfaces, 2027-01-01 (the files and the interface off GLib)
+
+> **Amended 2027-01-01** by the block uiportinterfaces (roadmap M22.537,
+> [decision 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)'s
+> phase P1; for the coordinator's acceptance). The two files leave
+> `GVariant`: each is one CBOR data item in RFC 8949's deterministic form,
+> written and read by `atomos-cbor` (decision 0322) -- `stopwatches` an
+> array of records, `alarms` a map of the alarms' and the timers' lists --
+> each record a map of its keys to a text, an integer or an array of
+> integers. The form is open to keys added later: a key the reader does
+> not know, in a record or beside the two lists, is passed over, not
+> refused, so that an alarm's later inputs (its anchor, whether it was set
+> on a clock known to be set) ride in its record as keys of their own.
+> A file is read under one bound, `files::ADMISSION` (its size,
+> four levels, no tag, no float, the deterministic form), and one outside
+> it, or not of its file's shape, is refused whole, said, and written anew
+> at the next change; written whole, mode 0600, by `replacement`. No file
+> of the `GVariant` form is read: there is no compatibility before 1.0.
+> The interface `de.ts13.atomos.Clocks.Alarms` keeps its names, signatures
+> and meaning, described once and spoken by `atomos-dbus` (decision 0150):
+> its `Introspect`, `Properties` and `Peer` answered from that one
+> description; GDBus only carries the bytes in the two GLib programs until
+> they leave GLib. `atomos-clocks-interface` links neither GLib nor GIO.
+> Where this decision says `GVariant` of the files or the records, read
+> CBOR for a file and the D-Bus value `aa{sv}` for the interface.
 
 > **Amended 2026-12-26** by
 > [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)

@@ -28,7 +28,7 @@ pub const PATH: &str = atomos_namespace::reverse_domain_path!("Notifications1");
 
 /// The name the shell's UI owns on the bus: its owner alone is answered on
 /// [`NAME`] and hears its signals.
-pub const SHELL: ReverseDomainName = atomos_namespace::name!("DesktopShell");
+pub const SHELL: ReverseDomainName = atomos_namespace::shell::NAME;
 
 /// A notification's signature, as [`Shown`] is carried.
 pub const SHOWN: &str = "(usssssyxbasas)";

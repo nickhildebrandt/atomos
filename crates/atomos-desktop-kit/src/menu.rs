@@ -365,3 +365,182 @@ fn last(model: &impl IsA<gio::MenuModel>) -> Option<i32> {
     let items = model.n_items();
     (items > 0).then(|| items - 1)
 }
+
+/// An entry of a menu's section that names a thing, not a command: an
+/// action another app declares on a file, in that app's own words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Named<'a> {
+    /// Its label, as the menu shows it.
+    pub label: &'a str,
+    /// The target the menu's action is run with.
+    pub target: &'a str,
+    /// The icon it names, if any.
+    pub icon: Option<&'a str>,
+}
+
+/// A menu's section of `shown`, each running the window's or
+/// application's action `detailed` with its target, and `more` -- its
+/// label, the app's own translated command, and its entries -- under a
+/// submenu.
+#[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the actions other apps declare on a file, in those apps' own words, and the submenu's label the app hands it, its own translated command (ci/owners.tsv)"
+)]
+pub fn named(
+    shown: &[Named<'_>],
+    more: Option<(&str, Vec<Named<'_>>)>,
+    detailed: &str,
+) -> gio::Menu {
+    let items = |entries: &[Named<'_>]| {
+        let menu = gio::Menu::new();
+        for entry in entries {
+            let item = gio::MenuItem::new(Some(entry.label), None);
+            item.set_action_and_target_value(Some(detailed), Some(&entry.target.to_variant()));
+            if let Some(icon) = entry.icon {
+                item.set_icon(&gio::ThemedIcon::new(icon));
+            }
+            menu.append_item(&item);
+        }
+        menu
+    };
+    let section = items(shown);
+    if let Some((label, entries)) = more
+        && !entries.is_empty()
+    {
+        section.append_submenu(Some(label), &items(&entries));
+    }
+    section
+}
+
+/// `menu` with `section` inserted after its item `after`: a copy, each of
+/// its items whole, links and attributes.
+#[must_use]
+pub fn inserted(menu: &gio::MenuModel, after: i32, section: &gio::MenuModel) -> gio::MenuModel {
+    let whole = gio::Menu::new();
+    for index in 0..menu.n_items() {
+        whole.append_item(&gio::MenuItem::from_model(menu, index));
+        if index == after {
+            whole.append_section(None, section);
+        }
+    }
+    whole.upcast()
+}
+
+/// The labels of every item of `menu`, its sections and submenus: the
+/// menu's own names, which no action another app declares may take.
+#[must_use]
+pub fn labels(menu: &gio::MenuModel) -> Vec<String> {
+    let mut found = Vec::new();
+    for index in 0..menu.n_items() {
+        if let Some(label) = menu
+            .item_attribute_value(
+                index,
+                gio::MENU_ATTRIBUTE_LABEL,
+                Some(glib::VariantTy::STRING),
+            )
+            .and_then(|label| label.str().map(str::to_owned))
+        {
+            found.push(label);
+        }
+        let links = menu.iterate_item_links(index);
+        while let Some((_, linked)) = links.next() {
+            found.extend(labels(&linked));
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use gio::prelude::*;
+
+    use super::{Named, inserted, labels, named};
+
+    /// An entry of `label`, targeting `target`.
+    const fn entry<'a>(label: &'a str, target: &'a str, icon: Option<&'a str>) -> Named<'a> {
+        Named {
+            label,
+            target,
+            icon,
+        }
+    }
+
+    /// The action and target of `menu`'s item `index`.
+    fn run_by(menu: &gio::MenuModel, index: i32) -> (Option<String>, Option<String>) {
+        let text = |attribute| {
+            menu.item_attribute_value(index, attribute, None)
+                .and_then(|value| value.str().map(str::to_owned))
+        };
+        (
+            text(gio::MENU_ATTRIBUTE_ACTION),
+            text(gio::MENU_ATTRIBUTE_TARGET),
+        )
+    }
+
+    /// Verifies: R23.17. Technique: scenario (entries shown, more under a
+    /// submenu, an empty more, an icon). Oracle: specification (decision
+    /// 0329 point 3: the target the app, the rest under the submenu).
+    #[test]
+    fn a_section_of_named_entries_runs_each_with_its_target_and_the_rest_under_more() {
+        let shown = [
+            entry("A__b", "a.desktop", Some("edit-copy")),
+            entry("Two", "two.desktop", None),
+        ];
+        let more = vec![entry("Four", "four.desktop", None)];
+        let section: gio::MenuModel =
+            named(&shown, Some(("More", more)), "win.file-action").upcast();
+        assert_eq!(section.n_items(), 3);
+        assert_eq!(
+            run_by(&section, 0),
+            (
+                Some("win.file-action".to_owned()),
+                Some("a.desktop".to_owned())
+            )
+        );
+        let icon = section
+            .item_attribute_value(0, gio::MENU_ATTRIBUTE_ICON, None)
+            .and_then(|icon| gio::Icon::deserialize(&icon))
+            .and_downcast::<gio::ThemedIcon>()
+            .unwrap_or_else(|| panic!("no themed icon"));
+        assert_eq!(
+            icon.names().first().map(glib::GString::as_str),
+            Some("edit-copy")
+        );
+        assert!(
+            section
+                .item_attribute_value(1, gio::MENU_ATTRIBUTE_ICON, None)
+                .is_none()
+        );
+        assert_eq!(labels(&section), ["A__b", "Two", "More", "Four"]);
+        let none: gio::MenuModel = named(&shown, Some(("More", Vec::new())), "win.x").upcast();
+        assert_eq!(none.n_items(), 2);
+        let bare: gio::MenuModel = named(&[], None, "win.x").upcast();
+        assert_eq!(bare.n_items(), 0);
+    }
+
+    /// Verifies: R23.17. Technique: scenario (a section inserted after the
+    /// first item, and after none). Oracle: specification (the menu's own
+    /// items whole, the section after the first).
+    #[test]
+    fn a_menu_takes_a_section_after_its_item_and_keeps_its_own_whole() {
+        let menu = gio::Menu::new();
+        menu.append_item(&gio::MenuItem::from_model(
+            &named(&[entry("_Open", "o", None)], None, "win.open").upcast::<gio::MenuModel>(),
+            0,
+        ));
+        menu.append_section(None, &named(&[entry("_Copy", "c", None)], None, "win.copy"));
+        let actions: gio::MenuModel =
+            named(&[entry("Act", "x", None)], None, "win.file-action").upcast();
+        let whole = inserted(menu.upcast_ref(), 0, &actions);
+        assert_eq!(whole.n_items(), 3);
+        assert_eq!(labels(&whole), ["_Open", "Act", "_Copy"]);
+        assert_eq!(
+            run_by(&whole, 0),
+            (Some("win.open".to_owned()), Some("o".to_owned()))
+        );
+        assert!(whole.item_link(1, gio::MENU_LINK_SECTION).is_some());
+        let untouched = inserted(menu.upcast_ref(), -1, &actions);
+        assert_eq!(labels(&untouched), ["_Open", "_Copy"]);
+    }
+}

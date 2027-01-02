@@ -42,12 +42,12 @@ use crate::panel::Panel;
 use crate::providers;
 use crate::quick_settings;
 use crate::role::Role;
-use crate::state::{Installed, State};
+use crate::state::State;
 use crate::switcher::Switcher;
 use crate::wall_clock::{self, WallClock};
 
 /// The shell's application identifier.
-pub const IDENTIFIER: ReverseDomainName = atomos_namespace::name!("DesktopShell");
+pub const IDENTIFIER: ReverseDomainName = atomos_namespace::shell::NAME;
 
 /// The shell's stylesheet: gnome-shell's look, ported (rules R10.1).
 pub const STYLESHEET: &str = include_str!("../data/style.css");
@@ -249,11 +249,6 @@ pub fn start(
                 state,
                 move || read_apps(&state)
             ));
-            gio::AppInfoMonitor::get().connect_changed(glib::clone!(
-                #[weak]
-                state,
-                move |_| read_apps(&state)
-            ));
             listen_to_launchers(&state);
             reach_providers(&state, Role::Overview, installed);
             // Drawn whole now, unseen, and held ready for the first press
@@ -273,11 +268,6 @@ pub fn start(
                 #[weak]
                 state,
                 move || read_apps(&state)
-            ));
-            gio::AppInfoMonitor::get().connect_changed(glib::clone!(
-                #[weak]
-                state,
-                move |_| read_apps(&state)
             ));
             dialog.set_visible(false);
         }
@@ -416,14 +406,10 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
     calendar
 }
 
-/// The apps installed, read into `state`.
+/// The apps installed, read into `state` from the table of the
+/// applications installed, and again whenever it changes.
 pub fn read_apps(state: &State) {
-    let installed: Vec<Installed> = gio::AppInfo::all()
-        .iter()
-        .filter(|info| info.should_show())
-        .filter_map(Installed::of)
-        .collect();
-    state.set_apps(installed);
+    state.follow_table();
 }
 
 /// The providers the image declares beneath `installed` (decision 0262),
@@ -460,7 +446,11 @@ pub fn providers_on(
 ) {
     match bus {
         Ok(bus) => {
-            let declared = providers::declared(installed);
+            // The state's one table of the applications installed, as it
+            // is now: the providers are those the image declared as the
+            // component came, as they were.
+            let locale = atomos_desktop_kit::installed::locale();
+            let declared = providers::declared(&state.followed_table(), installed, locale.as_ref());
             match role {
                 Role::Panel => state.provided().follow(&bus, declared),
                 Role::Overview | Role::Switcher | Role::CloseDialog => {

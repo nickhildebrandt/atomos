@@ -25,15 +25,17 @@
 //! work it out again hold it.
 
 use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::carried;
 use atomos_journal::Priority;
 use atomos_journal::message::weather::{
     WEATHER_DATE_MENU_NOT_SERVED, WEATHER_DATE_MENU_NOT_UPDATED,
 };
 use atomos_shell_interface::interface::Interface;
-use atomos_shell_interface::serving::Served;
+use atomos_shell_interface::serving::List;
 use atomos_shell_model::provided::{Action, Item};
 use atomos_weather_model::kept::Kept;
 use atomos_weather_model::search::{self, Found};
@@ -49,6 +51,50 @@ use crate::window::{Location, Window};
 /// The action a click on the entry runs: the search's own, which shows a
 /// result's place.
 pub const SHOW_PLACE: &str = "show-place";
+
+/// A list served at a path, each change said by `ItemsChanged` on the
+/// connection: atomos-dbus's messages GDBus carries ([`carried`]).
+#[derive(Debug)]
+struct Served {
+    /// The list.
+    list: Rc<RefCell<List>>,
+    /// The connection it is served on.
+    connection: gio::DBusConnection,
+    /// Its registration, withdrawn as it is dropped.
+    _registration: carried::Served,
+}
+
+impl Served {
+    /// `interface`'s list, empty, served at `path` on `connection`.
+    fn on(
+        connection: &gio::DBusConnection,
+        path: &str,
+        interface: Interface,
+    ) -> Result<Self, carried::Error> {
+        let list = Rc::new(RefCell::new(List::new(interface, path)));
+        let served = carried::serve(connection, path, Rc::new(interface.object()?), list.clone())?;
+        Ok(Self {
+            list,
+            connection: connection.clone(),
+            _registration: served,
+        })
+    }
+
+    /// The items served.
+    fn items(&self) -> Vec<Item> {
+        self.list.borrow().items().to_vec()
+    }
+
+    /// Serves `items` from now on: said whole where they changed, and
+    /// whether they did.
+    fn set(&self, items: Vec<Item>) -> Result<bool, carried::Error> {
+        let said = self.list.borrow_mut().set(items)?;
+        match said {
+            Some(said) => carried::send(&self.connection, &said).map(|()| true),
+            None => Ok(false),
+        }
+    }
+}
 
 /// The Weather's date-menu entry, served.
 #[derive(Debug)]
@@ -96,13 +142,13 @@ impl DateMenu {
     ///
     /// # Errors
     ///
-    /// GIO's, where the object serves the interface already.
+    /// [`carried::Error`], where the object serves the interface already.
     pub fn on(
         connection: &gio::DBusConnection,
         application: &adw::Application,
         sources: &Sources,
         places: Places,
-    ) -> Result<Rc<Self>, glib::Error> {
+    ) -> Result<Rc<Self>, carried::Error> {
         let menu = Rc::new(Self {
             served: Served::on(connection, OBJECT, Interface::DateMenu)?,
             application: application.clone(),

@@ -93,7 +93,11 @@ fn metas() {
             &["datetime".to_owned(), "nothing".to_owned()],
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let metas = items::metas(&asked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let metas = items::metas(
+        &atomos_desktop_kit::carried::value(&asked)
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
         metas,
         [

@@ -24,13 +24,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_clocks_interface::interface::{Call, Refusal};
+use atomos_clocks_interface::interface::{self, Call, Refusal};
 use atomos_clocks_interface::messages::{ALARM, SNOOZE, STOP, TIME_IS_UP, TIMER_FINISHED};
-use atomos_clocks_interface::records;
 use atomos_clocks_model::alarm::State;
 use atomos_clocks_model::record::{self, Record};
 use atomos_clocks_model::schedule::{self, Event, Reading, Schedule};
 use atomos_clocks_model::sound::TIMER_SOUND;
+use atomos_dbus::value::Value;
 use atomos_gstreamer::said;
 use atomos_journal::message::clocks_alarms::{ALARMS_SCHEDULE_NOT_WRITTEN, ALARMS_ZONE_CHANGED};
 use atomos_journal::{Journal, Priority};
@@ -73,7 +73,7 @@ pub trait Outside {
     /// Withdraws the notification shown as `id`.
     fn withdraw(&self, id: &str);
     /// Says every alarm and every timer to the clients, whole.
-    fn changed(&self, alarms: &glib::Variant, timers: &glib::Variant);
+    fn changed(&self, alarms: &[Record], timers: &[Record]);
     /// Whether the service is to be held: something pending or ringing.
     fn hold(&self, held: bool);
 }
@@ -258,7 +258,7 @@ impl Engine {
     /// snooze that is not ringing, a schedule that is full -- or clocks
     /// that cannot be read, which every command needs, said as an unknown
     /// failure.
-    pub fn call(&self, call: Call) -> Result<Option<glib::Variant>, (Refusal, String)> {
+    pub fn call(&self, call: Call) -> Result<Option<Vec<Value>>, (Refusal, String)> {
         let now = self
             .reading()
             .ok_or_else(|| (Refusal::Failed, "the clocks could not be read".to_owned()))?;
@@ -276,7 +276,7 @@ impl Engine {
             match call {
                 Call::Get => {
                     let (alarms, timers) = records(&schedule, &now);
-                    return Ok(Some(glib::Variant::tuple_from_iter([alarms, timers])));
+                    return Ok(Some(interface::lists(&alarms, &timers)));
                 }
                 Call::SetAlarm(kept) => {
                     let alarm = record::alarm(&kept).map_err(malformed)?;
@@ -540,14 +540,14 @@ impl Engine {
 
 /// The alarms' records and the timers' of `schedule` read `now`, as the
 /// interface says them.
-fn records(schedule: &Schedule, now: &Reading) -> (glib::Variant, glib::Variant) {
+fn records(schedule: &Schedule, now: &Reading) -> (Vec<Record>, Vec<Record>) {
     let alarms: Vec<Record> = schedule.alarms().iter().map(record::alarm_record).collect();
     let timers: Vec<Record> = schedule
         .timers()
         .iter()
         .map(|timer| record::timer_record(timer, &now.moment))
         .collect();
-    (records::written(&alarms), records::written(&timers))
+    (alarms, timers)
 }
 
 /// Why the engine did not start.
@@ -562,13 +562,13 @@ pub enum Error {
 }
 
 /// The schedule kept in `path`, read at the clocks' moment: an empty one
-/// where there is none, or the file is not in its normal form; the journal
+/// where there is none, or the file is refused whole; the journal
 /// told of such a file and of every record refused.
 fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
     let value = match store::read(path) {
         Ok(Some(value)) => value,
         Ok(None) => return Ok(Schedule::default()),
-        Err(error @ store::Error::NotNormal) => {
+        Err(error @ store::Error::Refused { .. }) => {
             crate::journal::kept_left_out(
                 &mut atomos_journal::Process,
                 Priority::Error,

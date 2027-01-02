@@ -824,7 +824,30 @@ fn escape(text: &str, form: Form, raw: &mut String) -> Result<(), Unwritable> {
     Ok(())
 }
 
+/// The variables a process's messages' locale is named by, in the C
+/// library's order: the first that is set and not empty names it
+/// (`setlocale(3)`, POSIX's "Internationalization Variables").
+pub const MESSAGES_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
+
 impl Locale {
+    /// The locale a process's messages are in, as the C library takes it
+    /// from the environment `variable` reads: the first of
+    /// [`MESSAGES_VARIABLES`] set and not empty. None where none is, for
+    /// the C and POSIX locales, whose texts are their originals, and for a
+    /// name that is no locale.
+    #[must_use]
+    pub fn of_environment(variable: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let name = MESSAGES_VARIABLES
+            .iter()
+            .filter_map(|name| variable(name))
+            .find(|value| !value.is_empty())?;
+        let bare = name.split(['.', '@']).next().unwrap_or_default();
+        if bare == "C" || bare == "POSIX" {
+            return None;
+        }
+        name.parse().ok()
+    }
+
     /// The names a key's locale is matched against, in the specification's
     /// order of preference.
     fn candidates(&self) -> Vec<String> {
@@ -1198,5 +1221,38 @@ mod tests {
                 "{refused:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-SEC-18. Technique: decision table (each variable set,
+    /// empty or not, the C and POSIX locales, a name that is no locale).
+    /// Oracle: specification (POSIX's order: `LC_ALL`, `LC_MESSAGES`,
+    /// `LANG`, the first set and not empty).
+    #[test]
+    fn the_messages_locale_is_the_first_variable_set_and_not_empty() {
+        let of = |set: &[(&str, &str)]| {
+            Locale::of_environment(|name| {
+                set.iter()
+                    .find(|(variable, _)| *variable == name)
+                    .map(|(_, value)| (*value).to_owned())
+            })
+        };
+        let locale = |name: &str| name.parse::<Locale>().ok();
+        assert_eq!(
+            of(&[
+                ("LC_ALL", "de_AT.UTF-8"),
+                ("LC_MESSAGES", "fr_FR"),
+                ("LANG", "en_US")
+            ]),
+            locale("de_AT")
+        );
+        assert_eq!(
+            of(&[("LC_ALL", ""), ("LC_MESSAGES", "fr_FR"), ("LANG", "en_US")]),
+            locale("fr_FR")
+        );
+        assert_eq!(of(&[("LANG", "sr_RS@latin")]), locale("sr_RS@latin"));
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[("LANG", "C.UTF-8")]), None);
+        assert_eq!(of(&[("LC_ALL", "POSIX"), ("LANG", "de_DE")]), None);
+        assert_eq!(of(&[("LANG", "d e")]), None);
     }
 }

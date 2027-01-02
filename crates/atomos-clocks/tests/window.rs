@@ -320,7 +320,7 @@ pub(crate) fn bus_drained() {
         interface::PATH,
         interface::INTERFACE.word(),
         Call::Get.method(),
-        Some(&Call::Get.parameters()),
+        Some(&().to_variant()),
         None,
         gio::DBusCallFlags::NO_AUTO_START,
         -1,

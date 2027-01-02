@@ -136,14 +136,15 @@ pub fn application(sources: &Sources) -> adw::Application {
             let Some(settings) = program::settings(application) else {
                 return;
             };
-            // The object is served as long as the connection lasts: nothing
-            // unregisters it.
-            let _ = search_provider::registered(
+            // The object is served as long as the application lasts: its
+            // shutdown withdraws it.
+            let held = std::cell::RefCell::new(search_provider::registered(
                 Some(connection),
                 application,
                 &sources,
                 search_provider::Places::of(&settings),
-            );
+            ));
+            application.connect_shutdown(move |_| drop(held.take()));
             // The entry lives as long as the application: the handlers
             // that work it out again hold it.
             let _ = date_menu::registered(

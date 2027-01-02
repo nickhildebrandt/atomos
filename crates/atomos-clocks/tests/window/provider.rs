@@ -96,8 +96,9 @@ pub(crate) fn asked_of(name: &str, path: &str, interface: &str) -> Vec<Item> {
         .take()
         .unwrap_or_else(|| panic!("answered"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    atomos_shell_interface::items::read(&answered.child_value(0))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
+    let list = atomos_desktop_kit::carried::value(&answered.child_value(0))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_shell_interface::items::read(&list).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// A window alone in the application -- every other test's destroyed --

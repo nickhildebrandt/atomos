@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state"
+description = "What the atomos Clocks and their alarm service share: the service's interface on the session bus, described once and spoken by atomos-dbus, the engine's records as D-Bus values, and the files of a person's state in CBOR"
 
 [package.metadata.atomos]
 domain = "desktop/apps/clocks"
@@ -22,21 +22,38 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
 version = "51.0"
 
 [dependencies]
+# The files of a person's state, one CBOR item each in the deterministic
+# form (decision 0322).
+atomos-cbor = { workspace = true }
 # The records' meaning, and the identity of a boot (decision 0138).
 atomos-clocks-model = { workspace = true }
+# The interface described once, its calls, answers and signals as the
+# messages the bus carries, and the records as its values (decisions 0150
+# and 0393).
+atomos-dbus = { workspace = true }
 # The desktop's one message type, which the service's messages are named by
 # (§5d rule 28).
 atomos-gettext = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
-gio = { workspace = true }
-glib = { workspace = true }
+# A call of other arguments than its method takes, said in the crate's own
+# type.
+thiserror = { workspace = true }
 
 [dev-dependencies]
+# The Clocks' identifier held to the one grammar of an app's ID (decision
+# 0239).
+atomos-app-id = { workspace = true }
+# The interface served on the event loop, over a bus of the test's own
+# (decision 0393).
+atomos-dbus = { features = ["event-loop"], workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The loop the served interface is dispatched on.
+atomos-event-loop = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51), the bus of the test's own, and the
+# timeouts a test waits by.
 atomos-testkit = { workspace = true }
 # Any record the model writes, and any value a client may send.
 proptest = { workspace = true }

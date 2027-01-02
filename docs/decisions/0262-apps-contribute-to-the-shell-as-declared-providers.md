@@ -205,8 +205,10 @@ the two standard interfaces (M22.12); the dock reads
 9. **The code**: the item, its bounds, its reading, the declaration's
    reading and the search's narrowing are the shell's engine's
    (`atomos-shell-model::provided`, GTK-free, fuzzed); the interfaces'
-   names and introspection, an item list as a `GVariant` both ways, and
-   the serving of an item list on a connection are `atomos-shell-interface`,
+   names and introspection, an item list as a D-Bus value both ways, and
+   the serving of an item list are `atomos-shell-interface`, spoken by
+   `atomos-dbus` from one description since the block uiportinterfaces
+   (roadmap M22.537, 2027-01-01; an item list was a `GVariant` before),
    which the shell and every provider share, as the Clocks and their
    service share `atomos-clocks-interface`. It is GPL-3.0-or-later, as the
    shell and the apps are (decision 0103): no Apache-2.0 crate needs it.

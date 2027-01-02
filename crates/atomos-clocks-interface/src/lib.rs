@@ -5,11 +5,13 @@
 //! the other's dependency (rule 4):
 //!
 //! - [`interface`]: the service's interface on the session bus -- its
-//!   names, its introspection, its calls and its refusals;
-//! - [`records`]: the engine's records as `GVariant`s, the form they take
-//!   on the bus and in the files;
-//! - [`files`]: the files of a person's state, where they are, their types
-//!   and their form, and the boot their times since boot count in;
+//!   names, its description, its calls, answers and signal as the
+//!   messages `atomos-dbus` carries, and its refusals;
+//! - [`records`]: the engine's records as D-Bus values, the form they take
+//!   on the bus;
+//! - [`files`]: the files of a person's state, where they are, their form
+//!   -- one CBOR item each -- and the boot their times since boot count
+//!   in;
 //! - [`messages`]: the service's messages, which Clocks' translation
 //!   template lists.
 //!

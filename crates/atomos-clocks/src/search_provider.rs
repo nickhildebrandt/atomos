@@ -25,7 +25,7 @@
 //! (`program::ends_idle_as_a_service`), as upstream's service
 //! ends.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -33,10 +33,13 @@ use adw::prelude::*;
 use atomos_clocks_model::clock_face;
 use atomos_clocks_model::search::{self, Asking};
 use atomos_clocks_model::world;
+use atomos_dbus::served::Failure;
+use atomos_dbus::specified::FAILED;
+use atomos_desktop_kit::carried;
 use atomos_journal::Priority;
 use atomos_places::Place;
 use atomos_shell_interface::search::{
-    self as interface, Activate, Answer, Call, Initial, Subsearch,
+    self as interface, Activate, Answer, Call, Initial, Owed, Subsearch,
 };
 use atomos_shell_model::provided::Meta;
 
@@ -119,7 +122,7 @@ pub fn registered(
     path: &str,
     application: &adw::Application,
     times: Times,
-) -> Option<gio::RegistrationId> {
+) -> Option<carried::Served> {
     register(connection?, path, application, times)
         .inspect_err(|error| {
             atomos_journal::desktop::search_provider_not_served(
@@ -138,23 +141,36 @@ pub fn registered(
 /// identifier -- so that another application of the process, on the same
 /// connection, serves its own and takes no other's.
 ///
+/// Each call is read by the interface's one description and answered in
+/// its own time, off the call ([`interface::Provider`]), by atomos-dbus's
+/// messages GDBus carries ([`carried`]).
+///
 /// # Errors
 ///
-/// GIO's, where the object is served already.
+/// [`carried::Error`], where the object is served already.
 pub fn register(
     connection: &gio::DBusConnection,
     path: &str,
     application: &adw::Application,
     times: Times,
-) -> Result<gio::RegistrationId, glib::Error> {
-    let application = application.clone();
-    interface::register(connection, path, move |call| {
-        let (application, times) = (application.clone(), times.clone());
-        async move {
+) -> Result<carried::Served, carried::Error> {
+    let (application, sending) = (application.clone(), connection.clone());
+    let provider = interface::Provider::new(move |call, owed: Owed| {
+        let (application, times, sending) = (application.clone(), times.clone(), sending.clone());
+        glib::spawn_future_local(async move {
             let _held = application.hold();
-            answered(&application, &times, call).await
-        }
-    })
+            let answer = answered(&application, &times, call).await;
+            // Nothing is sent where no answer is owed (the call expected none).
+            let owed = owed.answered(answer).ok().flatten();
+            let _ = owed.map(|message| carried::send(&sending, &message));
+        });
+    });
+    carried::serve(
+        connection,
+        path,
+        Rc::new(interface::object()?),
+        Rc::new(RefCell::new(provider)),
+    )
 }
 
 /// What a call answers where the table of places does not read.
@@ -165,8 +181,8 @@ async fn answered(
     application: &adw::Application,
     times: &Times,
     call: Call,
-) -> Result<Answer, glib::Error> {
-    let table = || places::table().ok_or_else(|| glib::Error::new(gio::DBusError::Failed, UNREAD));
+) -> Result<Answer, Failure> {
+    let table = || places::table().ok_or_else(|| Failure::new(FAILED, UNREAD));
     let localised = |name: &atomos_places::Name| messages::place_name(name);
     match call {
         Call::Initial(Initial { terms }) => Ok(Answer::Results(identifiers(&search::found(

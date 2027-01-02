@@ -108,18 +108,12 @@ pub fn for_content_type(content_type: &str) -> Option<(gio::AppInfo, String)> {
 }
 
 /// The object path made of a well-known name, as the Desktop Entry
-/// Specification says: a '/' followed by the name with every '.' replaced by
-/// '/' and every '-' replaced by '_'.
+/// Specification says: a '/' followed by the name with every '.' replaced
+/// by '/' and every '-' replaced by '_' -- made by the one app ID's crate
+/// (`atomos_app_id::object_path`), which the launcher's callers reach here.
 #[must_use]
 pub fn object_path(name: &str) -> String {
-    let mut path = String::with_capacity(name.len() + 1);
-    path.push('/');
-    path.extend(name.chars().map(|character| match character {
-        '.' => '/',
-        '-' => '_',
-        other => other,
-    }));
-    path
+    atomos_app_id::object_path(name)
 }
 
 /// Whether `name` is a valid D-Bus well-known bus name.

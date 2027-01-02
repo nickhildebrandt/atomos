@@ -57,7 +57,6 @@ atomos-greeter	window	conversation::an_unavailable_service_is_said	until: 2027-0
 atomos-greeter	window	top_bar::a_refusal_is_said_to_the_journal	until: 2027-03-25	row: M0.417	said to the journal the greeter is handed (Rc<dyn Fn>), which the test hands and reads: the second way of saying the journalsays block folds into atomos_journal
 atomos-login-client	password_buffer	an_insertion_is_told_to_its_listeners_as_a_mask	until: 2027-03-25	row: M0.417	told to the buffer's listeners, which the test records
 atomos-shell	window	overview::the_areas_are_told_once_per_change	until: 2027-03-25	row: M0.417	told to the compositor as the overview's areas, which the test counts
-atomos-shell-interface	serving	a_change_is_said_once_and_whole	until: 2027-03-25	row: M0.417	said on the bus as one signal, which the test receives
 atomos-sound-recorder	window	a_date_past_the_calendar_is_not_said	until: 2027-03-25	row: M0.417	not said in the row: a date past the calendar is shown as none, which the test reads
 atomos-system-monitor	window	a_refused_signal_is_said	until: 2027-03-25	row: M0.417	said in the window's toast, which the test reads
 atomos-system-monitor	window	details_read_late_leave_the_end_said	until: 2027-03-25	row: M0.417	said in the process dialog, which the test reads

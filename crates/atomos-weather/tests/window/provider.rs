@@ -384,8 +384,7 @@ fn unreadable() {
     .unwrap_or_else(|| panic!("a search answered without its places"));
     assert!(error.matches(gio::DBusError::Failed), "{}", said(&error));
     assert!(error.message().contains(UNREAD), "{}", error.message());
-    own.unregister_object(registration)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(registration);
     let _ = own.close_sync(gio::Cancellable::NONE);
     let _ = shell.close_sync(gio::Cancellable::NONE);
 }
@@ -423,8 +422,7 @@ fn handed() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(strings(&found), vec!["place:NO/Bergen".to_owned()]);
-    own.unregister_object(registration)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(registration);
     let _ = own.close_sync(gio::Cancellable::NONE);
     let _ = shell.close_sync(gio::Cancellable::NONE);
 }

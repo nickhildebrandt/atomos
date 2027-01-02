@@ -45,6 +45,10 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# A search refused by the interface's own error, in atomos-dbus's value:
+# the calls and answers made and read by the one D-Bus crate (decisions
+# 0150 and 0393).
+atomos-dbus = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }

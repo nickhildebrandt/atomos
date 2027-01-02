@@ -52,10 +52,11 @@ impl AppItem {
     }
 }
 
-/// The icon of the desktop entry `id`, or [`FALLBACK_ICON`].
+/// The icon of the installed app `app`, as GIO makes it from its entry
+/// ([`atomos_desktop_kit::installed::icon`]), or [`FALLBACK_ICON`].
 #[must_use]
-pub fn icon_of(info: Option<&gio::AppInfo>) -> gio::Icon {
+pub fn icon_of(app: Option<&atomos_desktop_entry::installed::App>) -> gio::Icon {
     use gio::prelude::*;
-    info.and_then(AppInfoExt::icon)
+    app.and_then(atomos_desktop_kit::installed::icon)
         .unwrap_or_else(|| gio::ThemedIcon::new(FALLBACK_ICON).upcast())
 }

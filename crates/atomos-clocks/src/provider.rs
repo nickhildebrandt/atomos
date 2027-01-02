@@ -25,19 +25,20 @@
 //! application and its stopwatches stay -- and the shell's item with them
 //! -- and the next activation shows the window as it was.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_clocks_interface::messages::{PAUSE, RESET, START};
 use atomos_clocks_model::stopwatch::State;
+use atomos_desktop_kit::carried;
 use atomos_gettext::Message;
 use atomos_journal::message::clocks::{CLOCKS_SHELL_LISTS_NOT_SERVED, CLOCKS_SHELL_NOT_TOLD};
 use atomos_journal::{Journal, Priority};
 use atomos_palette::Accent;
 use atomos_shell_interface::interface::Interface;
-use atomos_shell_interface::serving::Served;
+use atomos_shell_interface::serving::List;
 use atomos_shell_model::provided::{self, Action, Button, Item, Time};
 
 use crate::messages::{self, translated};
@@ -63,6 +64,50 @@ pub const STOPWATCH_ICON: &str = "stopwatch-symbolic";
 /// The themed icon of a world clock's entry, the world page's.
 pub const WORLD_ICON: &str = "globe-symbolic";
 
+/// A list served at a path, each change said by `ItemsChanged` on the
+/// connection: atomos-dbus's messages GDBus carries ([`carried`]).
+#[derive(Debug)]
+struct Served {
+    /// The list.
+    list: Rc<RefCell<List>>,
+    /// The connection it is served on.
+    connection: gio::DBusConnection,
+    /// Its registration, withdrawn as it is dropped.
+    _registration: carried::Served,
+}
+
+impl Served {
+    /// `interface`'s list, empty, served at `path` on `connection`.
+    fn on(
+        connection: &gio::DBusConnection,
+        path: &str,
+        interface: Interface,
+    ) -> Result<Self, carried::Error> {
+        let list = Rc::new(RefCell::new(List::new(interface, path)));
+        let served = carried::serve(connection, path, Rc::new(interface.object()?), list.clone())?;
+        Ok(Self {
+            list,
+            connection: connection.clone(),
+            _registration: served,
+        })
+    }
+
+    /// The items served.
+    fn items(&self) -> Vec<Item> {
+        self.list.borrow().items().to_vec()
+    }
+
+    /// Serves `items` from now on: said whole where they changed, and
+    /// whether they did.
+    fn set(&self, items: Vec<Item>) -> Result<bool, carried::Error> {
+        let said = self.list.borrow_mut().set(items)?;
+        match said {
+            Some(said) => carried::send(&self.connection, &said).map(|()| true),
+            None => Ok(false),
+        }
+    }
+}
+
 /// What the Clocks serve the shell.
 #[derive(Debug)]
 pub struct Provider {
@@ -80,8 +125,8 @@ impl Provider {
     ///
     /// # Errors
     ///
-    /// GIO's, where either could not be served.
-    pub fn on(connection: &gio::DBusConnection, path: &str) -> Result<Self, glib::Error> {
+    /// [`carried::Error`], where either could not be served.
+    pub fn on(connection: &gio::DBusConnection, path: &str) -> Result<Self, carried::Error> {
         Ok(Self {
             live: Served::on(connection, path, Interface::LiveItems)?,
             entries: Served::on(connection, path, Interface::DateMenu)?,
@@ -289,7 +334,11 @@ fn nanoseconds(duration: Duration) -> i64 {
 /// where `result` is a failure: one the Clocks only report, which no test
 /// makes on a working bus.
 #[track_caller]
-fn told(journal: &mut dyn Journal, result: Result<bool, glib::Error>, what: &str) {
+fn told<E: std::error::Error + 'static>(
+    journal: &mut dyn Journal,
+    result: Result<bool, E>,
+    what: &str,
+) {
     if let Err(error) = result {
         journal.say(
             Priority::Warning,
@@ -312,8 +361,16 @@ mod tests {
     #[test]
     fn a_change_the_shell_was_not_told_is_said() {
         let mut journal = Recording::default();
-        told(&mut journal, Ok(true), "the stopwatches");
-        told(&mut journal, Ok(false), "the stopwatches");
+        told(
+            &mut journal,
+            Ok::<bool, glib::Error>(true),
+            "the stopwatches",
+        );
+        told(
+            &mut journal,
+            Ok::<bool, glib::Error>(false),
+            "the stopwatches",
+        );
         assert_eq!(journal.said(), Vec::<&str>::new());
         let closed = glib::Error::new(gio::IOErrorEnum::Closed, "The connection is closed");
         told(&mut journal, Err(closed), "the world clocks");

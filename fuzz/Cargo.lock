@@ -474,6 +474,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-clocks-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-clocks-model",
+ "atomos-dbus",
+ "atomos-gettext",
+ "atomos-namespace",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
@@ -1467,6 +1479,7 @@ dependencies = [
  "atomos-cddl",
  "atomos-checksum",
  "atomos-ci",
+ "atomos-clocks-interface",
  "atomos-clocks-model",
  "atomos-code-coverage",
  "atomos-collection",

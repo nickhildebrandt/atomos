@@ -59,6 +59,13 @@ fn served_when(
     served_by(shell, SCHEMA.word(), what, done)
 }
 
+/// The items of the list GDBus hands over as `list`, read by the shell's
+/// reader as the wire carries them; what keeps them from reading, said.
+fn listed(list: &glib::Variant) -> Result<Vec<Item>, String> {
+    let value = atomos_desktop_kit::carried::value(list).map_err(|error| said(&error))?;
+    items::read(&value).map_err(|error| said(&error))
+}
+
 /// The entries the connection `serving` names serves once `done` holds of
 /// them: those `GetItems` answers, and then those each `ItemsChanged`
 /// says, the latest kept. Each arrives as a dispatch of the main context,
@@ -83,9 +90,7 @@ fn served_by(
         None,
         gio::DBusSignalFlags::NONE,
         move |signal| {
-            kept.replace(Some(
-                items::read(&signal.parameters.child_value(0)).map_err(|error| said(&error)),
-            ));
+            kept.replace(Some(listed(&signal.parameters.child_value(0))));
         },
     );
     let kept = last.clone();
@@ -100,9 +105,11 @@ fn served_by(
         5000,
         gio::Cancellable::NONE,
         move |answer| {
-            kept.replace(Some(answer.map_err(|error| said(&error)).and_then(
-                |answer| items::read(&answer.child_value(0)).map_err(|error| said(&error)),
-            )));
+            kept.replace(Some(
+                answer
+                    .map_err(|error| said(&error))
+                    .and_then(|answer| listed(&answer.child_value(0))),
+            ));
         },
     );
     until_undrained(what, || match &*last.borrow() {
@@ -212,7 +219,7 @@ fn changed() {
         None,
         gio::DBusSignalFlags::NONE,
         move |signal| {
-            if let Ok(entries) = items::read(&signal.parameters.child_value(0)) {
+            if let Ok(entries) = listed(&signal.parameters.child_value(0)) {
                 kept.borrow_mut().push(entries);
             }
         },

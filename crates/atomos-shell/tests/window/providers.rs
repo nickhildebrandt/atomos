@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_dbus::value::Value;
+use atomos_desktop_entry::installed::Installed as Table;
+use atomos_desktop_kit::carried;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
@@ -37,8 +40,8 @@ use atomos_shell::role::Role;
 use atomos_shell::search_section::SearchSection;
 use atomos_shell::state::State;
 use atomos_shell::wall_clock;
-use atomos_shell_interface::interface::Interface;
-use atomos_shell_interface::serving::Served;
+use atomos_shell_interface::interface::{ITEMS_CHANGED, Interface};
+use atomos_shell_interface::serving::List;
 use atomos_shell_model::clock::Format;
 use atomos_shell_model::desktop::Client;
 use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, SEARCH, Time};
@@ -96,6 +99,18 @@ pub(crate) fn providers_tests() -> Vec<Test> {
             "providers::each_component_reaches_the_providers_its_own_way",
             each_component_reaches_the_providers_its_own_way,
         ),
+        test(
+            "providers::a_stranger_s_signal_or_a_forged_owner_change_changes_no_item",
+            a_stranger_s_signal_or_a_forged_owner_change_changes_no_item,
+        ),
+        test(
+            "providers::an_answer_after_the_provider_left_brings_no_item_back",
+            an_answer_after_the_provider_left_brings_no_item_back,
+        ),
+        test(
+            "providers::a_provider_s_action_carries_the_activation_token",
+            a_provider_s_action_carries_the_activation_token,
+        ),
     ]
 }
 
@@ -130,9 +145,15 @@ fn installed() -> PathBuf {
     crate::fixture("data")
 }
 
+/// The table of the entries in the data directory `data`, read as the
+/// shell reads the image's.
+fn table_of(data: &Path) -> Table {
+    Table::read(&atomos_desktop_entry::installed::directories(&[data])).0
+}
+
 /// The providers the fixture declares.
 fn declared() -> Vec<Declared> {
-    providers::declared(&installed())
+    providers::declared(&table_of(&installed()), &installed(), None)
 }
 
 /// The fake app named `name`, serving on the test's bus.
@@ -140,14 +161,52 @@ fn played(name: &str) -> App {
     App::served(name).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
+/// A list of items served on a connection: what the fake app's
+/// `Served` was, the provider's side of the interface.
+struct Served {
+    /// The items and the signal their change makes.
+    list: Rc<RefCell<List>>,
+    /// The app's connection.
+    connection: gio::DBusConnection,
+    /// The object's registration, withdrawn as this is dropped.
+    _registration: carried::Served,
+}
+
+impl Served {
+    /// Serves `items` in place of those served, saying the change.
+    fn set(&self, items: Vec<Item>) -> Result<(), carried::Error> {
+        let changed = self.list.borrow_mut().set(items)?;
+        changed.map_or(Ok(()), |signal| carried::send(&self.connection, &signal))
+    }
+}
+
 /// `interface` served at `path` of `app`.
 fn serving(app: &App, path: &str, interface: Interface, items: Vec<Item>) -> Served {
-    let served = Served::on(app.connection(), path, interface)
+    let list = Rc::new(RefCell::new(List::new(interface, path)));
+    let object = interface
+        .object()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let served = Served {
+        _registration: carried::serve(app.connection(), path, Rc::new(object), list.clone())
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        list,
+        connection: app.connection().clone(),
+    };
     served
         .set(items)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     served
+}
+
+/// The description of `interface` GDBus registers an object of.
+fn interface_info(interface: Interface) -> gio::DBusInterfaceInfo {
+    let object = interface
+        .object()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    gio::DBusNodeInfo::for_xml(object.document())
+        .ok()
+        .and_then(|node| node.lookup_interface(interface.word()))
+        .unwrap_or_else(|| panic!("no interface"))
 }
 
 /// A button of `label` running `name` with `target`.
@@ -268,21 +327,25 @@ fn the_providers_are_the_image_s_entries_that_declare_a_kind() {
     // directory or in one a process added to the data directories lies
     // outside the image's `/usr` -- and nor does one named through `..`,
     // which could lead out of it.
-    assert_eq!(providers::declared(elsewhere()).len(), 0);
-    let around = gio_unix::DesktopAppInfo::from_filename(
-        installed().join("../data/applications/test.atomos.Clocks.desktop"),
-    )
-    .unwrap_or_else(|| panic!("no Clocks"));
-    assert!(Declared::of(around.upcast_ref(), &installed()).is_none());
-    let clocks_entry = gio_unix::DesktopAppInfo::from_filename(
-        installed().join("applications/test.atomos.Clocks.desktop"),
-    )
-    .unwrap_or_else(|| panic!("no Clocks"));
-    assert!(Declared::of(clocks_entry.upcast_ref(), &installed()).is_some());
+    assert_eq!(
+        providers::declared(&table_of(&installed()), elsewhere(), None).len(),
+        0
+    );
+    let around = table_of(&installed().join("../data"));
+    let around = around
+        .app("test.atomos.Clocks.desktop")
+        .unwrap_or_else(|| panic!("no Clocks"));
+    assert!(Declared::of(around, &installed(), None).is_none());
+    let table = table_of(&installed());
+    let clocks_entry = table
+        .app("test.atomos.Clocks.desktop")
+        .unwrap_or_else(|| panic!("no Clocks"));
+    assert!(Declared::of(clocks_entry, &installed(), None).is_some());
     // An entry that declares no kind of the shell's is no provider.
-    let music = gio_unix::DesktopAppInfo::new("test.atomos.Music.desktop")
+    let music = table
+        .app("test.atomos.Music.desktop")
         .unwrap_or_else(|| panic!("no Music"));
-    assert!(Declared::of(music.upcast_ref(), &installed()).is_none());
+    assert!(Declared::of(music, &installed(), None).is_none());
 }
 
 fn a_running_provider_s_live_items_show_in_the_top_bar() {
@@ -1260,9 +1323,7 @@ fn unreadable(
                     .and_then(|node| node.lookup_interface(interface.word()))
                     .unwrap_or_else(|| panic!("no interface"))
             } else {
-                interface
-                    .info()
-                    .unwrap_or_else(|error| panic!("{}", said(&error)))
+                interface_info(interface)
             };
             let recorded = Rc::clone(&items_asked);
             app.connection()
@@ -1372,13 +1433,13 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     let shown = provided.live_items().item(0);
     provided.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
     assert_eq!(provided.live_items().item(0), shown);
-    provided.told(Kind::LiveItems, CLOCKS, &("not a list",).to_variant());
-    provided.told(Kind::LiveItems, CLOCKS, &().to_variant());
+    provided.told(Kind::LiveItems, CLOCKS, &[Value::from("not a list")]);
+    provided.told(Kind::LiveItems, CLOCKS, &[]);
     assert_eq!(provided.live_items().n_items(), 1);
     provided.told(
         Kind::LiveItems,
         CLOCKS,
-        &glib::Variant::tuple_from_iter([atomos_shell_interface::items::written(&[])]),
+        &[atomos_shell_interface::items::written(&[])],
     );
     assert_eq!(provided.live_items().n_items(), 0);
     drop(files);
@@ -1397,7 +1458,7 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     date_menu::open_entry(&provided, 1);
     date_menu::open_entry(&provided, 0);
     let section = SearchSection::of(
-        &providers::declared(&installed()).remove(1),
+        &declared().remove(1),
         &["no".to_owned()],
         &[Meta {
             id: "file:///home/ada/notes.txt".to_owned(),
@@ -1480,4 +1541,140 @@ fn each_component_reaches_the_providers_its_own_way() {
         started.provided().providers().len() == 2
     });
     let _ = wall_clock::format_of(None);
+}
+
+/// The unique name of `app`'s connection.
+fn unique_of(app: &App) -> String {
+    app.connection()
+        .unique_name()
+        .map_or_else(|| panic!("the app's connection has no name"), String::from)
+}
+
+/// A stranger on the bus -- a connection that owns none of the providers'
+/// names -- says the Clocks' items changed to none, and that the Clocks'
+/// name lost its owner: the shell hears neither. Breakers: subscribing to
+/// `ItemsChanged` of any sender (`carried::subscribe` in `Provided::followed`
+/// given `None`) shows the stranger's empty list; a watch that took a
+/// `NameOwnerChanged` of any sender clears the Clocks' items.
+fn a_stranger_s_signal_or_a_forged_owner_change_changes_no_item() {
+    let (state, _) = state();
+    let provided = state.provided();
+    provided.set_boot_clock(boot);
+    let clocks = played(CLOCKS);
+    let live = serving(&clocks, CLOCKS_PATH, Interface::LiveItems, vec![timer()]);
+    provided.follow(&bus(), declared());
+    until_undrained("the live items shown", || {
+        provided.live_items().n_items() == 1
+    });
+    let stranger = played("test.atomos.Stranger");
+    let said_by_stranger = |path: &str, interface: &str, member: &str, body: glib::Variant| {
+        stranger
+            .connection()
+            .emit_signal(None, path, interface, member, Some(&body))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        answered_through(&stranger);
+    };
+    said_by_stranger(
+        CLOCKS_PATH,
+        Interface::LiveItems.word(),
+        ITEMS_CHANGED,
+        carried::variant(vec![atomos_shell_interface::items::written(&[])])
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    );
+    assert_eq!(provided.live_items().n_items(), 1, "a stranger's list");
+    said_by_stranger(
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameOwnerChanged",
+        (CLOCKS, unique_of(&clocks), "").to_variant(),
+    );
+    assert_eq!(provided.live_items().n_items(), 1, "a forged departure");
+    // The Clocks' own signal is heard.
+    live.set(Vec::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    answered_through(&clocks);
+    assert_eq!(provided.live_items().n_items(), 0);
+}
+
+/// The Clocks are asked for their items, and leave the name before they
+/// answer: their answer, late, brings no item back. Breaker: taking every
+/// answer (`Provided::answered_by` true) shows the timer.
+fn an_answer_after_the_provider_left_brings_no_item_back() {
+    let (state, _) = state();
+    let provided = state.provided();
+    provided.set_boot_clock(boot);
+    let clocks = played(CLOCKS);
+    let held: Rc<RefCell<Option<gio::DBusMethodInvocation>>> = Rc::default();
+    let holding = Rc::clone(&held);
+    let _registration = clocks
+        .connection()
+        .register_object(CLOCKS_PATH, &interface_info(Interface::LiveItems))
+        .method_call(move |_, _, _, _, _, _, invocation| {
+            holding.replace(Some(invocation));
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    provided.follow(&bus(), declared());
+    until_undrained("the items asked", || held.borrow().is_some());
+    // The Clocks leave the name, their connection staying: the shell
+    // hears the bus say so.
+    clocks
+        .connection()
+        .call_sync(
+            Some(wait::BUS),
+            "/org/freedesktop/DBus",
+            wait::BUS,
+            "ReleaseName",
+            Some(&(CLOCKS,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    wait::answered_through(&bus(), wait::BUS);
+    let invocation = held.take().unwrap_or_else(|| panic!("the ask held"));
+    let answer = carried::variant(vec![atomos_shell_interface::items::written(&[timer()])])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    invocation.return_value(Some(&answer));
+    answered_through(&clocks);
+    assert_eq!(provided.live_items().n_items(), 0);
+}
+
+/// A provider's action is run with the activation token the shell holds,
+/// under both keys of the platform data, so that the window it shows
+/// takes the focus; without one, with none.
+fn a_provider_s_action_carries_the_activation_token() {
+    let clocks = played(CLOCKS);
+    let application = declared().remove(0).application();
+    let action = Action {
+        name: "show-place".to_owned(),
+        target: Some("place:oslo".to_owned()),
+    };
+    for (given, expected) in [(Some("token-1"), Some("token-1".to_owned())), (None, None)] {
+        glib::MainContext::default()
+            .block_on(providers::activate_action(
+                &bus(),
+                &application,
+                &action,
+                given,
+            ))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let data = clocks
+            .action_data()
+            .pop()
+            .unwrap_or_else(|| panic!("the action asked"));
+        assert_eq!(
+            atomos_desktop_testkit::activation::tokens(&data),
+            (expected.clone(), expected),
+            "{given:?}"
+        );
+    }
+    assert_eq!(
+        clocks.actions(),
+        [
+            ("show-place".to_owned(), Some("place:oslo".to_owned())),
+            ("show-place".to_owned(), Some("place:oslo".to_owned()))
+        ]
+    );
 }

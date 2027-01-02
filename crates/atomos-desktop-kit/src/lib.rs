@@ -83,7 +83,16 @@
 //! - [`credentials`]: who sent a message on the bus, as the bus says --
 //!   the user and a pidfd of the process --, asked through GDBus;
 //! - [`watchdog`]: the watchdog of the app's main loop, which says what the
-//!   loop was doing where it did not answer for a quarter of a second.
+//!   loop was doing where it did not answer for a quarter of a second;
+//! - [`installed`]: the table of the applications installed, read from
+//!   the process's data directories and again as they change, and an
+//!   entry's icon as GTK shows it;
+//! - [`media`]: the media types of the shared MIME database's caches in
+//!   the process's data directories, read by atomos-mime, and whether one
+//!   type is another, as an app's actions on files are offered by it;
+//! - [`carried`]: atomos-dbus's messages -- an interface described once,
+//!   its calls, answers and signals -- carried by GDBus on the app's
+//!   connection until the app leaves GLib's loop (decision 0393).
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".
 //!
@@ -98,8 +107,10 @@
 //! `atomos-dbus`, whose answer of who a sender is [`credentials`] reads
 //! into the same type, `atomos-syscall` (the main thread's ID, which the
 //! watchdog reads it in `/proc` by), `atomos-monotonic`, the clock it
-//! reckons a wait's age on, and `atomos-watchdog`, the one watchdog of a
-//! main loop, which [`watchdog`] marks through GTK's hooks.
+//! reckons a wait's age on, `atomos-watchdog`, the one watchdog of a main
+//! loop, which [`watchdog`] marks through GTK's hooks, and `atomos-mime`,
+//! the one reader of the shared MIME database's cache, whose types
+//! [`media`] answers by.
 //!
 //! [`Message`]: atomos_gettext::Message
 
@@ -108,6 +119,7 @@
 pub mod about;
 pub mod accessible;
 pub mod calendar;
+pub mod carried;
 pub mod choice_row;
 pub mod clipboard;
 pub mod colour;
@@ -117,9 +129,11 @@ pub mod empty_state;
 pub mod file_manager;
 pub mod help;
 pub mod inhibit;
+pub mod installed;
 pub mod journal;
 pub mod label;
 pub mod location;
+pub mod media;
 pub mod menu;
 pub mod motion;
 pub mod numbers;
@@ -140,4 +154,5 @@ pub mod worker;
 
 mod application;
 mod conventions;
+mod followed;
 mod widgets;

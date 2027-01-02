@@ -1,120 +1,149 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A provider's list served on its connection (decision 0262): `GetItems`
-//! answers the list held, and every change of it is said whole by
-//! `ItemsChanged`, to every listener -- the shell takes it only from the
-//! connection that owns the provider's declared name.
+//! A provider's list served (decision 0262): `GetItems` answers the list
+//! held, and every change of it is said whole by `ItemsChanged`, to every
+//! listener -- the shell takes it only from the connection that owns the
+//! provider's declared name.
 //!
 //! A provider serves at its application's object path, where its
 //! `org.freedesktop.Application` is (the Desktop Entry Specification,
-//! "Interfaces"): the registration lasts as long as the [`Served`] does.
+//! "Interfaces"), on the connection that owns its name: the list is what
+//! `atomos-dbus` serves the object by ([`Implementation`]), on the
+//! connection's driver -- atomos's event loop
+//! (`atomos_dbus::dispatch::Dispatcher::serve`), or, in a program of GTK's
+//! until its port, the connection GLib keeps, which carries the messages
+//! the list makes -- and [`List::set`] hands back the signal each change
+//! is said by, for that driver to send.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
+use atomos_dbus::description::{Interface as Described, Method, Property};
+use atomos_dbus::message::{self, Message};
+use atomos_dbus::served::{Implementation, Outcome};
+use atomos_dbus::value::Value;
 use atomos_shell_model::provided::Item;
 
-use crate::interface::{Call, ITEMS_CHANGED, Interface};
-use crate::items;
+use crate::interface::{self, Interface};
 
-/// A list served at a path of a connection, for one interface.
+/// A list served at a path, for one interface.
 #[derive(Debug)]
-pub struct Served {
-    /// What the registration's handler reads too.
-    shared: Rc<Shared>,
-    /// The registration, taken back when the list is dropped.
-    registration: Option<gio::RegistrationId>,
-}
-
-/// What the registration's handler and the list share.
-#[derive(Debug)]
-struct Shared {
-    connection: gio::DBusConnection,
+pub struct List {
     interface: Interface,
     path: String,
-    items: RefCell<Vec<Item>>,
+    items: Vec<Item>,
 }
 
-impl Served {
-    /// Serves `interface` at `path` on `connection`, with no items.
-    ///
-    /// # Errors
-    ///
-    /// GIO's, where the introspection does not read or the object serves
-    /// the interface already.
-    pub fn on(
-        connection: &gio::DBusConnection,
-        path: &str,
-        interface: Interface,
-    ) -> Result<Self, glib::Error> {
-        let shared = Rc::new(Shared {
-            connection: connection.clone(),
+impl List {
+    /// The list of `interface` served at `path`, with no items.
+    #[must_use]
+    pub fn new(interface: Interface, path: &str) -> Self {
+        Self {
             interface,
             path: path.to_owned(),
-            items: RefCell::new(Vec::new()),
-        });
-        let held = Rc::downgrade(&shared);
-        let registration = connection
-            .register_object(path, &interface.info()?)
-            .typed_method_call::<Call>()
-            .invoke_and_return(move |_, _, call| match call {
-                Call::GetItems => Ok(Some(glib::Variant::tuple_from_iter([items::written(
-                    &held
-                        .upgrade()
-                        .map_or_default(|shared| shared.items.borrow().clone()),
-                )]))),
-            })
-            .build()?;
-        Ok(Self {
-            shared,
-            registration: Some(registration),
-        })
+            items: Vec::new(),
+        }
+    }
+
+    /// The interface it is served by.
+    #[must_use]
+    pub const fn interface(&self) -> Interface {
+        self.interface
+    }
+
+    /// The path it is served at.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
     }
 
     /// The items held.
     #[must_use]
-    pub fn items(&self) -> Vec<Item> {
-        self.shared.items.borrow().clone()
+    pub fn items(&self) -> &[Item] {
+        &self.items
     }
 
-    /// Holds `items` in place of those held and, where they differ, says
-    /// them by `ItemsChanged`: whether they did.
+    /// Holds `items` in place of those held and, where they differ, hands
+    /// back the `ItemsChanged` that says them, for the connection to send;
+    /// none where they do not differ.
     ///
     /// # Errors
     ///
-    /// GIO's, where the connection refuses the signal -- as it does once it
-    /// has said `closed`; the items are held all the same, and `GetItems`
-    /// answers them. A signal the connection took while it was closing
-    /// never reaches the bus -- dropped with what the close found queued,
-    /// or written to a socket already closed -- so no listener hears a list
-    /// after its connection's close (measurement 0214).
-    pub fn set(&self, items: Vec<Item>) -> Result<bool, glib::Error> {
-        if *self.shared.items.borrow() == items {
-            return Ok(false);
+    /// `atomos-dbus`'s, where the path the list is served at is no object
+    /// path -- its driver refused to serve it there already; the items are
+    /// held all the same, and `GetItems` answers them.
+    pub fn set(&mut self, items: Vec<Item>) -> Result<Option<Message>, message::Error> {
+        if self.items == items {
+            return Ok(None);
         }
-        let said = glib::Variant::tuple_from_iter([items::written(&items)]);
-        self.shared.items.replace(items);
-        self.shared.connection.emit_signal(
-            None,
-            &self.shared.path,
-            self.shared.interface.word(),
-            ITEMS_CHANGED,
-            Some(&said),
-        )?;
-        Ok(true)
+        self.items = items;
+        self.interface
+            .items_changed(&self.path, &self.items)
+            .map(Some)
     }
 }
 
-impl Drop for Served {
-    fn drop(&mut self) {
-        // The connection may be closed already, and the object gone with
-        // it: nothing is left to take back then.
-        let connection = &self.shared.connection;
-        self.registration
-            .take()
-            .into_iter()
-            .for_each(|registration| {
-                let _ = connection.unregister_object(registration);
-            });
+impl Implementation for List {
+    /// `GetItems`, the one method: the items held.
+    fn call(&mut self, _: &'static Described, _: &'static Method, _: &Message) -> Outcome {
+        Outcome::Returned(interface::answer(&self.items))
+    }
+
+    /// The interfaces have no property: never asked.
+    fn property(&self, _: &'static Described, _: &'static Property) -> Value {
+        Value::from(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_dbus::description::{Access, Property};
+    use atomos_dbus::served::{Implementation as _, Outcome};
+    use atomos_dbus::value::Value;
+    use atomos_shell_model::provided::Item;
+
+    use super::List;
+    use crate::interface::{GET_ITEMS, Interface};
+
+    /// Verifies: R21.6. Technique: state transition (set, set the same,
+    /// set other items). Oracle: specification (decision 0262: every change
+    /// said whole, nothing said where nothing changed).
+    #[test]
+    fn a_change_is_said_whole_and_nothing_where_nothing_changed() {
+        /// A property no interface of the list's has.
+        const NONE: Property = Property::new("None", "b", Access::Read);
+        let mut list = List::new(Interface::LiveItems, "/org/example/Clocks");
+        assert_eq!(list.interface(), Interface::LiveItems);
+        assert_eq!(list.path(), "/org/example/Clocks");
+        let item = Item {
+            id: "a".to_owned(),
+            title: "A".to_owned(),
+            ..Item::default()
+        };
+        let said = list
+            .set(vec![item.clone()])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .unwrap_or_else(|| panic!("a change said"));
+        assert_eq!(
+            crate::items::read(&said.body().unwrap_or_default()[0]),
+            Ok(vec![item.clone()])
+        );
+        assert!(matches!(list.set(vec![item.clone()]), Ok(None)));
+        assert_eq!(list.items(), [item]);
+        let described = Interface::LiveItems.description();
+        let method = described
+            .method(GET_ITEMS)
+            .unwrap_or_else(|| panic!("GetItems"));
+        let call = Interface::LiveItems
+            .get_items("org.example.Clocks", "/org/example/Clocks")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let Outcome::Returned(answered) = list.call(described, method, &call) else {
+            panic!("GetItems answered");
+        };
+        assert_eq!(
+            crate::items::read(&answered[0]).map(|read| read.len()),
+            Ok(1)
+        );
+        assert_eq!(list.property(described, &NONE), Value::from(false));
+        let mut elsewhere = List::new(Interface::DateMenu, "not a path");
+        assert!(elsewhere.set(vec![Item::default()]).is_err());
+        assert_eq!(elsewhere.items().len(), 1, "held all the same");
     }
 }

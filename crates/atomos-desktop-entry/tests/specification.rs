@@ -54,6 +54,7 @@ fn the_specification_s_example_reads_as_it_says() {
     assert_eq!(entry.string("Name", None).as_deref(), Some("Foo Viewer"));
     assert_eq!(entry.string("Icon", None).as_deref(), Some("fooview"));
     assert_eq!(entry.list(List::MimeType), ["image/x-foo"]);
+    assert_eq!(entry.list(List::Implements), Vec::<String>::new());
     assert!(!entry.is(Flag::DBusActivatable));
     let exec = entry.exec().expect("an Exec");
     assert_eq!(exec.program(), "fooview");

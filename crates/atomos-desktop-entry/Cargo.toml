@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell"
+description = "The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, Exec read, expanded and prefixed without a shell, and the table of the applications installed, followed on the event loop"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,15 +15,30 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The applications installed followed on the one event loop, by its file
+# watch (the `installed` feature).
+atomos-event-loop = { optional = true, workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The loop a test follows the applications installed on.
+atomos-event-loop = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51), and the timeouts a test waits by.
 atomos-testkit = { workspace = true }
 # Key files and command lines written from any parts and read back, and
 # any text read alike by this crate and by GLib (§7).
 proptest = { workspace = true }
+# The data directories a test installs its entries in (§5d rule 31).
+tempfile = { workspace = true }
+
+[features]
+# `installed`: the table of the applications installed, read from the data
+# directories and followed on atomos-event-loop -- turned on by the
+# programs that list apps; a reader of an entry's text alone does not.
+installed = ["dep:atomos-event-loop"]
 
 [lints]
 workspace = true

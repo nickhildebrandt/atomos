@@ -66,6 +66,8 @@
 
 pub mod bus;
 
+pub mod shell;
+
 pub mod system;
 
 use std::fmt;

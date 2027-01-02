@@ -22,7 +22,7 @@ use atomos_dbus::served::PROPERTIES_CHANGED;
 use atomos_dbus::specified::{ACCESS_DENIED, INTROSPECTABLE, PROPERTIES, UNKNOWN_METHOD};
 use atomos_dbus::value::Value;
 use atomos_desktop_kit::label::{self, Label};
-use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::activation::{self, App};
 use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
@@ -2422,7 +2422,9 @@ const ANSWERING: &str = "org.atomos.DisplayTest.Answering";
 /// each gives: what a peer answered, and what the bus refused in place of
 /// a peer gone from it, is taken in once the pings after it are answered,
 /// the event a judgement waits on where an answer is to change nothing;
-/// a ping the bus refuses fails the test where it waited, saying why.
+/// a ping the bus refuses fails the test where it waited, saying why; an
+/// action asked of the app is read back with its parameter and its
+/// activation token.
 /// Verifies: STD-TEST-12
 fn answered() {
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
@@ -2466,6 +2468,41 @@ fn answered() {
             )]),
         "{:?}",
         answers.borrow()
+    );
+    // An action asked of the app answering again, with a parameter and an
+    // activation token: read back as it was asked.
+    app.refuse(false);
+    let acted: Rc<RefCell<Vec<Result<(), glib::Error>>>> = Rc::default();
+    let kept = Rc::clone(&acted);
+    let data = BTreeMap::from([("activation-token".to_owned(), "a-token".to_variant())]);
+    bus.call(
+        Some(ANSWERING),
+        &format!("/{}", ANSWERING.replace('.', "/")),
+        "org.freedesktop.Application",
+        "ActivateAction",
+        Some(&("open", vec!["file:///a".to_variant()], data).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+        move |answered| kept.borrow_mut().push(answered.map(drop)),
+    );
+    wait::answered_through(&bus, &name);
+    assert!(
+        matches!(acted.borrow()[..], [Ok(())]),
+        "{:?}",
+        acted.borrow()
+    );
+    assert_eq!(
+        app.action_parameters(),
+        [("open".to_owned(), Some("file:///a".to_variant()))]
+    );
+    assert_eq!(
+        app.action_data()
+            .iter()
+            .map(activation::tokens)
+            .collect::<Vec<_>>(),
+        [(Some("a-token".to_owned()), None)]
     );
     // The app let go and gone from the bus, as the bus says: the bus
     // refuses a call to its name, and the refusal is taken in with the

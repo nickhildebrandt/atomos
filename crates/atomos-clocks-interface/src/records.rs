@@ -1,94 +1,113 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The model's records as `GVariant`s and back: an `a{sv}` a record, an
-//! `aa{sv}` a list of them -- on the bus and in the files the Clocks keep
-//! (decision 0138). A value's GLib type becomes the model's [`Value`]: a
-//! string, a 64-bit integer (`x`), an array of them (`ax`); a type the
-//! records never hold is handed on by its name, for the model's reader to
-//! refuse. What the records mean is the model's ([`atomos_clocks_model::record`]).
+//! The model's records as D-Bus values and back: an `a{sv}` a record, an
+//! `aa{sv}` a list of them -- the form they take on the bus (decision
+//! 0138), written and read by `atomos-dbus`'s one marshalling. A value's
+//! D-Bus type becomes the model's [`Value`]: a string, a 64-bit integer
+//! (`x`), an array of them (`ax`); a type the records never hold is handed
+//! on by its signature, for the model's reader to refuse. What the records
+//! mean is the model's ([`atomos_clocks_model::record`]); their form in the
+//! files the Clocks keep is [`crate::files`]'.
 
 use atomos_clocks_model::record::{Record, Value};
-use glib::prelude::*;
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{self as dbus, Array};
+
+/// The type of a record, `a{sv}`'s element.
+fn entry() -> Type {
+    Type::DictEntry(Box::new(Type::String), Box::new(Type::Variant))
+}
+
+/// The type of a record, `a{sv}`.
+#[must_use]
+pub fn record_type() -> Type {
+    Type::Array(Box::new(entry()))
+}
+
+/// The type of a list of records, `aa{sv}`.
+#[must_use]
+pub fn list_type() -> Type {
+    Type::Array(Box::new(record_type()))
+}
 
 /// The records of an `aa{sv}`, in order; none where the value is of
 /// another type.
 #[must_use]
-pub fn read(value: &glib::Variant) -> Vec<Record> {
-    if value.type_().as_str() != "aa{sv}" {
-        return Vec::new();
+pub fn read(value: &dbus::Value) -> Vec<Record> {
+    match value {
+        dbus::Value::Array(list) if *list.element() == record_type() => {
+            list.items().iter().filter_map(record_of).collect()
+        }
+        _ => Vec::new(),
     }
-    value
-        .iter()
-        .filter_map(|record| record_of(&record))
-        .collect()
 }
 
 /// The record of an `a{sv}`, its entries in order; none where the value is
 /// of another type.
 #[must_use]
-pub fn record_of(value: &glib::Variant) -> Option<Record> {
-    if value.type_() != glib::VariantTy::VARDICT {
+pub fn record_of(value: &dbus::Value) -> Option<Record> {
+    let dbus::Value::Array(entries) = value else {
+        return None;
+    };
+    if *entries.element() != entry() {
         return None;
     }
     Some(
-        value
-            .iter()
-            .filter_map(|entry| {
-                let key = entry.try_child_value(0)?.str()?.to_owned();
-                let boxed = entry.try_child_value(1)?.as_variant()?;
-                Some((key, of_variant(&boxed)))
-            })
+        entries
+            .entries()
+            .filter_map(|(key, boxed)| Some((key.string()?.to_owned(), of_value(boxed.variant()?))))
             .collect(),
     )
 }
 
-/// The model's value of a variant: text, an integer or a list of them, or
-/// the type's name for any other.
-fn of_variant(value: &glib::Variant) -> Value {
-    if let Some(text) = value.str() {
-        return Value::Text(text.to_owned());
+/// The model's value of a D-Bus value: text, an integer or a list of
+/// them, or the type's signature for any other.
+fn of_value(value: &dbus::Value) -> Value {
+    match value {
+        dbus::Value::String(text) => Value::Text(text.clone()),
+        dbus::Value::Int64(integer) => Value::Integer(*integer),
+        dbus::Value::Array(integers) if *integers.element() == Type::Int64 => Value::Integers(
+            integers
+                .items()
+                .iter()
+                .filter_map(dbus::Value::int64)
+                .collect(),
+        ),
+        other => Value::Other(other.type_of().to_string()),
     }
-    if let Some(integer) = value.get::<i64>() {
-        return Value::Integer(integer);
-    }
-    if let Some(integers) = value.get::<Vec<i64>>() {
-        return Value::Integers(integers);
-    }
-    Value::Other(value.type_().to_string())
 }
 
 /// The `aa{sv}` of `records`, each record's entries in its order.
 #[must_use]
-pub fn written(records: &[Record]) -> glib::Variant {
-    glib::Variant::array_from_iter_with_type(
-        glib::VariantTy::VARDICT,
-        records.iter().map(dictionary),
-    )
+pub fn written(records: &[Record]) -> dbus::Value {
+    dbus::Value::Array(Array::of_variant_dictionaries(records.iter().map(entries)))
 }
 
 /// The `a{sv}` of a record, its entries in order; a value of a type the
 /// model never writes is left out.
 #[must_use]
-pub fn dictionary(record: &Record) -> glib::Variant {
-    let entries = record.iter().filter_map(|(key, value)| {
-        to_variant(value).map(|variant| {
-            glib::Variant::from_dict_entry(
-                &key.to_variant(),
-                &glib::Variant::from_variant(&variant),
-            )
-        })
-    });
-    // `{sv}`, the entry of an `a{sv}`.
-    glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT.element(), entries)
+pub fn dictionary(record: &Record) -> dbus::Value {
+    dbus::Value::Array(Array::variant_dictionary(entries(record)))
 }
 
-/// The variant of one of the model's values; none for a value of another
-/// type, which the model never writes.
-fn to_variant(value: &Value) -> Option<glib::Variant> {
+/// The entries of a record's `a{sv}`, each value of a type the model
+/// writes.
+fn entries(record: &Record) -> Vec<(String, dbus::Value)> {
+    record
+        .iter()
+        .filter_map(|(key, value)| to_value(value).map(|value| (key.clone(), value)))
+        .collect()
+}
+
+/// The D-Bus value of one of the model's values; none for a value of
+/// another type, which the model never writes.
+fn to_value(value: &Value) -> Option<dbus::Value> {
     match value {
-        Value::Text(text) => Some(text.to_variant()),
-        Value::Integer(integer) => Some(integer.to_variant()),
-        Value::Integers(integers) => Some(integers.to_variant()),
+        Value::Text(text) => Some(text.as_str().into()),
+        Value::Integer(integer) => Some((*integer).into()),
+        Value::Integers(integers) => Some(dbus::Value::Array(Array::of_int64s(
+            integers.iter().copied(),
+        ))),
         Value::Other(_) => None,
     }
 }
@@ -96,9 +115,9 @@ fn to_variant(value: &Value) -> Option<glib::Variant> {
 #[cfg(test)]
 mod tests {
     use atomos_clocks_model::record::{Record, Value};
-    use glib::prelude::*;
+    use atomos_dbus::value::{self as dbus, Array};
 
-    use super::{read, record_of, written};
+    use super::{dictionary, read, record_of, written};
 
     #[test]
     fn records_are_written_and_read_back_whole() {
@@ -113,34 +132,50 @@ mod tests {
             Vec::new(),
         ];
         let value = written(&records);
-        assert_eq!(value.type_().as_str(), "aa{sv}");
+        assert_eq!(value.type_of().to_string(), "aa{sv}");
         assert_eq!(read(&value), records);
     }
 
     #[test]
     fn a_value_of_another_type_is_named_by_its_type_and_not_written() {
-        let dictionary = glib::VariantDict::new(None);
-        dictionary.insert_value("hour", &7_i32.to_variant());
-        dictionary.insert_value("active", &true.to_variant());
-        let value =
-            glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, [dictionary.end()]);
+        let value = dbus::Value::Array(Array::of_variant_dictionaries([vec![
+            ("hour".to_owned(), dbus::Value::Int32(7)),
+            ("active".to_owned(), dbus::Value::Boolean(true)),
+            (
+                "names".to_owned(),
+                dbus::Value::Array(Array::of_strings(vec!["a".to_owned()])),
+            ),
+        ]]));
         let records = read(&value);
-        assert_eq!(records.len(), 1);
-        assert!(records[0].contains(&("hour".to_owned(), Value::Other("i".to_owned()))));
-        assert!(records[0].contains(&("active".to_owned(), Value::Other("b".to_owned()))));
+        assert_eq!(
+            records,
+            [vec![
+                ("hour".to_owned(), Value::Other("i".to_owned())),
+                ("active".to_owned(), Value::Other("b".to_owned())),
+                ("names".to_owned(), Value::Other("as".to_owned())),
+            ]]
+        );
         let rewritten = written(&records);
-        assert_eq!(rewritten.n_children(), 1);
-        assert_eq!(rewritten.child_value(0).n_children(), 0);
+        assert_eq!(read(&rewritten), [Vec::new()]);
     }
 
     #[test]
     fn a_value_that_holds_no_records_reads_as_none() {
-        assert_eq!(read(&"alarms".to_variant()), Vec::<Record>::new());
+        assert_eq!(read(&"alarms".into()), Vec::<Record>::new());
         assert_eq!(
-            read(&Vec::<String>::new().to_variant()),
+            read(&dbus::Value::Array(Array::of_strings(Vec::new()))),
             Vec::<Record>::new()
         );
-        assert_eq!(record_of(&7_i64.to_variant()), None);
+        assert_eq!(record_of(&7_i64.into()), None);
+        assert_eq!(
+            record_of(&dbus::Value::Array(Array::string_dictionary([(
+                "name".to_owned(),
+                "Tea".to_owned()
+            )]))),
+            None,
+            "an a{{ss}} is no record"
+        );
+        assert_eq!(record_of(&dbus::Value::Array(Array::of_int64s([]))), None);
     }
 
     /// Any value of a record, as the model writes it.
@@ -164,7 +199,7 @@ mod tests {
         ) {
             proptest::prop_assert_eq!(read(&written(&records)), records.clone());
             for record in &records {
-                proptest::prop_assert_eq!(record_of(&super::dictionary(record)), Some(record.clone()));
+                proptest::prop_assert_eq!(record_of(&dictionary(record)), Some(record.clone()));
             }
         }
     }

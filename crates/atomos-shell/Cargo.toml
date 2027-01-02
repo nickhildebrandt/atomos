@@ -69,6 +69,9 @@ atomos-arguments = { workspace = true }
 # Properties interface, its PropertiesChanged and a property's description,
 # by which the quick settings read and write the settings daemon.
 atomos-dbus = { workspace = true }
+# The table of the applications installed, the one the apps' list, the
+# search and the providers read (decision 0342), no entry GIO reads.
+atomos-desktop-entry = { features = ["installed"], workspace = true }
 # The translations, the journal's sayings and the kit's stylesheet every
 # process of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }

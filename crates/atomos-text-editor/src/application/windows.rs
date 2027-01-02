@@ -25,7 +25,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::installed::Followed;
 use atomos_desktop_kit::label;
+use atomos_desktop_kit::media::{self, Types};
 use atomos_shell_interface::file_actions::Catalogue;
 use atomos_text_editor_model::session as model;
 
@@ -58,8 +60,28 @@ struct Inner {
     /// image's read-only `/usr`, or a test's directory.
     installed: PathBuf,
     /// The actions the installed apps offer on files (decision 0329), read
-    /// from the first window's making on.
-    file_actions: OnceCell<Catalogue>,
+    /// from the first window's making on; the media types, read again each
+    /// time the actions are, which say whether a file's type is one an
+    /// action takes; and the follow of the table of the applications
+    /// installed the actions are taken from.
+    file_actions: OnceCell<(Catalogue, media::Followed, Followed)>,
+}
+
+/// What the journal is told of `refusal`, an app's declaration of actions
+/// on files not taken.
+fn refused_action(refusal: &atomos_shell_interface::file_actions::Error) -> String {
+    format!(
+        "a file action was refused: {}",
+        atomos_desktop_kit::journal::said(refusal)
+    )
+}
+
+/// Says each of `said` to the journal: a file action not offered, or the
+/// media types that tell whom one is for, and why.
+fn not_offered(said: impl Iterator<Item = String>) {
+    for said in said {
+        atomos_journal::desktop::file_action_not_offered(&mut atomos_journal::Process, said);
+    }
 }
 
 impl Windows {
@@ -81,20 +103,36 @@ impl Windows {
     /// is, so that its first menu finds them read.
     #[must_use]
     pub fn file_actions(&self) -> Catalogue {
-        self.0
-            .file_actions
-            .get_or_init(|| {
-                Catalogue::follow(self.0.installed.clone(), |refusal| {
-                    atomos_journal::desktop::file_action_not_offered(
-                        &mut atomos_journal::Process,
-                        format_args!(
-                            "a file action was refused: {}",
-                            atomos_desktop_kit::journal::said(refusal)
-                        ),
-                    );
-                })
-            })
-            .clone()
+        self.file_actions_read().0.clone()
+    }
+
+    /// The media types of the process's data directories, followed from
+    /// the actions' first reading on ([`Windows::file_actions`]) and read
+    /// again whenever their caches change, as GIO read them, each cache
+    /// refused said to the journal: whether the file shown is of a type an
+    /// action takes is theirs to say (atomos-mime's database).
+    #[must_use]
+    pub fn media_types(&self) -> Types {
+        self.file_actions_read().1.types()
+    }
+
+    /// The actions, the follow of the media types and the follow of the
+    /// table the actions are taken from, read from the first call on.
+    fn file_actions_read(&self) -> &(Catalogue, media::Followed, Followed) {
+        self.0.file_actions.get_or_init(|| {
+            let catalogue = Catalogue::new(
+                self.0.installed.clone(),
+                atomos_desktop_kit::installed::locale(),
+            );
+            let typed =
+                media::follow(|unread| not_offered(unread.iter().map(media::Refusal::said)));
+            let renewed = catalogue.clone();
+            let followed = atomos_desktop_kit::installed::follow(move |table, _| {
+                let refused = renewed.renew(&table);
+                not_offered(refused.iter().map(refused_action));
+            });
+            (catalogue, typed, followed)
+        })
     }
 
     /// The session of the windows' documents.

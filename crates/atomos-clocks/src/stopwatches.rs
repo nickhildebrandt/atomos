@@ -2,21 +2,21 @@
 
 //! The stopwatches a person keeps across a restart, read and written
 //! (decision 0138, section 4): the file `$XDG_STATE_HOME/atomos-clocks/
-//! stopwatches` ([`files::STOPWATCHES`]), the `GVariant` normal form of an
-//! `aa{sv}` -- a record a stopwatch, the engine's
-//! ([`record::stopwatch_record`]) -- whose form, place and boot identity
-//! the Clocks share with their alarm service ([`files`]).
+//! stopwatches` ([`files::STOPWATCHES`]), a CBOR array of records in
+//! RFC 8949's deterministic form -- a record a stopwatch, the engine's
+//! ([`record::stopwatch_record`]) -- whose form, admission, place and boot
+//! identity the Clocks share with their alarm service ([`files`]).
 //!
 //! The stopwatches are state, not settings: they change while they run and
 //! a person never sets them, so they are kept beside the program's other
 //! state rather than in its settings (the XDG Base Directory
 //! specification's `XDG_STATE_HOME`, "data that should persist between
-//! restarts"). A file is untrusted input (rules R18.2): one not in the
-//! normal form, or holding more than [`LIMIT`] stopwatches, is refused
-//! whole, and each record the engine refuses is left out, said to the
+//! restarts"). A file is untrusted input (rules R18.2): one outside the
+//! files' one admission or not of its shape, or holding more than
+//! [`LIMIT`] stopwatches, is refused whole, and each record the engine refuses is left out, said to the
 //! journal.
 
-use atomos_clocks_interface::{files, records};
+use atomos_clocks_interface::files;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
 
@@ -30,9 +30,9 @@ pub fn file() -> gio::File {
 /// Why a file of stopwatches is refused whole.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
-    /// It is no `aa{sv}` in the normal form.
-    #[error("the file is no aa{{sv}} in GVariant's normal form")]
-    NotNormal,
+    /// It is no array of records within the files' admission.
+    #[error("the file is not the stopwatches' list")]
+    Unread(#[from] files::Refused),
     /// It holds more stopwatches than a person keeps.
     #[error("the file holds {count} stopwatches, more than {LIMIT}")]
     TooMany {
@@ -46,32 +46,29 @@ pub enum Refused {
 ///
 /// # Errors
 ///
-/// [`Refused`] where the file is not an `aa{sv}` in the normal form, or
-/// holds more than [`LIMIT`] stopwatches.
+/// [`Refused`] where the file is not an array of records within the files'
+/// admission, or holds more than [`LIMIT`] stopwatches.
 pub fn read(bytes: &[u8]) -> Result<Vec<Result<Named, record::Error>>, Refused> {
-    let value = files::decoded(bytes, files::STOPWATCHES_TYPE).ok_or(Refused::NotNormal)?;
-    let count = value.n_children();
+    let kept = files::stopwatches(bytes)?;
+    let count = kept.len();
     if count > LIMIT {
         return Err(Refused::TooMany { count });
     }
-    Ok(records::read(&value)
-        .iter()
-        .map(|kept| record::stopwatch(kept))
-        .collect())
+    Ok(kept.iter().map(|kept| record::stopwatch(kept)).collect())
 }
 
-/// The bytes of a file of `stopwatches`, in `GVariant`'s normal form.
+/// The bytes of a file of `stopwatches`, in CBOR's deterministic form.
 #[must_use]
-pub fn written(stopwatches: &[Named]) -> glib::Bytes {
+pub fn written(stopwatches: &[Named]) -> Vec<u8> {
     let kept: Vec<record::Record> = stopwatches.iter().map(record::stopwatch_record).collect();
-    files::encoded(&records::written(&kept))
+    files::stopwatches_written(&kept)
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use atomos_clocks_interface::{files, records};
+    use atomos_clocks_interface::files;
     use atomos_clocks_model::Timestamp;
     use atomos_clocks_model::moment::Moment;
     use atomos_clocks_model::record;
@@ -118,15 +115,19 @@ mod tests {
 
     #[test]
     fn a_file_not_in_the_normal_form_is_refused_whole() {
-        assert_eq!(read(b"\x01\x02\x03").err(), Some(Refused::NotNormal));
+        assert!(matches!(read(b"\x01\x02\x03"), Err(Refused::Unread(_))));
+        assert_eq!(
+            read(&[0xa0]).err(),
+            Some(Refused::Unread(files::Refused::Shape))
+        );
     }
 
     #[test]
     fn a_record_the_engine_refuses_is_left_out_alone() {
         let mut broken = record::stopwatch_record(&running());
         broken.retain(|(key, _)| key != "started");
-        let value = records::written(&[broken, record::stopwatch_record(&running())]);
-        let read = read(&files::encoded(&value)).unwrap_or_default();
+        let bytes = files::stopwatches_written(&[broken, record::stopwatch_record(&running())]);
+        let read = read(&bytes).unwrap_or_default();
         assert!(read[0].is_err());
         assert_eq!(read[1].as_ref().ok(), Some(&running()));
     }

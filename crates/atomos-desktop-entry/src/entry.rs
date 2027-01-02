@@ -120,6 +120,12 @@ pub enum List {
     Actions,
     /// `MimeType`: the media types the application opens.
     MimeType,
+    /// `OnlyShowIn`: the desktops alone the entry is shown in.
+    OnlyShowIn,
+    /// `NotShowIn`: the desktops the entry is not shown in.
+    NotShowIn,
+    /// `Implements`: the interfaces the application implements.
+    Implements,
 }
 
 /// A key a translation gives a value of in each language: the
@@ -538,6 +544,9 @@ impl List {
         match self {
             Self::Actions => "Actions",
             Self::MimeType => "MimeType",
+            Self::OnlyShowIn => "OnlyShowIn",
+            Self::NotShowIn => "NotShowIn",
+            Self::Implements => "Implements",
         }
     }
 }

@@ -31,11 +31,13 @@
 //! - `Changes`: `true` where it writes the files it is handed, which the
 //!   hand-over then grants; `false`, its default, reads them alone.
 //!
-//! Whether a type is another's is GIO's to say (`g_content_type_is_a`,
-//! the shared MIME-info database's subclasses and its media-type and
-//! catch-all rules): the caller hands it in, and nothing here reads the
-//! database. A file is always local here: Files shows no file without a
-//! path (no gvfs, M22.23), so no key says local or remote.
+//! Whether a type is another's is the caller's to say -- the shared
+//! MIME-info database's subclasses and its media-type and catch-all rules,
+//! as GIO's `g_content_type_is_a` answers them; in the apps, atomos-mime's
+//! database of the data directories' caches (`atomos_desktop_kit::media`):
+//! the caller hands it in, and nothing here reads the database. A file is
+//! always local here: Files shows no file without a path (no gvfs,
+//! M22.23), so no key says local or remote.
 //!
 //! What a menu shows of the actions ([`offer`]) is decided once, by a
 //! fixed rule, from the selection alone: the actions that take every file
@@ -342,8 +344,8 @@ impl FileAction {
     }
 
     /// How closely it fits a file of `content_type`, where it takes one:
-    /// its closest type's fit. `is_a` says whether a type is of another
-    /// (GIO's `g_content_type_is_a`).
+    /// its closest type's fit. `is_a` says whether a type is of another,
+    /// the caller's relation (atomos-mime's database in the apps).
     #[must_use]
     pub(crate) fn fit(
         &self,

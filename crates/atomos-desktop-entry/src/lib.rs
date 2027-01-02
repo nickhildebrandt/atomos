@@ -15,17 +15,19 @@
 //!   must have, its actions;
 //! - [`exec`]: the `Exec` key's command line, read by the specification's
 //!   quoting and field codes, expanded for a launch into whole arguments,
-//!   prefixed and written back -- never a shell.
+//!   prefixed and written back -- never a shell;
+//! - `installed` (the feature of that name): the applications installed,
+//!   one table of the entries under the data directories, each desktop
+//!   file ID's by the specification's precedence, followed on atomos's
+//!   event loop -- what GIO's `g_app_info_get_all` was, for every program
+//!   of atomos's (decisions 0342 and 0393).
 //!
-//! A program that links GLib does not read these files itself: GIO reads
-//! them for it (`GDesktopAppInfo`, `GAppInfo`'s defaults and
-//! associations), and the answer GIO gives is the one its own launch and
-//! `mimeapps.list` keep (decision 0342). What atomos's own code reads of
-//! an entry's text -- a template, a claim, an image's tree -- it reads
-//! here, GLib or not.
+//! What atomos's own code reads of an entry's text -- a template, a claim,
+//! an image's tree, an app installed -- it reads here.
 //!
-//! The crate reads text and nothing else: no file is opened and no program
-//! started.
+//! The crate reads text and nothing else, but for the table of the
+//! applications installed, which reads their directories and files: no
+//! program is started.
 //!
 //! ```
 //! use atomos_desktop_entry::entry::{self, Kind};
@@ -46,4 +48,6 @@
 
 pub mod entry;
 pub mod exec;
+#[cfg(feature = "installed")]
+pub mod installed;
 pub mod keyfile;

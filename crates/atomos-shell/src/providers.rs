@@ -10,21 +10,33 @@
 //! never in the person's own data directory nor in one a process added to
 //! `XDG_DATA_DIRS`, and it is served by the name its desktop file ID
 //! makes, at the path of that name, where its `org.freedesktop.Application`
-//! is ([`atomos_activation`]). What it answers is untrusted and
-//! read by the engine ([`atomos_shell_model::provided`]).
+//! is. What it answers is untrusted and read by the engine
+//! ([`atomos_shell_model::provided`]); each call and answer is made and
+//! read by atomos-dbus from the interface's one description, GDBus only
+//! carrying their bytes ([`carried`]).
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
 
-use atomos_activation as activation;
-use atomos_shell_interface::declaration;
-use atomos_shell_interface::interface::GET_ITEMS;
-use atomos_shell_interface::items;
+use atomos_dbus::message::Message;
+use atomos_dbus::value::Value;
+use atomos_desktop_entry::installed::{App, Installed};
+use atomos_desktop_entry::keyfile::Locale;
+use atomos_desktop_kit::carried;
+use atomos_shell_interface::interface::{GET_ITEMS, Interface};
+use atomos_shell_interface::search::{Activate, Answer, Call, Initial, Launch, Metas, Subsearch};
+use atomos_shell_interface::{application, declaration, items};
 use atomos_shell_model::provided::{self, Action, Item, Kind, Malformed, Meta, Provider};
 use atomos_shell_model::search::Question;
-use gio::prelude::*;
 
 use crate::app_item::icon_of;
+
+/// How long a provider is waited for: the providers' deadline
+/// ([`provided::DEADLINE_MILLISECONDS`]).
+fn deadline() -> Duration {
+    Duration::from_millis(u64::from(provided::DEADLINE_MILLISECONDS))
+}
 
 /// An app that declares itself a provider.
 #[derive(Debug, Clone)]
@@ -44,17 +56,18 @@ pub struct Declared {
 }
 
 impl Declared {
-    /// The provider of a desktop entry: where it declares a kind and its
-    /// file lies beneath `installed` ([`declaration::of`]).
+    /// The provider of an installed app: where its entry declares a kind
+    /// and its file lies beneath `installed` ([`declaration::of`]); its
+    /// name in `locale`.
     #[must_use]
-    pub fn of(info: &gio::AppInfo, installed: &Path) -> Option<Self> {
-        let declaration = declaration::of(info, installed)?;
+    pub fn of(app: &App, installed: &Path, locale: Option<&Locale>) -> Option<Self> {
+        let declaration = declaration::of(app, installed)?;
         Some(Self {
             desktop_id: declaration.desktop_id,
             bus_name: declaration.bus_name,
             path: declaration.path,
-            name: info.name().into(),
-            icon: icon_of(Some(info)),
+            name: app.name(locale),
+            icon: icon_of(Some(app)),
             kinds: declaration.kinds,
         })
     }
@@ -85,15 +98,18 @@ impl Declared {
     }
 }
 
-/// Every provider the entries beneath `installed` declare --
-/// [`declaration::INSTALLED`], or a test's directory -- in the desktop's
-/// one order of their names ([`atomos_matching::compare_names`], decision
-/// 0205), and then of their IDs.
+/// Every provider the entries of `table` beneath `installed` declare --
+/// [`declaration::INSTALLED`], or a test's directory -- each named in
+/// `locale`, in the desktop's one order of their names
+/// ([`atomos_matching::compare_names`], decision 0205), and then of their
+/// IDs. The table of the applications installed is the one the shell's
+/// list and search read: no file is read here.
 #[must_use]
-pub fn declared(installed: &Path) -> Vec<Declared> {
-    let mut providers: Vec<Declared> = gio::AppInfo::all()
+pub fn declared(table: &Installed, installed: &Path, locale: Option<&Locale>) -> Vec<Declared> {
+    let mut providers: Vec<Declared> = table
+        .apps()
         .iter()
-        .filter_map(|info| Declared::of(info, installed))
+        .filter_map(|app| Declared::of(app, installed, locale))
         .collect();
     in_order(&mut providers);
     providers
@@ -101,7 +117,7 @@ pub fn declared(installed: &Path) -> Vec<Declared> {
 
 /// Puts `providers` in the order [`declared`] lists them in: by their
 /// names, and of one name by their IDs, so that the list does not follow
-/// the order GIO happened to read the entries in.
+/// the order the entries were read in.
 fn in_order(providers: &mut [Declared]) {
     providers.sort_by(|one, other| {
         atomos_matching::compare_names(&one.name, &other.name)
@@ -120,9 +136,10 @@ pub enum Error {
         provider: Provider,
         /// The method.
         method: &'static str,
-        /// The bus's reason.
+        /// The bus's reason, boxed: GDBus's error is large beside the
+        /// answer.
         #[source]
-        source: glib::Error,
+        source: Box<carried::Error>,
     },
     /// The answer did not read.
     #[error("{provider} answered {method} with what does not read")]
@@ -137,57 +154,47 @@ pub enum Error {
     },
 }
 
-/// Calls `method` of `interface` on `provider` with `parameters`, waited
-/// for the providers' deadline at most
-/// ([`provided::DEADLINE_MILLISECONDS`]); its answer's first value, where
-/// it has one.
+/// `call` of `method` asked of `provider` on `bus`, made by atomos-dbus and
+/// waited for the providers' deadline at most; its answer.
 ///
 /// A query typed on does not cancel the call -- `SearchProvider2` has no
-/// way to stop a provider's work, and GIO's cancelling of a call only
-/// drops its answer -- the caller passes over an answer of a query no
-/// longer shown.
+/// way to stop a provider's work -- the caller passes over an answer of a
+/// query no longer shown.
 async fn called(
     bus: &gio::DBusConnection,
     provider: &Provider,
-    interface: &str,
     method: &'static str,
-    parameters: Option<&glib::Variant>,
-) -> Result<Option<glib::Variant>, Error> {
-    let answer = bus
-        .call_future(
-            Some(&provider.bus_name),
-            &provider.path,
-            interface,
-            method,
-            parameters,
-            None,
-            gio::DBusCallFlags::NONE,
-            i32::from(provided::DEADLINE_MILLISECONDS),
-        )
-        .await
-        .map_err(|source| Error::Call {
-            provider: provider.clone(),
-            method,
-            source,
-        })?;
-    Ok((answer.n_children() > 0).then(|| answer.child_value(0)))
-}
-
-/// `answer`, where there is one; [`Malformed::Shape`] said of `method`
-/// where there is none.
-fn answered(
-    provider: &Provider,
-    method: &'static str,
-    answer: Option<glib::Variant>,
-) -> Result<glib::Variant, Error> {
-    answer.ok_or_else(|| Error::Answer {
+    call: Result<Message, atomos_dbus::message::Error>,
+) -> Result<Message, Error> {
+    let failed = |source| Error::Call {
         provider: provider.clone(),
         method,
-        source: Malformed::Shape,
-    })
+        source: Box::new(source),
+    };
+    let call = call.map_err(|error| failed(carried::Error::Message(error)))?;
+    carried::call(bus, &call, deadline()).await.map_err(failed)
 }
 
-/// The items `provider` serves under `interface`, read whole.
+/// What the answer `answer` to `method` of `provider` carries first;
+/// [`Malformed::Shape`] where it carries nothing.
+fn first<'a>(
+    provider: &Provider,
+    method: &'static str,
+    answer: &'a Message,
+) -> Result<&'a Value, Error> {
+    answer
+        .body()
+        .ok()
+        .and_then(<[Value]>::first)
+        .ok_or_else(|| Error::Answer {
+            provider: provider.clone(),
+            method,
+            source: Malformed::Shape,
+        })
+}
+
+/// The items `provider` serves under `interface`, read whole, and the
+/// unique name of the connection that answered them.
 ///
 /// # Errors
 ///
@@ -196,14 +203,25 @@ fn answered(
 pub async fn items_of(
     bus: &gio::DBusConnection,
     provider: &Provider,
-    interface: &str,
-) -> Result<Vec<Item>, Error> {
-    let list = called(bus, provider, interface, GET_ITEMS, None).await?;
-    items::read(&answered(provider, GET_ITEMS, list)?).map_err(|source| Error::Answer {
-        provider: provider.clone(),
-        method: GET_ITEMS,
-        source,
-    })
+    interface: Interface,
+) -> Result<(Vec<Item>, String), Error> {
+    let answer = called(
+        bus,
+        provider,
+        GET_ITEMS,
+        interface.get_items(&provider.bus_name, &provider.path),
+    )
+    .await?;
+    let sender = answer
+        .sender()
+        .map_or_else(String::new, ToString::to_string);
+    let list =
+        items::read(first(provider, GET_ITEMS, &answer)?).map_err(|source| Error::Answer {
+            provider: provider.clone(),
+            method: GET_ITEMS,
+            source,
+        })?;
+    Ok((list, sender))
 }
 
 /// Runs `action` of the application whose
@@ -221,22 +239,18 @@ pub async fn activate_action(
     action: &Action,
     token: Option<&str>,
 ) -> Result<(), Error> {
-    let target = action.target.as_deref().map(ToVariant::to_variant);
-    let (method, parameters) = activation::Request::Action {
-        name: &action.name,
-        parameter: target.as_ref(),
-    }
-    .call(activation::platform_data(token));
+    let target = action.target.as_deref().map(Value::from);
+    let call = application::activate_action_at(
+        &application.bus_name,
+        &application.path,
+        &action.name,
+        target,
+        token,
+    );
     // `ActivateAction` answers nothing.
-    called(
-        bus,
-        application,
-        activation::INTERFACE,
-        method,
-        Some(&parameters),
-    )
-    .await
-    .map(drop)
+    called(bus, application, application::ACTIVATE_ACTION, call)
+        .await
+        .map(drop)
 }
 
 /// The identifiers `provider` answers `question` with, as it sent them:
@@ -252,20 +266,26 @@ pub async fn results(
     provider: &Provider,
     question: Question,
 ) -> Result<Vec<String>, Error> {
-    let (method, parameters) = match question {
-        Question::Within { results, terms } => {
-            ("GetSubsearchResultSet", (results, terms).to_variant())
-        }
-        Question::Initial { terms } => ("GetInitialResultSet", (terms,).to_variant()),
+    let call = match question {
+        Question::Within { results, terms } => Call::Subsearch(Subsearch {
+            previous: results,
+            terms,
+        }),
+        Question::Initial { terms } => Call::Initial(Initial { terms }),
     };
-    let answer = called(bus, provider, provided::SEARCH, method, Some(&parameters)).await?;
-    answered(provider, method, answer)?
-        .get::<Vec<String>>()
-        .ok_or_else(|| Error::Answer {
-            provider: provider.clone(),
-            method,
-            source: Malformed::Shape,
-        })
+    let method = call.method();
+    let answer = called(
+        bus,
+        provider,
+        method,
+        call.message(&provider.bus_name, &provider.path),
+    )
+    .await?;
+    Answer::results(answer.body().unwrap_or_default()).ok_or_else(|| Error::Answer {
+        provider: provider.clone(),
+        method,
+        source: Malformed::Shape,
+    })
 }
 
 /// What `provider` says of `identifiers`: `GetResultMetas`.
@@ -279,16 +299,18 @@ pub async fn metas(
     provider: &Provider,
     identifiers: &[String],
 ) -> Result<Vec<Meta>, Error> {
-    let method = "GetResultMetas";
+    let call = Call::Metas(Metas {
+        identifiers: identifiers.to_vec(),
+    });
+    let method = call.method();
     let answer = called(
         bus,
         provider,
-        provided::SEARCH,
         method,
-        Some(&(identifiers.to_vec(),).to_variant()),
+        call.message(&provider.bus_name, &provider.path),
     )
     .await?;
-    items::metas(&answered(provider, method, answer)?).map_err(|source| Error::Answer {
+    items::metas(first(provider, method, &answer)?).map_err(|source| Error::Answer {
         provider: provider.clone(),
         method,
         source,
@@ -309,16 +331,26 @@ pub async fn activate_result(
     terms: &[String],
     timestamp: u32,
 ) -> Result<(), Error> {
-    let (method, parameters) = match identifier {
-        Some(identifier) => (
-            "ActivateResult",
-            (identifier, terms.to_vec(), timestamp).to_variant(),
-        ),
-        None => ("LaunchSearch", (terms.to_vec(), timestamp).to_variant()),
+    let call = match identifier {
+        Some(identifier) => Call::Activate(Activate {
+            identifier: identifier.to_owned(),
+            terms: terms.to_vec(),
+            timestamp,
+        }),
+        None => Call::Launch(Launch {
+            terms: terms.to_vec(),
+            timestamp,
+        }),
     };
-    called(bus, provider, provided::SEARCH, method, Some(&parameters))
-        .await
-        .map(drop)
+    let method = call.method();
+    called(
+        bus,
+        provider,
+        method,
+        call.message(&provider.bus_name, &provider.path),
+    )
+    .await
+    .map(drop)
 }
 
 #[cfg(test)]

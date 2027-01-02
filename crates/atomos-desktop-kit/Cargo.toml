@@ -25,6 +25,13 @@ name = "kit"
 harness = false
 name = "help"
 
+# atomos-dbus's messages carried by GDBus on the harness's private bus:
+# an object served from its one description, a signal heard of its sender
+# alone (decision 0393).
+[[test]]
+harness = false
+name = "carried"
+
 # What an app copies as a secret, and a password entry's copy and cut, on
 # its own display.
 [[test]]
@@ -103,6 +110,11 @@ atomos-catalogue = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type
 # every program judges a caller by, GLib's or not (rulebook R22.35).
 atomos-dbus = { workspace = true }
+# The table of the applications installed, the one every app and the
+# shell read (decision 0342), in the person's language.
+atomos-desktop-entry = { features = ["installed"], workspace = true }
+# The process's data directories the table is read from (§5d rule 28).
+atomos-directories = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own
@@ -118,6 +130,10 @@ atomos-layout = { workspace = true }
 # name: the desktop's one folding, word starts and score; and the desktop's
 # one order of names, which a list's sorter of names orders by (decision 0205).
 atomos-matching = { workspace = true }
+# The shared MIME database's caches of the data directories, read by the
+# one reader of the cache, whose types say which of an app's actions on
+# files take a file (decision 0393).
+atomos-mime = { workspace = true }
 # The one reading of now (§5d rule 28), the machine's clock the watchdog
 # reckons a wait's age on.
 atomos-monotonic = { workspace = true }
@@ -138,6 +154,10 @@ atomos-programs = { workspace = true }
 atomos-quantity-notation = { workspace = true }
 # The main thread's ID, which the watchdog reads what it waits in by.
 atomos-syscall = { workspace = true }
+# A MIME cache opened without waiting and judged by what its descriptor
+# is (the media types' reader); in the tests, the workspace's one seeded
+# generator, which shuffles the names the sorter's measurement orders.
+atomos-syscall-process = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
 # (decision 0120).
 atomos-textdomain = { workspace = true }
@@ -165,9 +185,6 @@ thiserror = { workspace = true }
 atomos-activation = { workspace = true }
 # The headless display the kit's own tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# The workspace's one seeded generator, which shuffles the names the
-# sorter's measurement orders.
-atomos-syscall-process = { workspace = true }
 # How long a test waits for the main loop: the categories every test of
 # atomos waits by (§5d rule 35).
 atomos-testkit = { workspace = true }

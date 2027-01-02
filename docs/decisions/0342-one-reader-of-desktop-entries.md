@@ -142,6 +142,34 @@ crates do (decision 0103) where the leaf may not, reads every generated
 key file and command by both (`atomos-desktop-testkit`'s
 `tests/desktop_entry.rs`).
 
+> **Amended 2027-01-01** by the block uiportinterfaces (roadmap M22.537,
+> [decision 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)'s
+> phase P1; for the coordinator's acceptance). "GLib processes keep GIO's
+> reading" no longer holds for the table of the applications installed:
+> the shell's list, its providers and its search, and the file actions
+> Files and the Text Editor offer, read the entries through this crate's
+> module `installed` -- the XDG data directories in their precedence,
+> `NoDisplay`, `Hidden`, `OnlyShowIn` and `NotShowIn` by
+> `XDG_CURRENT_DESKTOP`, an entry whose `TryExec` program `PATH` does not
+> find left out, as `g_app_info_get_all` leaves it --, one table read again
+> when the directories change, not GIO's `GAppInfo`; a file's media type
+> is another's by the shared-mime-info database `atomos-mime` reads, not
+> GIO's `g_content_type_is_a` -- each data directory's `mime/mime.cache`,
+> read again whenever it changes, as GIO read it (atomos-desktop-kit's
+> `media::follow`). atomos-shell-interface links no GLib. Two
+> parts of GIO stay, each until its own port: the launch and the
+> associations of `mimeapps.list` (`atomos-activation`, Files' "open
+> with", decision 0235), and, in the programs on GTK, GIO's file monitors
+> (`GFileMonitor`) on the directories the table is read from -- each
+> `applications` directory and each directory below it an ID is read from,
+> for one not there yet the nearest directory above it that is there, as
+> the event loop's follow watches them (`installed::watched`) -- and on
+> each data directory's `mime` directory (where it is not there yet, the
+> data directory, or the nearest directory above that is there), never
+> on a path not there, which GIO's monitor polls, as the
+> one signal that they changed: only what tells the table or the media
+> types to be read again, never a reading of its own.
+
 ## Alternatives
 
 - **GIO's parser everywhere.** The build, the test daemon (static, no

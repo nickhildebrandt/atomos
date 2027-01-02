@@ -54,7 +54,9 @@
 //! (`program::ends_idle_as_a_service`), as upstream's search
 //! provider ends.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -64,12 +66,13 @@ use atomos_calculator_model::answers::WAIT;
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answerer::{Answerer, Bounds, Failure};
 use atomos_calculator_model::answers::question::Question;
+use atomos_desktop_kit::carried;
 use atomos_journal::Priority;
 use atomos_journal::message::calculator::{
     CALCULATOR_SEARCH_NOT_ANSWERED, CALCULATOR_SEARCH_NOT_ASKABLE,
 };
 use atomos_shell_interface::search::{
-    self, Activate, Answer as Answered, Call, Initial, Launch, Subsearch,
+    self, Activate, Answer as Answered, Call, Initial, Launch, Owed, Subsearch,
 };
 use atomos_shell_model::provided::Meta;
 
@@ -248,7 +251,7 @@ pub fn registered(
     connection: Option<&gio::DBusConnection>,
     application: &adw::Application,
     answers: Answers,
-) -> Option<gio::RegistrationId> {
+) -> Option<carried::Served> {
     register(connection?, application, answers)
         .inspect_err(|error| {
             atomos_journal::desktop::search_provider_not_served(
@@ -262,24 +265,37 @@ pub fn registered(
         .ok()
 }
 
-/// Serves the search provider at [`OBJECT`] on `connection`.
+/// Serves the search provider at [`OBJECT`] on `connection`: each call
+/// read by the interface's one description and answered in its own time,
+/// off the call ([`search::Provider`]), by atomos-dbus's messages GDBus
+/// carries ([`carried`]).
 ///
 /// # Errors
 ///
-/// GIO's, where the object is served already.
+/// [`carried::Error`], where the object is served already.
 pub fn register(
     connection: &gio::DBusConnection,
     application: &adw::Application,
     answers: Answers,
-) -> Result<gio::RegistrationId, glib::Error> {
-    let application = application.clone();
-    search::register(connection, OBJECT, move |call| {
-        let (application, answers) = (application.clone(), answers.clone());
-        async move {
+) -> Result<carried::Served, carried::Error> {
+    let (application, sending) = (application.clone(), connection.clone());
+    let provider = search::Provider::new(move |call, owed: Owed| {
+        let (application, answers, sending) =
+            (application.clone(), answers.clone(), sending.clone());
+        glib::spawn_future_local(async move {
             let _held = application.hold();
-            Ok(answered(&application, &answers, call).await)
-        }
-    })
+            let answer = answered(&application, &answers, call).await;
+            // Nothing is sent where no answer is owed (the call expected none).
+            let owed = owed.answered(Ok(answer)).ok().flatten();
+            let _ = owed.map(|message| carried::send(&sending, &message));
+        });
+    });
+    carried::serve(
+        connection,
+        OBJECT,
+        Rc::new(search::object()?),
+        Rc::new(RefCell::new(provider)),
+    )
 }
 
 /// The answer to `call`, each of its questions within the bounds of the

@@ -131,13 +131,16 @@ fallbacks (no compatibility before 1.0):
 Every number is an `x`, 64 bits, so that a span is kept to the
 nanosecond and no value is cut on its way through a 32-bit `i`. The
 stopwatches are state, not settings: they are kept in
-`$XDG_STATE_HOME/atomos-clocks/stopwatches`, the `GVariant` normal form of
-an `aa{sv}` of these records, at most 100, read after the window is shown
+`$XDG_STATE_HOME/atomos-clocks/stopwatches`, one CBOR item in RFC 8949's
+deterministic form -- an array of these records, each a map of its keys --,
+at most 100, read under the files' one admission (decision 0138, amended
+2027-01-01), read after the window is shown
 and written half a second after a change settles and as the program ends
 (decision 0138, section 4). A running stopwatch counts on from the moment
 it started: by the time since boot within its boot, and by the wall clock
 across a reboot, never below what it counted. A file not in the normal
-form is refused whole and left as it is until the stopwatches change.
+form, or outside the admission, is refused whole and left as it is until
+the stopwatches change.
 
 A record that does not read (a key of the wrong type, an hour out of
 range, an unknown sound) is left out and said to the journal; the rest
@@ -288,6 +291,7 @@ Upstream has none. The port's:
 | `atomos-places` `tests/places.rs`, `tests/sun.rs` | integration and property | search ranking and folding; sunrise and sunset against the U.S. Naval Observatory's published table (fixture rows with their source) |
 | `atomos-places` `tests/oracle.rs` | oracle | the zones' offsets against `zdump` (tzdata); the location table regenerated from libgweather's `Locations.xml` |
 | `fuzz/targets/check_clocks_records.rs` | fuzz | the records of §2.4 |
+| `fuzz/targets/check_clocks_files.rs` | fuzz | the files `stopwatches` and `alarms` raw, and each written and read again |
 | `fuzz/targets/read_places_table.rs` | fuzz | the table of §2.6, the world clock identifiers, and a search query |
 | app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark and German (upstream's high-contrast style is not carried and no large-text test is made, because atomos offers no high-contrast style or text-size setting: the owner, 2026-12-26, D-20261226-1638); the system clock's refusals |
 | app unit tests | unit | the clock's timers and zone file, the zones' reading, the bell, the locale's words |

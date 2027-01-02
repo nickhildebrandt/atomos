@@ -22,13 +22,18 @@
 //! service-only instance does not end in the middle of one, and ends its
 //! inactivity timeout after the last ([`crate::application::INACTIVITY`]).
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Instant;
 
 use adw::prelude::*;
+use atomos_dbus::served::Failure;
+use atomos_dbus::specified::FAILED;
+use atomos_desktop_kit::carried;
 use atomos_forecasts_interface::call::Method;
 use atomos_places::{Coordinates, Place, Table};
 use atomos_shell_interface::search::{
-    self as interface, Activate, Answer, Call, Initial, Launch, Metas, Subsearch,
+    self as interface, Activate, Answer, Call, Initial, Launch, Metas, Owed, Subsearch,
 };
 use atomos_shell_model::provided::Meta;
 use atomos_weather_model::forecast::Forecast;
@@ -87,7 +92,7 @@ pub fn registered(
     application: &adw::Application,
     sources: &Sources,
     places: Places,
-) -> Option<gio::RegistrationId> {
+) -> Option<carried::Served> {
     register(connection?, application, sources, places)
         .inspect_err(|error| {
             atomos_journal::desktop::search_provider_not_served(
@@ -102,29 +107,43 @@ pub fn registered(
 }
 
 /// Serves the search provider at [`OBJECT`] on `connection`, the places
-/// kept read from `places` at each call.
+/// kept read from `places` at each call: each call read by the
+/// interface's one description and answered in its own time, off the
+/// call ([`interface::Provider`]), by atomos-dbus's messages GDBus
+/// carries ([`carried`]).
 ///
 /// # Errors
 ///
-/// GIO's, where the introspection does not read or the object is served
-/// already.
+/// [`carried::Error`], where the object is served already.
 pub fn register(
     connection: &gio::DBusConnection,
     application: &adw::Application,
     sources: &Sources,
     places: Places,
-) -> Result<gio::RegistrationId, glib::Error> {
-    // The registration holds the application: both last as long as the
-    // process.
-    let application = application.clone();
-    let sources = sources.clone();
-    interface::register(connection, OBJECT, move |call| {
-        let (application, sources, places) = (application.clone(), sources.clone(), places.clone());
-        async move {
+) -> Result<carried::Served, carried::Error> {
+    let (application, sources, sending) =
+        (application.clone(), sources.clone(), connection.clone());
+    let provider = interface::Provider::new(move |call, owed: Owed| {
+        let (application, sources, places, sending) = (
+            application.clone(),
+            sources.clone(),
+            places.clone(),
+            sending.clone(),
+        );
+        glib::spawn_future_local(async move {
             let _held = application.hold();
-            answered(&application, &sources, &places, call).await
-        }
-    })
+            let answer = answered(&application, &sources, &places, call).await;
+            // Nothing is sent where no answer is owed (the call expected none).
+            let owed = owed.answered(answer).ok().flatten();
+            let _ = owed.map(|message| carried::send(&sending, &message));
+        });
+    });
+    carried::serve(
+        connection,
+        OBJECT,
+        Rc::new(interface::object()?),
+        Rc::new(RefCell::new(provider)),
+    )
 }
 
 /// The answer to `call`.
@@ -133,7 +152,7 @@ async fn answered(
     sources: &Sources,
     places: &Places,
     call: Call,
-) -> Result<Answer, glib::Error> {
+) -> Result<Answer, Failure> {
     match call {
         Call::Initial(Initial { terms }) => {
             let results = searched(application, places, &|searched| {
@@ -185,8 +204,8 @@ fn searched<T>(
     application: &adw::Application,
     places: &Places,
     search: &dyn Fn(&Searched<'_>) -> T,
-) -> Result<T, glib::Error> {
-    let failed = |message: &str| glib::Error::new(gio::DBusError::Failed, message);
+) -> Result<T, Failure> {
+    let failed = |message: &str| Failure::new(FAILED, message);
     let settings = &places.settings;
     let table = (places.table)().ok_or_else(|| failed(UNREAD))?;
     let setting: Vec<String> = settings

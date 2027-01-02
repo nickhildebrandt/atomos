@@ -12,8 +12,14 @@
 mod imp;
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
+use atomos_desktop_entry::entry::Flag;
+use atomos_desktop_entry::installed::{App as InstalledApp, Installed as InstalledTable};
+use atomos_desktop_entry::keyfile::Locale;
+use atomos_desktop_kit::installed;
 use atomos_gettext::filled;
+use atomos_shell_interface::{apps, declaration};
 use atomos_shell_model::desktop::{Changes, Desktop};
 use atomos_shell_model::dock::{self, App};
 use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
@@ -47,18 +53,18 @@ pub struct Installed {
 }
 
 impl Installed {
-    /// The app of a desktop entry, where it is D-Bus activatable; `None`
-    /// for another, which the shell neither offers nor starts
-    /// ([`launch`]).
+    /// The app of an entry of the table of the applications installed,
+    /// named in `locale`, where the shell lists it in `desktops` -- shown
+    /// there and D-Bus activatable ([`apps::listed`]); `None` for another,
+    /// which the shell neither offers nor starts ([`launch`]).
     #[must_use]
-    pub fn of(info: &gio::AppInfo) -> Option<Self> {
-        atomos_activation::activatable(info)?;
-        Some(Self {
+    pub fn of(app: &InstalledApp, locale: Option<&Locale>, desktops: &[String]) -> Option<Self> {
+        apps::listed(app, desktops).then(|| Self {
             app: App {
-                id: info.id()?.into(),
-                name: info.name().into(),
+                id: app.id().to_owned(),
+                name: app.name(locale),
             },
-            icon: icon_of(Some(info)),
+            icon: icon_of(Some(app)),
         })
     }
 }
@@ -154,6 +160,47 @@ impl State {
         if window != 0 {
             self.request(&Request::ForceQuitWindow(window));
         }
+    }
+
+    /// The apps of `table`, the applications installed, from now on: its
+    /// list, and the table the search reads.
+    pub fn set_table(&self, table: Rc<InstalledTable>) {
+        let (locale, desktops) = (installed::locale(), installed::desktops());
+        let listed = table
+            .apps()
+            .iter()
+            .filter_map(|app| Installed::of(app, locale.as_ref(), &desktops))
+            .collect();
+        self.imp().table.replace(table);
+        self.set_apps(listed);
+    }
+
+    /// The table of the applications installed, as the state follows it:
+    /// read and followed first where the state does not follow it yet.
+    #[must_use]
+    pub fn followed_table(&self) -> Rc<InstalledTable> {
+        if self.imp().followed.borrow().is_none() {
+            self.follow_table();
+        }
+        self.table()
+    }
+
+    /// Reads the table of the applications installed into the state from
+    /// now on: at once, and again whenever it changes, while the state
+    /// lives.
+    pub fn follow_table(&self) {
+        let state = self.downgrade();
+        // The follow is the state's own, and ends with it.
+        let followed = installed::follow(move |table, _| {
+            let _ = state.upgrade().map(|state| state.set_table(Rc::new(table)));
+        });
+        self.imp().followed.replace(Some(followed));
+    }
+
+    /// The table of the applications installed, as last set.
+    #[must_use]
+    pub fn table(&self) -> Rc<InstalledTable> {
+        Rc::clone(&self.imp().table.borrow())
     }
 
     /// The apps installed from now on.
@@ -263,21 +310,18 @@ impl State {
             })
     }
 
-    /// Searches the apps for `text`, by GLib's ranking of desktop entries
-    /// (`g_desktop_app_info_search`, as gnome-shell's app search provider
-    /// does): the results replace the last; an empty text shows the windows
-    /// again.
+    /// Searches the apps for `text` in the table of the applications
+    /// installed, no file read ([`apps::found`]): the results replace the
+    /// last; an empty text shows the windows again.
     pub fn search(&self, text: &str) {
         let imp = self.imp();
         let searching = !text.trim().is_empty();
         let found: Vec<AppItem> = if searching {
-            gio_unix::DesktopAppInfo::search(text)
+            let (locale, desktops) = (installed::locale(), installed::desktops());
+            let table = self.table();
+            apps::found(&table, text, locale.as_ref(), &desktops, RESULTS)
                 .into_iter()
-                .flatten()
-                .filter_map(|id| gio_unix::DesktopAppInfo::new(&id))
-                .filter(gio::prelude::AppInfoExt::should_show)
-                .filter_map(|info| Installed::of(info.upcast_ref()))
-                .take(RESULTS)
+                .filter_map(|app| Installed::of(app, locale.as_ref(), &desktops))
                 .map(|found| AppItem::new(&found.app.id, &found.app.name, &found.icon))
                 .collect()
         } else {
@@ -395,10 +439,19 @@ impl State {
             return Ok(());
         }
         let id = item.id();
-        let info = gio_unix::DesktopAppInfo::new(&id).ok_or(launch::Error::Entry { id })?;
+        let table = self.table();
+        let app = table
+            .app(&id)
+            .ok_or(launch::Error::Entry { id: id.clone() })?;
+        let name = app
+            .entry()
+            .is(Flag::DBusActivatable)
+            .then(|| declaration::bus_name(&id))
+            .flatten()
+            .map(|name| name.as_str().to_owned());
         let bus = self.imp().bus.borrow().clone().ok_or(launch::Error::Bus)?;
-        let token = context.startup_notify_id(Some(&info), &[]);
-        self.launched(&bus, info.upcast_ref(), context, token.as_deref(), asked)
+        let token = context.startup_notify_id(None::<&gio::AppInfo>, &[]);
+        self.launched_named(&bus, &id, name, context, token.as_deref(), asked)
             .await
     }
 
@@ -441,11 +494,26 @@ impl State {
         token: Option<&str>,
         asked: u64,
     ) -> Result<(), launch::Error> {
-        let started = match atomos_activation::activatable(info) {
+        let id = info.id().map_or_default(String::from);
+        let name = atomos_activation::activatable(info);
+        self.launched_named(bus, &id, name, context, token, asked)
+            .await
+    }
+
+    /// [`State::launched`] of the entry `id`, reached on the bus by
+    /// `name` where it is D-Bus activatable.
+    async fn launched_named(
+        &self,
+        bus: &gio::DBusConnection,
+        id: &str,
+        name: Option<String>,
+        context: &gio::AppLaunchContext,
+        token: Option<&str>,
+        asked: u64,
+    ) -> Result<(), launch::Error> {
+        let started = match name {
             Some(name) => launch::activate(bus, &name, token).await,
-            None => Err(launch::Error::Activatable {
-                id: info.id().map_or_default(String::from),
-            }),
+            None => Err(launch::Error::Activatable { id: id.to_owned() }),
         };
         if let Err(error) = started {
             if let Some(token) = token {

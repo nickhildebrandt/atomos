@@ -84,6 +84,30 @@ impl AppId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The object path its app serves `org.freedesktop.Application` at
+    /// ([`object_path`]).
+    #[must_use]
+    pub fn object_path(&self) -> String {
+        object_path(&self.0)
+    }
+}
+
+/// The object path made of a well-known name, as the Desktop Entry
+/// Specification says ("D-Bus Activation"): a `/` followed by the name
+/// with every `.` replaced by `/` and every `-` by `_` -- where an app that
+/// is D-Bus activatable serves `org.freedesktop.Application` (decision
+/// 0239).
+#[must_use]
+pub fn object_path(name: &str) -> String {
+    let mut path = String::with_capacity(name.len() + 1);
+    path.push('/');
+    path.extend(name.chars().map(|character| match character {
+        '.' => '/',
+        '-' => '_',
+        other => other,
+    }));
+    path
 }
 
 impl fmt::Display for AppId {
@@ -276,11 +300,27 @@ pub struct NoAppId(String);
 mod tests {
     use proptest::prelude::*;
 
-    use super::{AppId, NoAppId, app_named, app_unit, app_unit_for, is_xdg_app_id};
+    use super::{AppId, NoAppId, app_named, app_unit, app_unit_for, is_xdg_app_id, object_path};
 
     /// The app ID `text`, which the test holds to be one.
     fn id(text: &str) -> AppId {
         text.parse().expect("an app's ID")
+    }
+
+    /// Verifies: R22.6. Technique: example (dots, dashes, underscores).
+    /// Oracle: specification (the Desktop Entry Specification's "D-Bus
+    /// Activation": `.` becomes `/`, `-` becomes `_`).
+    #[test]
+    fn an_app_s_object_path_is_its_name_with_dots_as_slashes_and_dashes_as_underscores() {
+        assert_eq!(
+            id("org.foo-bar.Viewer").object_path(),
+            "/org/foo_bar/Viewer"
+        );
+        assert_eq!(
+            object_path("de.ts13.atomos.Clocks"),
+            "/de/ts13/atomos/Clocks"
+        );
+        assert_eq!(object_path("a_b.c"), "/a_b/c");
     }
 
     /// Verifies: R22.35. Technique: syntax. Oracle: reference -- systemd

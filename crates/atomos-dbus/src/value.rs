@@ -156,6 +156,50 @@ impl Array {
         }
     }
 
+    /// A list of dictionaries of strings to variants, `aa{sv}` -- the
+    /// idiom of GNOME's interfaces for a list of records --: each
+    /// dictionary's values wrapped in their variants, so that it is always
+    /// made.
+    #[must_use]
+    pub fn of_variant_dictionaries<Entries>(dictionaries: impl IntoIterator<Item = Entries>) -> Self
+    where
+        Entries: IntoIterator<Item = (String, Value)>,
+    {
+        Self {
+            element: Type::Array(Box::new(Type::DictEntry(
+                Box::new(Type::String),
+                Box::new(Type::Variant),
+            ))),
+            items: dictionaries
+                .into_iter()
+                .map(|entries| Value::Array(Self::variant_dictionary(entries)))
+                .collect(),
+        }
+    }
+
+    /// An array of 64-bit integers, `ax`: each an element of the array's
+    /// own type, so that it is always made.
+    #[must_use]
+    pub fn of_int64s(numbers: impl IntoIterator<Item = i64>) -> Self {
+        Self {
+            element: Type::Int64,
+            items: numbers.into_iter().map(Value::Int64).collect(),
+        }
+    }
+
+    /// An array of variants, `av`: each of `values` in a variant of its
+    /// own, so that it is always made.
+    #[must_use]
+    pub fn of_variants(values: impl IntoIterator<Item = Value>) -> Self {
+        Self {
+            element: Type::Variant,
+            items: values
+                .into_iter()
+                .map(|value| Value::Variant(Box::new(value)))
+                .collect(),
+        }
+    }
+
     /// A dictionary: an array of entries of a `key` and a `value` type,
     /// holding `entries`.
     ///
@@ -291,6 +335,15 @@ impl Value {
     pub const fn int32(&self) -> Option<i32> {
         match self {
             Self::Int32(number) => Some(*number),
+            _ => None,
+        }
+    }
+
+    /// The number of an `x`.
+    #[must_use]
+    pub const fn int64(&self) -> Option<i64> {
+        match self {
+            Self::Int64(number) => Some(*number),
             _ => None,
         }
     }
@@ -509,17 +562,53 @@ mod tests {
             Array::new(Type::String, vec!["a".into(), "".into()]).ok()
         );
         assert_eq!(Array::of_strings(Vec::new()).element(), &Type::String);
-        let pair = Type::Struct(vec![Type::String, Type::String]);
+        assert_eq!(
+            Some(Array::of_int64s([-1, 2])),
+            Array::new(Type::Int64, vec![(-1_i64).into(), 2_i64.into()]).ok()
+        );
+        assert_eq!(Array::of_int64s([]).element(), &Type::Int64);
+        let variants = Array::of_variants([Value::from(true), Value::Int64(3)]);
+        assert_eq!(variants.element(), &Type::Variant);
+        assert_eq!(
+            variants.items(),
+            [
+                Value::Variant(Box::new(Value::from(true))),
+                Value::Variant(Box::new(Value::Int64(3)))
+            ]
+        );
         let pairs = Array::of_string_pairs([("a".to_owned(), "b".to_owned())]);
+        assert_eq!(Value::from(pairs.clone()).type_of().to_string(), "a(ss)");
         assert_eq!(
             Some(pairs),
             Array::new(
-                pair.clone(),
+                Type::Struct(vec![Type::String, Type::String]),
                 vec![Value::Struct(vec!["a".into(), "b".into()])]
             )
             .ok()
         );
-        assert_eq!(Array::of_string_pairs([]).element(), &pair);
+        assert_eq!(
+            Array::of_string_pairs([]).element(),
+            &Type::Struct(vec![Type::String, Type::String])
+        );
+    }
+
+    #[test]
+    fn a_list_of_variant_dictionaries_is_an_aasv_of_each_dictionary() {
+        let list =
+            Array::of_variant_dictionaries([vec![("id".to_owned(), Value::from("a"))], Vec::new()]);
+        assert_eq!(Value::from(list.clone()).type_of().to_string(), "aa{sv}");
+        let first = Array::variant_dictionary([("id".to_owned(), Value::from("a"))]);
+        let empty = Array::variant_dictionary([]);
+        assert_eq!(
+            Some(list),
+            Array::new(
+                Value::from(empty.clone()).type_of(),
+                vec![first.into(), empty.into()]
+            )
+            .ok()
+        );
+        let none = Array::of_variant_dictionaries(Vec::<Vec<(String, Value)>>::new());
+        assert_eq!(Value::from(none).type_of().to_string(), "aa{sv}");
     }
 
     #[test]
@@ -591,6 +680,8 @@ mod tests {
         assert_eq!(text.uint32(), None);
         assert_eq!(Value::Int32(-3).int32(), Some(-3));
         assert_eq!(Value::Uint32(3).int32(), None);
+        assert_eq!(Value::Int64(-3).int64(), Some(-3));
+        assert_eq!(Value::Int32(-3).int64(), None);
         assert_eq!(Value::Byte(7).byte(), Some(7));
         assert_eq!(text.byte(), None);
         let entry = Value::DictEntry(Box::new((text.clone(), Value::Byte(1))));

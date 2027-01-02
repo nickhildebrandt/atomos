@@ -109,17 +109,19 @@ pub fn application() -> adw::Application {
     // (`program::on_registration`): the lists on the settings the launch
     // opened, and none where it opened none. The lists are held by the
     // handlers they connect to the application, which lasts as long as the
-    // process; nothing unregisters the search.
+    // process; the search by the application's shutdown, which withdraws
+    // it.
     program::on_registration(&application, |application, connection, path| {
         if let Some(settings) = program::settings(application) {
             let _ = provider::provided_on(application, connection, path, &settings);
         }
-        let _ = search_provider::registered(
+        let held = std::cell::RefCell::new(search_provider::registered(
             Some(connection),
             path,
             application,
             search_provider::Times::system(),
-        );
+        ));
+        application.connect_shutdown(move |_| drop(held.take()));
     });
     program::ends_idle_as_a_service(&application, search_provider::IDLE);
     application.connect_startup(|_| started(resources::register()));

@@ -1407,8 +1407,14 @@ fn rulebook() {
     // action of the app's that takes the folders' URIs (decision 0329).
     assert_eq!(
         file_actions::violations(
-            &application,
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.Console.desktop.in")
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.Console.desktop.in"),
+            |name| {
+                application.lookup_action(name).map(|action| {
+                    action
+                        .parameter_type()
+                        .map(|parameter| parameter.as_str().to_owned())
+                })
+            }
         ),
         Vec::<String>::new()
     );
