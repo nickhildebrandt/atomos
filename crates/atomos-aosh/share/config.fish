@@ -1,7 +1,10 @@
 # localization: tier1
-# Modified for atomos (the atomos Shell, aosh) on 2026-12-29: no build
-# process adds directories, and no completions are generated from manual
-# pages (GPLv2 2(a) notice).
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-29 and
+# 2026-12-31: no build process adds directories, no completions are
+# generated from manual pages, the vendor directories are the Shell's own
+# (`aosh` below each data directory) and only the absolute entries of
+# XDG_DATA_DIRS name them, and nothing of macOS's is set up (GPLv2 2(a)
+# notice).
 
 # This file does some internal fish setup.
 # It is not recommended to remove or edit it.
@@ -15,18 +18,18 @@ or set -g __fish_added_user_paths
 # unless they already exist
 #
 
-# The extra directories a build process names (none on atomos: upstream
-# programs install into the vendor directories below).
-set -l __extra_completionsdir
-set -l __extra_functionsdir
-set -l __extra_confdir
-
 # Compute the directories for vendor configuration.  We want to include
-# all of XDG_DATA_DIRS, as well as the __extra_* dirs defined above.
-set -l xdg_data_dirs /usr/local/share/fish /usr/share/fish
+# all of XDG_DATA_DIRS but its relative and empty entries, which the XDG
+# Base Directory specification says to ignore: such an entry would name a
+# directory below the current one, wherever that is. Where no entry is
+# left, the defaults hold, as where the variable is empty.
+set -l xdg_data_dirs /usr/local/share/aosh /usr/share/aosh
 if test -n "$XDG_DATA_DIRS"
-    set --path xdg_data_dirs $XDG_DATA_DIRS
-    set xdg_data_dirs (string replace -r '([^/])/$' '$1' -- $xdg_data_dirs)/fish
+    set --path -l absolute_data_dirs $XDG_DATA_DIRS
+    set absolute_data_dirs (string match -- '/*' $absolute_data_dirs)
+    if set -q absolute_data_dirs[1]
+        set xdg_data_dirs (string replace -r '([^/])/$' '$1' -- $absolute_data_dirs)/aosh
+    end
 end
 
 set -g __fish_vendor_completionsdirs
@@ -37,17 +40,6 @@ if not set -q FISH_UNIT_TESTS_RUNNING
     set __fish_vendor_completionsdirs $__fish_user_data_dir/vendor_completions.d $xdg_data_dirs/vendor_completions.d
     set __fish_vendor_functionsdirs $__fish_user_data_dir/vendor_functions.d $xdg_data_dirs/vendor_functions.d
     set __fish_vendor_confdirs $__fish_user_data_dir/vendor_conf.d $xdg_data_dirs/vendor_conf.d
-
-    # Ensure that extra directories are always included.
-    if not contains -- $__extra_completionsdir $__fish_vendor_completionsdirs
-        set -a __fish_vendor_completionsdirs $__extra_completionsdir
-    end
-    if not contains -- $__extra_functionsdir $__fish_vendor_functionsdirs
-        set -a __fish_vendor_functionsdirs $__extra_functionsdir
-    end
-    if not contains -- $__extra_confdir $__fish_vendor_confdirs
-        set -a __fish_vendor_confdirs $__extra_confdir
-    end
 end
 
 # Set up function and completion paths. Make sure that the fish
@@ -127,18 +119,6 @@ end
 # in UTF-8 (with non-ASCII characters).
 not set -q LANG # (fast path - no need to load the file if we have $LANG)
 and __fish_set_locale
-
-#
-# Some things should only be done for login terminals
-# This used to be in etc/config.fish - keep it here to keep the semantics
-#
-if status is-login && command -sq /usr/libexec/path_helper
-    __fish_macos_set_env PATH /etc/paths '/etc/paths.d'
-    if test -n "$MANPATH"
-        __fish_macos_set_env MANPATH /etc/manpaths '/etc/manpaths.d'
-    end
-    functions -e __fish_macos_set_env
-end
 
 # Invoke this here to apply the current value of fish_user_path after
 # PATH is possibly set above.

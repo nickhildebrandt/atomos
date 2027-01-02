@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31:
+# English throughout (GPLv2 2(a) notice).
 # Fish completions for the ZFS `zpool` command
 #
 # Possible improvements:
@@ -114,7 +116,7 @@ function __fish_zpool_complete_vdevs
             case \? add attach clear create destroy detach events get history import iostat labelclear list offline online reguid reopen remove replace scrub set split status upgrade
                 __fish_zpool_list_vdev_types
                 return
-            case "" # Au cas où
+            case "" # Just in case
                 echo "" >/dev/null
             case "-*" "*=*" "*,*"
                 # The token is an option or an option argument; as no option uses a vdev as its

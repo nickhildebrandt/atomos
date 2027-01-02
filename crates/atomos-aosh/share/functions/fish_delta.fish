@@ -1,5 +1,6 @@
-# Modified for atomos (the atomos Shell, aosh) on 2026-12-29: no completions
-# are generated from manual pages (GPLv2 2(a) notice).
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-29 and
+# 2026-12-31: no completions are generated from manual pages, and its
+# comments name the Shell's own places (GPLv2 2(a) notice).
 function fish_delta
     argparse h/help f/no-functions c/no-completions C/no-config d/no-diff n/new V/vendor= -- $argv
 
@@ -147,7 +148,7 @@ function fish_delta
             end
         end
         # config.fish is special - it's a single file, not a directory,
-        # and it's not precedenced - *both* ~/.config/fish/config.fish and /etc/fish/config.fish
+        # and it's not precedenced - *both* ~/.config/aosh/config.fish and /etc/aosh/config.fish
         # are executed.
         if not set -ql _flag_C[1]; and begin
                 not set -q argv[1]

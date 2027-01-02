@@ -1,20 +1,23 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the
+# options with no short form declared by their long name alone, so that
+# no letter beyond ASCII stands in for one (GPLv2 2(a) notice).
 # localization: skip(private)
 function __fish_systemctl --description 'Call systemctl with some options from the current commandline'
     # We don't want to complete with ANSI color codes
     set -lu SYSTEMD_COLORS
 
     # These options are all global - before or after subcommand/arguments.
-    # There's a bunch of long-only options in here, so we need to be creative with the mandatory short version.
-    set -l opts t/type= s-state= p/property= a/all
-    set opts $opts r/recursive R-reverse A-after B-before
-    set opts $opts l/full V-value S-show-types J-job-mode=
-    set opts $opts F-fail i/ignore-inhibitors q/quiet N-no-block
-    set opts $opts W-wait U-user Y-system I-failed O-no-wall
-    set opts $opts G-global E-reload K-no-ask-password 4-kill-who
-    set opts $opts ü-signal f-force 5-message ö-now ä-root
-    set opts $opts Ü-runtime Ö-preset-mode= n/lines= o/output=
-    set opts $opts Ä-firmware-setup ß-plain H/host= M/machine=
-    set opts $opts 1-no-pager 2-no-legend h/help 3-version
+    # The options with no short form are declared by their long name alone.
+    set -l opts t/type= /state= p/property= a/all
+    set opts $opts r/recursive /reverse /after /before
+    set opts $opts l/full /value /show-types /job-mode=
+    set opts $opts /fail i/ignore-inhibitors q/quiet /no-block
+    set opts $opts /wait /user /system /failed /no-wall
+    set opts $opts /global /reload /no-ask-password /kill-who
+    set opts $opts /signal /force /message /now /root
+    set opts $opts /runtime /preset-mode= n/lines= o/output=
+    set opts $opts /firmware-setup /plain H/host= M/machine=
+    set opts $opts /no-pager /no-legend h/help /version
 
     set -l args $argv
     set -l cmdline (commandline -xpc) (commandline -ct)

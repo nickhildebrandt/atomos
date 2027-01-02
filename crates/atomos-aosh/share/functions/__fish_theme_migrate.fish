@@ -1,3 +1,7 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the file it
+# writes and the notice it prints name the Shell, as their author, and its
+# own configuration, and no release notes are named, since an image carries
+# none (GPLv2 2(a) notice).
 # localization: skip(private)
 function __fish_theme_migrate
     functions -e __fish_theme_migrate
@@ -32,7 +36,7 @@ function __fish_theme_migrate
                 )$(set_color --reset)"
         end
         set -a msg "* Color variables are no longer set in universal scope$msg_suffix"
-        set -a msg '  To restore syntax highlighting in other fish sessions, please restart them.'
+        set -a msg '  To restore syntax highlighting in other aosh sessions, please restart them.'
     end
     if set -Uq fish_key_bindings
         set removing_uvars true
@@ -41,10 +45,10 @@ function __fish_theme_migrate
         __fish_backup_config_files $relative_filename
         mkdir -p -- (path dirname -- $filename)
         echo >$filename "\
-# This file was created by fish when upgrading to version >= 4.3, to migrate
-# the 'fish_key_bindings' variable from its old default scope (universal)
-# to its new default scope (global).  We recommend you delete this file
-# and configure key bindings in ~/.config/fish/config.fish if needed.
+# This file was created by aosh, to migrate the 'fish_key_bindings'
+# variable from its old default scope (universal) to its new default scope
+# (global), as fish 4.3 did.  We recommend you delete this file
+# and configure key bindings in ~/.config/aosh/config.fish if needed.
 
 $(
     # No need to freeze the default value.
@@ -70,9 +74,8 @@ set --erase --universal fish_key_bindings"
     # TODO In a few years, stop setting it.
     set -U __fish_initialized $migration_version
     if $removing_uvars
-        echo -s (set_color --bold) 'fish:' (set_color --reset) " upgraded to version >= 4.3.0:"
+        echo -s (set_color --bold) 'aosh:' (set_color --reset) " upgraded its settings as fish 4.3.0 did:"
         string join \n -- $msg
-        echo 'See also the release notes for 4.3.0 (type `help relnotes`).'
         set -Ue fish_key_bindings $theme_uvars
         eval "$(__fish_posix_shell) -c 'sleep 7 # Please read above notice about universal variables'" \
             '</dev/null &>/dev/null &'

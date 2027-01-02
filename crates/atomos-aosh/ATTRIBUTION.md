@@ -64,6 +64,13 @@ its own (D-20261223-0426). What it does otherwise than fish:
   and runs no command, and its version is atomos's (decision 0068).
 - It runs on Linux, atomos's one target: every other platform's code is not
   taken.
+- It ships the completions of what an image carries alone: its builtins and
+  functions, and the programs atomos lays on an image -- Debian's required
+  packages, every package an example machine's plan installs and every
+  package the drivers module installs for a kind of hardware, less the
+  package tooling the build takes out and the manual pages no image carries.
+  A function only completions not taken call is not taken either, nor any
+  binding or helper that reads manual pages; `## Not taken` names each file.
 - Its items are named by atomos's rules (C-NAMES-1), each renamed item in
   `## Names`; the language's own names -- the `fish_*` functions and
   variables, `$FISH_VERSION`, `.fish` files -- stay, being the interface
@@ -1018,6 +1025,998 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:osx/` -- macOS packaging
 - `fish-shell:pyproject.toml` -- Python tooling of fish's tests and documentation
 - `fish-shell:share/__fish_build_paths.fish.in` -- a CMake template naming extra directories; none on atomos
+- `fish-shell:share/completions/7z.fish` -- completes `7z`, which no image carries
+- `fish-shell:share/completions/7za.fish` -- completes `7za`, which no image carries
+- `fish-shell:share/completions/7zr.fish` -- completes `7zr`, which no image carries
+- `fish-shell:share/completions/VBoxHeadless.fish` -- completes `VBoxHeadless`, which no image carries
+- `fish-shell:share/completions/VBoxSDL.fish` -- completes `VBoxSDL`, which no image carries
+- `fish-shell:share/completions/a2disconf.fish` -- completes `a2disconf`, which no image carries
+- `fish-shell:share/completions/a2dismod.fish` -- completes `a2dismod`, which no image carries
+- `fish-shell:share/completions/a2dissite.fish` -- completes `a2dissite`, which no image carries
+- `fish-shell:share/completions/a2enconf.fish` -- completes `a2enconf`, which no image carries
+- `fish-shell:share/completions/a2enmod.fish` -- completes `a2enmod`, which no image carries
+- `fish-shell:share/completions/a2ensite.fish` -- completes `a2ensite`, which no image carries
+- `fish-shell:share/completions/abook.fish` -- completes `abook`, which no image carries
+- `fish-shell:share/completions/acat.fish` -- completes `acat`, which no image carries
+- `fish-shell:share/completions/accept.fish` -- completes `accept`, which no image carries
+- `fish-shell:share/completions/ack.fish` -- completes `ack`, which no image carries
+- `fish-shell:share/completions/acpi.fish` -- completes `acpi`, which no image carries
+- `fish-shell:share/completions/actionlint.fish` -- completes `actionlint`, which no image carries
+- `fish-shell:share/completions/adb.fish` -- completes `adb`, which no image carries
+- `fish-shell:share/completions/adduser.fish` -- completes `adduser`, the package tooling the image's build takes out
+- `fish-shell:share/completions/adiff.fish` -- completes `adiff`, which no image carries
+- `fish-shell:share/completions/age-keygen.fish` -- completes `age-keygen`, which no image carries
+- `fish-shell:share/completions/age.fish` -- completes `age`, which no image carries
+- `fish-shell:share/completions/airmon-ng.fish` -- completes `airmon-ng`, which no image carries
+- `fish-shell:share/completions/als.fish` -- completes `als`, which no image carries
+- `fish-shell:share/completions/alternatives.fish` -- completes `alternatives`, which no image carries
+- `fish-shell:share/completions/animate.fish` -- completes `animate`, which no image carries
+- `fish-shell:share/completions/ansible-galaxy.fish` -- completes `ansible-galaxy`, which no image carries
+- `fish-shell:share/completions/ansible-playbook.fish` -- completes `ansible-playbook`, which no image carries
+- `fish-shell:share/completions/ansible-vault.fish` -- completes `ansible-vault`, which no image carries
+- `fish-shell:share/completions/ansible.fish` -- completes `ansible`, which no image carries
+- `fish-shell:share/completions/ant.fish` -- completes `ant`, which no image carries
+- `fish-shell:share/completions/apack.fish` -- completes `apack`, which no image carries
+- `fish-shell:share/completions/apk.fish` -- completes `apk`, which no image carries
+- `fish-shell:share/completions/apkanalyzer.fish` -- completes `apkanalyzer`, which no image carries
+- `fish-shell:share/completions/apm.fish` -- completes `apm`, which no image carries
+- `fish-shell:share/completions/apropos.fish` -- completes `apropos`; no image carries manual pages (D-20261227-2253-5)
+- `fish-shell:share/completions/apt-build.fish` -- completes `apt-build`, which no image carries
+- `fish-shell:share/completions/apt-cache.fish` -- completes `apt-cache`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-cdrom.fish` -- completes `apt-cdrom`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-config.fish` -- completes `apt-config`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-extracttemplates.fish` -- completes `apt-extracttemplates`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-file.fish` -- completes `apt-file`, which no image carries
+- `fish-shell:share/completions/apt-ftparchive.fish` -- completes `apt-ftparchive`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-get.fish` -- completes `apt-get`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-key.fish` -- completes `apt-key`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-listbugs.fish` -- completes `apt-listbugs`, which no image carries
+- `fish-shell:share/completions/apt-listchanges.fish` -- completes `apt-listchanges`, which no image carries
+- `fish-shell:share/completions/apt-mark.fish` -- completes `apt-mark`, the package tooling the image's build takes out
+- `fish-shell:share/completions/apt-move.fish` -- completes `apt-move`, which no image carries
+- `fish-shell:share/completions/apt-proxy-import.fish` -- completes `apt-proxy-import`, which no image carries
+- `fish-shell:share/completions/apt-rdepends.fish` -- completes `apt-rdepends`, which no image carries
+- `fish-shell:share/completions/apt-setup.fish` -- completes `apt-setup`, which no image carries
+- `fish-shell:share/completions/apt-show-source.fish` -- completes `apt-show-source`, which no image carries
+- `fish-shell:share/completions/apt-show-versions.fish` -- completes `apt-show-versions`, which no image carries
+- `fish-shell:share/completions/apt-sortpkgs.fish` -- completes `apt-sortpkgs`, which no image carries
+- `fish-shell:share/completions/apt-spy.fish` -- completes `apt-spy`, which no image carries
+- `fish-shell:share/completions/apt-src.fish` -- completes `apt-src`, which no image carries
+- `fish-shell:share/completions/apt-zip-inst.fish` -- completes `apt-zip-inst`, which no image carries
+- `fish-shell:share/completions/apt-zip-list.fish` -- completes `apt-zip-list`, which no image carries
+- `fish-shell:share/completions/apt.fish` -- completes `apt`, the package tooling the image's build takes out
+- `fish-shell:share/completions/aptitude.fish` -- completes `aptitude`, which no image carries
+- `fish-shell:share/completions/aqua.fish` -- completes `aqua`, which no image carries
+- `fish-shell:share/completions/ar.fish` -- completes `ar`, which no image carries
+- `fish-shell:share/completions/arc.fish` -- completes `arc`, which no image carries
+- `fish-shell:share/completions/archlinux-java.fish` -- completes `archlinux-java`, which no image carries
+- `fish-shell:share/completions/arepack.fish` -- completes `arepack`, which no image carries
+- `fish-shell:share/completions/argocd.fish` -- completes `argocd`, which no image carries
+- `fish-shell:share/completions/ark.fish` -- completes `ark`, which no image carries
+- `fish-shell:share/completions/arp-scan.fish` -- completes `arp-scan`, which no image carries
+- `fish-shell:share/completions/arp.fish` -- completes `arp`, which no image carries
+- `fish-shell:share/completions/arping.fish` -- completes `arping`, which no image carries
+- `fish-shell:share/completions/as.fish` -- completes `as`, which no image carries
+- `fish-shell:share/completions/asciidoctor.fish` -- completes `asciidoctor`, which no image carries
+- `fish-shell:share/completions/asciinema.fish` -- completes `asciinema`, which no image carries
+- `fish-shell:share/completions/asd.fish` -- completes `asd`, which no image carries
+- `fish-shell:share/completions/asp.fish` -- completes `asp`, which no image carries
+- `fish-shell:share/completions/at.fish` -- completes `at`, which no image carries
+- `fish-shell:share/completions/atd.fish` -- completes `atd`, which no image carries
+- `fish-shell:share/completions/atom.fish` -- completes `atom`, which no image carries
+- `fish-shell:share/completions/atool.fish` -- completes `atool`, which no image carries
+- `fish-shell:share/completions/atq.fish` -- completes `atq`, which no image carries
+- `fish-shell:share/completions/atrm.fish` -- completes `atrm`, which no image carries
+- `fish-shell:share/completions/attrib.fish` -- completes `attrib`, which no image carries
+- `fish-shell:share/completions/attributes.fish` -- completes `attributes`, which no image carries
+- `fish-shell:share/completions/aunpack.fish` -- completes `aunpack`, which no image carries
+- `fish-shell:share/completions/aura.fish` -- completes `aura`, which no image carries
+- `fish-shell:share/completions/avifdec.fish` -- completes `avifdec`, which no image carries
+- `fish-shell:share/completions/avifenc.fish` -- completes `avifenc`, which no image carries
+- `fish-shell:share/completions/aws.fish` -- completes `aws`, which no image carries
+- `fish-shell:share/completions/az.fish` -- completes `az`, which no image carries
+- `fish-shell:share/completions/badblocks.fish` -- completes `badblocks`, which no image carries
+- `fish-shell:share/completions/batsh.fish` -- completes `batsh`, which no image carries
+- `fish-shell:share/completions/bb-wrapper.fish` -- completes `bb-wrapper`, which no image carries
+- `fish-shell:share/completions/bc.fish` -- completes `bc`, which no image carries
+- `fish-shell:share/completions/bd.fish` -- completes `bd`, which no image carries
+- `fish-shell:share/completions/bison.fish` -- completes `bison`, which no image carries
+- `fish-shell:share/completions/black.fish` -- completes `black`, which no image carries
+- `fish-shell:share/completions/blender.fish` -- completes `blender`, which no image carries
+- `fish-shell:share/completions/bosh.fish` -- completes `bosh`, which no image carries
+- `fish-shell:share/completions/bower.fish` -- completes `bower`, which no image carries
+- `fish-shell:share/completions/brew.fish` -- completes `brew`, which no image carries
+- `fish-shell:share/completions/brightnessctl.fish` -- completes `brightnessctl`, which no image carries
+- `fish-shell:share/completions/bru.fish` -- completes `bru`, which no image carries
+- `fish-shell:share/completions/btdownloadcurses.py.fish` -- completes `btdownloadcurses.py`, which no image carries
+- `fish-shell:share/completions/btdownloadheadless.py.fish` -- completes `btdownloadheadless.py`, which no image carries
+- `fish-shell:share/completions/btrbk.fish` -- completes `btrbk`, which no image carries
+- `fish-shell:share/completions/buf.fish` -- completes `buf`, which no image carries
+- `fish-shell:share/completions/bundle.fish` -- completes `bundle`, which no image carries
+- `fish-shell:share/completions/bunzip2.fish` -- completes `bunzip2`, which no image carries
+- `fish-shell:share/completions/bws.fish` -- completes `bws`, which no image carries
+- `fish-shell:share/completions/bzcat.fish` -- completes `bzcat`, which no image carries
+- `fish-shell:share/completions/bzip2.fish` -- completes `bzip2`, which no image carries
+- `fish-shell:share/completions/bzip2recover.fish` -- completes `bzip2recover`, which no image carries
+- `fish-shell:share/completions/bzr.fish` -- completes `bzr`, which no image carries
+- `fish-shell:share/completions/cabal-dev.fish` -- completes `cabal-dev`, which no image carries
+- `fish-shell:share/completions/cabal.fish` -- completes `cabal`, which no image carries
+- `fish-shell:share/completions/caddy.fish` -- completes `caddy`, which no image carries
+- `fish-shell:share/completions/caffeinate.fish` -- completes `caffeinate`, which no image carries
+- `fish-shell:share/completions/calendar.fish` -- completes `calendar`, which no image carries
+- `fish-shell:share/completions/camcontrol.fish` -- completes `camcontrol`, which no image carries
+- `fish-shell:share/completions/cancel.fish` -- completes `cancel`, which no image carries
+- `fish-shell:share/completions/canto.fish` -- completes `canto`, which no image carries
+- `fish-shell:share/completions/cargo.fish` -- completes `cargo`, which no image carries
+- `fish-shell:share/completions/cascadia.fish` -- completes `cascadia`, which no image carries
+- `fish-shell:share/completions/castnow.fish` -- completes `castnow`, which no image carries
+- `fish-shell:share/completions/cdrecord.fish` -- completes `cdrecord`, which no image carries
+- `fish-shell:share/completions/cf.fish` -- completes `cf`, which no image carries
+- `fish-shell:share/completions/checkinstall.fish` -- completes `checkinstall`, which no image carries
+- `fish-shell:share/completions/chezmoi.fish` -- completes `chezmoi`, which no image carries
+- `fish-shell:share/completions/choice.fish` -- completes `choice`, which no image carries
+- `fish-shell:share/completions/choose.fish` -- completes `choose`, which no image carries
+- `fish-shell:share/completions/chronyc.fish` -- completes `chronyc`, which no image carries
+- `fish-shell:share/completions/cilium.fish` -- completes `cilium`, which no image carries
+- `fish-shell:share/completions/cjpm.fish` -- completes `cjpm`, which no image carries
+- `fish-shell:share/completions/cjxl.fish` -- completes `cjxl`, which no image carries
+- `fish-shell:share/completions/clang++.fish` -- completes `clang++`, which no image carries
+- `fish-shell:share/completions/clang.fish` -- completes `clang`, which no image carries
+- `fish-shell:share/completions/clasp.fish` -- completes `clasp`, which no image carries
+- `fish-shell:share/completions/claude.fish` -- completes `claude`, which no image carries
+- `fish-shell:share/completions/clean.fish` -- completes `clean`, which no image carries
+- `fish-shell:share/completions/cleanmgr.fish` -- completes `cleanmgr`, which no image carries
+- `fish-shell:share/completions/climate.fish` -- completes `climate`, which no image carries
+- `fish-shell:share/completions/clj.fish` -- completes `clj`, which no image carries
+- `fish-shell:share/completions/clojure.fish` -- completes `clojure`, which no image carries
+- `fish-shell:share/completions/cmark.fish` -- completes `cmark`, which no image carries
+- `fish-shell:share/completions/cmd.fish` -- completes `cmd`, which no image carries
+- `fish-shell:share/completions/cmdkey.fish` -- completes `cmdkey`, which no image carries
+- `fish-shell:share/completions/cobra-cli.fish` -- completes `cobra-cli`, which no image carries
+- `fish-shell:share/completions/code-exploration.fish` -- completes `code-exploration`, which no image carries
+- `fish-shell:share/completions/code-insiders.fish` -- completes `code-insiders`, which no image carries
+- `fish-shell:share/completions/code.fish` -- completes `code`, which no image carries
+- `fish-shell:share/completions/codesign.fish` -- completes `codesign`, which no image carries
+- `fish-shell:share/completions/color.fish` -- completes `color`, which no image carries
+- `fish-shell:share/completions/colordiff.fish` -- completes `colordiff`, which no image carries
+- `fish-shell:share/completions/colorsvn.fish` -- completes `colorsvn`, which no image carries
+- `fish-shell:share/completions/combine.fish` -- completes `combine`, which no image carries
+- `fish-shell:share/completions/comp.fish` -- completes `comp`, which no image carries
+- `fish-shell:share/completions/compare.fish` -- completes `compare`, which no image carries
+- `fish-shell:share/completions/composer.fish` -- completes `composer`, which no image carries
+- `fish-shell:share/completions/composer.phar.fish` -- completes `composer.phar`, which no image carries
+- `fish-shell:share/completions/composite.fish` -- completes `composite`, which no image carries
+- `fish-shell:share/completions/conda.fish` -- completes `conda`, which no image carries
+- `fish-shell:share/completions/configure.fish` -- completes `configure`, which no image carries
+- `fish-shell:share/completions/conjure.fish` -- completes `conjure`, which no image carries
+- `fish-shell:share/completions/connmanctl.fish` -- completes `connmanctl`, which no image carries
+- `fish-shell:share/completions/container.fish` -- completes `container`, which no image carries
+- `fish-shell:share/completions/convert.fish` -- completes `convert`, which no image carries
+- `fish-shell:share/completions/coredumpctl.fish` -- completes `coredumpctl`, which no image carries
+- `fish-shell:share/completions/cowsay.fish` -- completes `cowsay`, which no image carries
+- `fish-shell:share/completions/cowthink.fish` -- completes `cowthink`, which no image carries
+- `fish-shell:share/completions/cpan.fish` -- completes `cpan`, which no image carries
+- `fish-shell:share/completions/cpupower.fish` -- completes `cpupower`, which no image carries
+- `fish-shell:share/completions/crc.fish` -- completes `crc`, which no image carries
+- `fish-shell:share/completions/create_ap.fish` -- completes `create_ap`, which no image carries
+- `fish-shell:share/completions/createdb.fish` -- completes `createdb`, which no image carries
+- `fish-shell:share/completions/cryptsetup.fish` -- completes `cryptsetup`, which no image carries
+- `fish-shell:share/completions/csc.fish` -- completes `csc`, which no image carries
+- `fish-shell:share/completions/csh.fish` -- completes `csh`, which no image carries
+- `fish-shell:share/completions/csharp.fish` -- completes `csharp`, which no image carries
+- `fish-shell:share/completions/csi.fish` -- completes `csi`, which no image carries
+- `fish-shell:share/completions/csrutil.fish` -- completes `csrutil`, which no image carries
+- `fish-shell:share/completions/csvlens.fish` -- completes `csvlens`, which no image carries
+- `fish-shell:share/completions/cue.fish` -- completes `cue`, which no image carries
+- `fish-shell:share/completions/cupsaccept.fish` -- completes `cupsaccept`, which no image carries
+- `fish-shell:share/completions/cupsdisable.fish` -- completes `cupsdisable`, which no image carries
+- `fish-shell:share/completions/cupsenable.fish` -- completes `cupsenable`, which no image carries
+- `fish-shell:share/completions/cupsreject.fish` -- completes `cupsreject`, which no image carries
+- `fish-shell:share/completions/curl.fish` -- completes `curl`, which no image carries
+- `fish-shell:share/completions/cvs.fish` -- completes `cvs`, which no image carries
+- `fish-shell:share/completions/cwebp.fish` -- completes `cwebp`, which no image carries
+- `fish-shell:share/completions/cygpath.fish` -- completes `cygpath`, which no image carries
+- `fish-shell:share/completions/cygport.fish` -- completes `cygport`, which no image carries
+- `fish-shell:share/completions/cygstart.fish` -- completes `cygstart`, which no image carries
+- `fish-shell:share/completions/dagger.fish` -- completes `dagger`, which no image carries
+- `fish-shell:share/completions/darcs.fish` -- completes `darcs`, which no image carries
+- `fish-shell:share/completions/dart.fish` -- completes `dart`, which no image carries
+- `fish-shell:share/completions/dconf.fish` -- completes `dconf`, which no image carries
+- `fish-shell:share/completions/defaults.fish` -- completes `defaults`, which no image carries
+- `fish-shell:share/completions/delta.fish` -- completes `delta`, which no image carries
+- `fish-shell:share/completions/deno.fish` -- completes `deno`, which no image carries
+- `fish-shell:share/completions/devspace.fish` -- completes `devspace`, which no image carries
+- `fish-shell:share/completions/dhclient.fish` -- completes `dhclient`, which no image carries
+- `fish-shell:share/completions/dhcpcd.fish` -- completes `dhcpcd`, which no image carries
+- `fish-shell:share/completions/direnv.fish` -- completes `direnv`, which no image carries
+- `fish-shell:share/completions/diskutil.fish` -- completes `diskutil`, which no image carries
+- `fish-shell:share/completions/display.fish` -- completes `display`, which no image carries
+- `fish-shell:share/completions/distrobox.fish` -- completes `distrobox`, which no image carries
+- `fish-shell:share/completions/dive.fish` -- completes `dive`, which no image carries
+- `fish-shell:share/completions/djview.fish` -- completes `djview`, which no image carries
+- `fish-shell:share/completions/djview4.fish` -- completes `djview4`, which no image carries
+- `fish-shell:share/completions/djxl.fish` -- completes `djxl`, which no image carries
+- `fish-shell:share/completions/dlocate.fish` -- completes `dlocate`, which no image carries
+- `fish-shell:share/completions/dlv.fish` -- completes `dlv`, which no image carries
+- `fish-shell:share/completions/dm-tool.fish` -- completes `dm-tool`, which no image carries
+- `fish-shell:share/completions/dmidecode.fish` -- completes `dmidecode`, which no image carries
+- `fish-shell:share/completions/dnf.fish` -- completes `dnf`, which no image carries
+- `fish-shell:share/completions/doas.fish` -- completes `doas`, which no image carries
+- `fish-shell:share/completions/docker.fish` -- completes `docker`, which no image carries
+- `fish-shell:share/completions/doctl.fish` -- completes `doctl`, which no image carries
+- `fish-shell:share/completions/dolphin.fish` -- completes `dolphin`, which no image carries
+- `fish-shell:share/completions/dotnet.fish` -- completes `dotnet`, which no image carries
+- `fish-shell:share/completions/dotslash.fish` -- completes `dotslash`, which no image carries
+- `fish-shell:share/completions/downgrade.fish` -- completes `downgrade`, which no image carries
+- `fish-shell:share/completions/dpkg-reconfigure.fish` -- completes `dpkg-reconfigure`, the package tooling the image's build takes out
+- `fish-shell:share/completions/dpkg.fish` -- completes `dpkg`, the package tooling the image's build takes out
+- `fish-shell:share/completions/dput.fish` -- completes `dput`, which no image carries
+- `fish-shell:share/completions/dropdb.fish` -- completes `dropdb`, which no image carries
+- `fish-shell:share/completions/dscacheutil.fish` -- completes `dscacheutil`, which no image carries
+- `fish-shell:share/completions/dscl.fish` -- completes `dscl`, which no image carries
+- `fish-shell:share/completions/dseditgroup.fish` -- completes `dseditgroup`, which no image carries
+- `fish-shell:share/completions/dua.fish` -- completes `dua`, which no image carries
+- `fish-shell:share/completions/duf.fish` -- completes `duf`, which no image carries
+- `fish-shell:share/completions/dumpcap.fish` -- completes `dumpcap`, which no image carries
+- `fish-shell:share/completions/duply.fish` -- completes `duply`, which no image carries
+- `fish-shell:share/completions/dvipdf.fish` -- completes `dvipdf`, which no image carries
+- `fish-shell:share/completions/dvipdfm.fish` -- completes `dvipdfm`, which no image carries
+- `fish-shell:share/completions/ebuild.fish` -- completes `ebuild`, which no image carries
+- `fish-shell:share/completions/efibootmgr.fish` -- completes `efibootmgr`, which no image carries
+- `fish-shell:share/completions/efivar.fish` -- completes `efivar`, which no image carries
+- `fish-shell:share/completions/eg.fish` -- completes `eg`, which no image carries
+- `fish-shell:share/completions/eix-sync.fish` -- completes `eix-sync`, which no image carries
+- `fish-shell:share/completions/eix.fish` -- completes `eix`, which no image carries
+- `fish-shell:share/completions/elatex.fish` -- completes `elatex`, which no image carries
+- `fish-shell:share/completions/elixir.fish` -- completes `elixir`, which no image carries
+- `fish-shell:share/completions/elm.fish` -- completes `elm`, which no image carries
+- `fish-shell:share/completions/elvish.fish` -- completes `elvish`, which no image carries
+- `fish-shell:share/completions/emacs.fish` -- completes `emacs`, which no image carries
+- `fish-shell:share/completions/emaint.fish` -- completes `emaint`, which no image carries
+- `fish-shell:share/completions/emerge.fish` -- completes `emerge`, which no image carries
+- `fish-shell:share/completions/encfs.fish` -- completes `encfs`, which no image carries
+- `fish-shell:share/completions/entr.fish` -- completes `entr`, which no image carries
+- `fish-shell:share/completions/eopkg.fish` -- completes `eopkg`, which no image carries
+- `fish-shell:share/completions/epkginfo.fish` -- completes `epkginfo`, which no image carries
+- `fish-shell:share/completions/equery.fish` -- completes `equery`, which no image carries
+- `fish-shell:share/completions/es.fish` -- completes `es`, which no image carries
+- `fish-shell:share/completions/eselect.fish` -- completes `eselect`, which no image carries
+- `fish-shell:share/completions/etex.fish` -- completes `etex`, which no image carries
+- `fish-shell:share/completions/ethtool.fish` -- completes `ethtool`, which no image carries
+- `fish-shell:share/completions/evi.fish` -- completes `evi`, which no image carries
+- `fish-shell:share/completions/evince.fish` -- completes `evince`, which no image carries
+- `fish-shell:share/completions/exercism.fish` -- completes `exercism`, which no image carries
+- `fish-shell:share/completions/exif.fish` -- completes `exif`, which no image carries
+- `fish-shell:share/completions/expect.fish` -- completes `expect`, which no image carries
+- `fish-shell:share/completions/ezjail-admin.fish` -- completes `ezjail-admin`, which no image carries
+- `fish-shell:share/completions/fab.fish` -- completes `fab`, which no image carries
+- `fish-shell:share/completions/fail2ban-client.fish` -- completes `fail2ban-client`, which no image carries
+- `fish-shell:share/completions/fastboot.fish` -- completes `fastboot`, which no image carries
+- `fish-shell:share/completions/fcitx5-remote.fish` -- completes `fcitx5-remote`, which no image carries
+- `fish-shell:share/completions/fdesetup.fish` -- completes `fdesetup`, which no image carries
+- `fish-shell:share/completions/feh.fish` -- completes `feh`, which no image carries
+- `fish-shell:share/completions/ffmpeg.fish` -- completes `ffmpeg`, which no image carries
+- `fish-shell:share/completions/ffplay.fish` -- completes `ffplay`, which no image carries
+- `fish-shell:share/completions/ffprobe.fish` -- completes `ffprobe`, which no image carries
+- `fish-shell:share/completions/figlet.fish` -- completes `figlet`, which no image carries
+- `fish-shell:share/completions/file.fish` -- completes `file`, which no image carries
+- `fish-shell:share/completions/findstr.fish` -- completes `findstr`, which no image carries
+- `fish-shell:share/completions/firefox-developer-edition.fish` -- completes `firefox-developer-edition`, which no image carries
+- `fish-shell:share/completions/firejail.fish` -- completes `firejail`, which no image carries
+- `fish-shell:share/completions/firewall-cmd.fish` -- completes `firewall-cmd`, which no image carries
+- `fish-shell:share/completions/fish-lsp.fish` -- completes `fish-lsp`, which no image carries
+- `fish-shell:share/completions/flac.fish` -- completes `flac`, which no image carries
+- `fish-shell:share/completions/flatpak.fish` -- completes `flatpak`, which no image carries
+- `fish-shell:share/completions/flux.fish` -- completes `flux`, which no image carries
+- `fish-shell:share/completions/fluxbox-remote.fish` -- completes `fluxbox-remote`, which no image carries
+- `fish-shell:share/completions/folderify.fish` -- completes `folderify`, which no image carries
+- `fish-shell:share/completions/forfiles.fish` -- completes `forfiles`, which no image carries
+- `fish-shell:share/completions/fortune.fish` -- completes `fortune`, which no image carries
+- `fish-shell:share/completions/fossil.fish` -- completes `fossil`, which no image carries
+- `fish-shell:share/completions/fsharpc.fish` -- completes `fsharpc`, which no image carries
+- `fish-shell:share/completions/fsharpi.fish` -- completes `fsharpi`, which no image carries
+- `fish-shell:share/completions/ftp.fish` -- completes `ftp`, which no image carries
+- `fish-shell:share/completions/fuser.fish` -- completes `fuser`, which no image carries
+- `fish-shell:share/completions/fusermount.fish` -- completes `fusermount`, which no image carries
+- `fish-shell:share/completions/fzf.fish` -- completes `fzf`, which no image carries
+- `fish-shell:share/completions/g++.fish` -- completes `g++`, which no image carries
+- `fish-shell:share/completions/gacutil.fish` -- completes `gacutil`, which no image carries
+- `fish-shell:share/completions/gapplication.fish` -- completes `gapplication`, which no image carries
+- `fish-shell:share/completions/gcc.fish` -- completes `gcc`, which no image carries
+- `fish-shell:share/completions/gcloud.fish` -- completes `gcloud`, which no image carries
+- `fish-shell:share/completions/gdb.fish` -- completes `gdb`, which no image carries
+- `fish-shell:share/completions/gdbserver.fish` -- completes `gdbserver`, which no image carries
+- `fish-shell:share/completions/gdbus.fish` -- completes `gdbus`, which no image carries
+- `fish-shell:share/completions/gem.fish` -- completes `gem`, which no image carries
+- `fish-shell:share/completions/gendarme.fish` -- completes `gendarme`, which no image carries
+- `fish-shell:share/completions/gh.fish` -- completes `gh`, which no image carries
+- `fish-shell:share/completions/gimp.fish` -- completes `gimp`, which no image carries
+- `fish-shell:share/completions/gio.fish` -- completes `gio`, which no image carries
+- `fish-shell:share/completions/git-lfs.fish` -- completes `git-lfs`, which no image carries
+- `fish-shell:share/completions/git-sizer.fish` -- completes `git-sizer`, which no image carries
+- `fish-shell:share/completions/git-subtree.fish` -- completes `git-subtree`, which no image carries
+- `fish-shell:share/completions/git.fish` -- completes `git`, which no image carries
+- `fish-shell:share/completions/gitk.fish` -- completes `gitk`, which no image carries
+- `fish-shell:share/completions/glow.fish` -- completes `glow`, which no image carries
+- `fish-shell:share/completions/gnome-extensions.fish` -- completes `gnome-extensions`, which no image carries
+- `fish-shell:share/completions/go.fish` -- completes `go`, which no image carries
+- `fish-shell:share/completions/godoc.fish` -- completes `godoc`, which no image carries
+- `fish-shell:share/completions/gofmt.fish` -- completes `gofmt`, which no image carries
+- `fish-shell:share/completions/goimports.fish` -- completes `goimports`, which no image carries
+- `fish-shell:share/completions/gojq.fish` -- completes `gojq`, which no image carries
+- `fish-shell:share/completions/golint.fish` -- completes `golint`, which no image carries
+- `fish-shell:share/completions/gorename.fish` -- completes `gorename`, which no image carries
+- `fish-shell:share/completions/gpg.fish` -- completes `gpg`, which no image carries
+- `fish-shell:share/completions/gpg1.fish` -- completes `gpg1`, which no image carries
+- `fish-shell:share/completions/gpg2.fish` -- completes `gpg2`, which no image carries
+- `fish-shell:share/completions/gphoto2.fish` -- completes `gphoto2`, which no image carries
+- `fish-shell:share/completions/gping.fish` -- completes `gping`, which no image carries
+- `fish-shell:share/completions/gprof.fish` -- completes `gprof`, which no image carries
+- `fish-shell:share/completions/gradle.fish` -- completes `gradle`, which no image carries
+- `fish-shell:share/completions/gradlew.fish` -- completes `gradlew`, which no image carries
+- `fish-shell:share/completions/gresource.fish` -- completes `gresource`, which no image carries
+- `fish-shell:share/completions/grub-file.fish` -- completes `grub-file`, which no image carries
+- `fish-shell:share/completions/grub-install.fish` -- completes `grub-install`, which no image carries
+- `fish-shell:share/completions/grub-mkrescue.fish` -- completes `grub-mkrescue`, which no image carries
+- `fish-shell:share/completions/grunt.fish` -- completes `grunt`, which no image carries
+- `fish-shell:share/completions/gsettings.fish` -- completes `gsettings`, which no image carries
+- `fish-shell:share/completions/gsutil.fish` -- completes `gsutil`, which no image carries
+- `fish-shell:share/completions/guild.fish` -- completes `guild`, which no image carries
+- `fish-shell:share/completions/guile.fish` -- completes `guile`, which no image carries
+- `fish-shell:share/completions/gv.fish` -- completes `gv`, which no image carries
+- `fish-shell:share/completions/gvim.fish` -- completes `gvim`, which no image carries
+- `fish-shell:share/completions/gvimdiff.fish` -- completes `gvimdiff`, which no image carries
+- `fish-shell:share/completions/gw.fish` -- completes `gw`, which no image carries
+- `fish-shell:share/completions/hashcat.fish` -- completes `hashcat`, which no image carries
+- `fish-shell:share/completions/hdiutil.fish` -- completes `hdiutil`, which no image carries
+- `fish-shell:share/completions/helm.fish` -- completes `helm`, which no image carries
+- `fish-shell:share/completions/heroku.fish` -- completes `heroku`, which no image carries
+- `fish-shell:share/completions/hexyl.fish` -- completes `hexyl`, which no image carries
+- `fish-shell:share/completions/hf.fish` -- completes `hf`, which no image carries
+- `fish-shell:share/completions/hg.fish` -- completes `hg`, which no image carries
+- `fish-shell:share/completions/hikari.fish` -- completes `hikari`, which no image carries
+- `fish-shell:share/completions/hjson.fish` -- completes `hjson`, which no image carries
+- `fish-shell:share/completions/hledger.fish` -- completes `hledger`, which no image carries
+- `fish-shell:share/completions/homectl.fish` -- completes `homectl`, which no image carries
+- `fish-shell:share/completions/horcrux.fish` -- completes `horcrux`, which no image carries
+- `fish-shell:share/completions/htop.fish` -- completes `htop`, which no image carries
+- `fish-shell:share/completions/hubble.fish` -- completes `hubble`, which no image carries
+- `fish-shell:share/completions/hugo.fish` -- completes `hugo`, which no image carries
+- `fish-shell:share/completions/hwinfo.fish` -- completes `hwinfo`, which no image carries
+- `fish-shell:share/completions/i3-msg.fish` -- completes `i3-msg`, which no image carries
+- `fish-shell:share/completions/ibmcloud.fish` -- completes `ibmcloud`, which no image carries
+- `fish-shell:share/completions/ibus.fish` -- completes `ibus`, which no image carries
+- `fish-shell:share/completions/icdiff.fish` -- completes `icdiff`, which no image carries
+- `fish-shell:share/completions/iconutil.fish` -- completes `iconutil`, which no image carries
+- `fish-shell:share/completions/identify.fish` -- completes `identify`, which no image carries
+- `fish-shell:share/completions/iex.fish` -- completes `iex`, which no image carries
+- `fish-shell:share/completions/ifconfig.fish` -- completes `ifconfig`, which no image carries
+- `fish-shell:share/completions/ifdata.fish` -- completes `ifdata`, which no image carries
+- `fish-shell:share/completions/ifdown.fish` -- completes `ifdown`, which no image carries
+- `fish-shell:share/completions/iftop.fish` -- completes `iftop`, which no image carries
+- `fish-shell:share/completions/ifup.fish` -- completes `ifup`, which no image carries
+- `fish-shell:share/completions/ijq.fish` -- completes `ijq`, which no image carries
+- `fish-shell:share/completions/ikdasm.fish` -- completes `ikdasm`, which no image carries
+- `fish-shell:share/completions/ilasm.fish` -- completes `ilasm`, which no image carries
+- `fish-shell:share/completions/import.fish` -- completes `import`, which no image carries
+- `fish-shell:share/completions/imv.fish` -- completes `imv`, which no image carries
+- `fish-shell:share/completions/installer.fish` -- completes `installer`, which no image carries
+- `fish-shell:share/completions/ipset.fish` -- completes `ipset`, which no image carries
+- `fish-shell:share/completions/iptables.fish` -- completes `iptables`, which no image carries
+- `fish-shell:share/completions/irb.fish` -- completes `irb`, which no image carries
+- `fish-shell:share/completions/istioctl.fish` -- completes `istioctl`, which no image carries
+- `fish-shell:share/completions/iwctl.fish` -- completes `iwctl`, which no image carries
+- `fish-shell:share/completions/j.fish` -- completes `j`, which no image carries
+- `fish-shell:share/completions/java_home.fish` -- completes `java_home`, which no image carries
+- `fish-shell:share/completions/jbake.fish` -- completes `jbake`, which no image carries
+- `fish-shell:share/completions/jest.fish` -- completes `jest`, which no image carries
+- `fish-shell:share/completions/jhipster.fish` -- completes `jhipster`, which no image carries
+- `fish-shell:share/completions/jj.fish` -- completes `jj`, which no image carries
+- `fish-shell:share/completions/jnv.fish` -- completes `jnv`, which no image carries
+- `fish-shell:share/completions/john.fish` -- completes `john`, which no image carries
+- `fish-shell:share/completions/jq.fish` -- completes `jq`, which no image carries
+- `fish-shell:share/completions/julia.fish` -- completes `julia`, which no image carries
+- `fish-shell:share/completions/just.fish` -- completes `just`, which no image carries
+- `fish-shell:share/completions/jv.fish` -- completes `jv`, which no image carries
+- `fish-shell:share/completions/k3d.fish` -- completes `k3d`, which no image carries
+- `fish-shell:share/completions/k9s.fish` -- completes `k9s`, which no image carries
+- `fish-shell:share/completions/kak.fish` -- completes `kak`, which no image carries
+- `fish-shell:share/completions/kb.fish` -- completes `kb`, which no image carries
+- `fish-shell:share/completions/kcmshell5.fish` -- completes `kcmshell5`, which no image carries
+- `fish-shell:share/completions/kdeconnect-cli.fish` -- completes `kdeconnect-cli`, which no image carries
+- `fish-shell:share/completions/keepassxc-cli.fish` -- completes `keepassxc-cli`, which no image carries
+- `fish-shell:share/completions/keybase.fish` -- completes `keybase`, which no image carries
+- `fish-shell:share/completions/killall.fish` -- completes `killall`, which no image carries
+- `fish-shell:share/completions/kind.fish` -- completes `kind`, which no image carries
+- `fish-shell:share/completions/kitchen.fish` -- completes `kitchen`, which no image carries
+- `fish-shell:share/completions/kldload.fish` -- completes `kldload`, which no image carries
+- `fish-shell:share/completions/kldunload.fish` -- completes `kldunload`, which no image carries
+- `fish-shell:share/completions/kmutil.fish` -- completes `kmutil`, which no image carries
+- `fish-shell:share/completions/konsole.fish` -- completes `konsole`, which no image carries
+- `fish-shell:share/completions/kops.fish` -- completes `kops`, which no image carries
+- `fish-shell:share/completions/krita.fish` -- completes `krita`, which no image carries
+- `fish-shell:share/completions/ksh.fish` -- completes `ksh`, which no image carries
+- `fish-shell:share/completions/kubebuilder.fish` -- completes `kubebuilder`, which no image carries
+- `fish-shell:share/completions/kubectl.fish` -- completes `kubectl`, which no image carries
+- `fish-shell:share/completions/kustomize.fish` -- completes `kustomize`, which no image carries
+- `fish-shell:share/completions/latex.fish` -- completes `latex`, which no image carries
+- `fish-shell:share/completions/latexmk.fish` -- completes `latexmk`, which no image carries
+- `fish-shell:share/completions/launchctl.fish` -- completes `launchctl`, which no image carries
+- `fish-shell:share/completions/lazygit.fish` -- completes `lazygit`, which no image carries
+- `fish-shell:share/completions/ldapsearch.fish` -- completes `ldapsearch`, which no image carries
+- `fish-shell:share/completions/lein.fish` -- completes `lein`, which no image carries
+- `fish-shell:share/completions/less.fish` -- completes `less`, which no image carries
+- `fish-shell:share/completions/light.fish` -- completes `light`, which no image carries
+- `fish-shell:share/completions/lightdm.fish` -- completes `lightdm`, which no image carries
+- `fish-shell:share/completions/llm.fish` -- completes `llm`, which no image carries
+- `fish-shell:share/completions/locate.fish` -- completes `locate`, which no image carries
+- `fish-shell:share/completions/logkeys.fish` -- completes `logkeys`, which no image carries
+- `fish-shell:share/completions/lp.fish` -- completes `lp`, which no image carries
+- `fish-shell:share/completions/lpadmin.fish` -- completes `lpadmin`, which no image carries
+- `fish-shell:share/completions/lpinfo.fish` -- completes `lpinfo`, which no image carries
+- `fish-shell:share/completions/lpmove.fish` -- completes `lpmove`, which no image carries
+- `fish-shell:share/completions/lpoptions.fish` -- completes `lpoptions`, which no image carries
+- `fish-shell:share/completions/lppasswd.fish` -- completes `lppasswd`, which no image carries
+- `fish-shell:share/completions/lpq.fish` -- completes `lpq`, which no image carries
+- `fish-shell:share/completions/lpr.fish` -- completes `lpr`, which no image carries
+- `fish-shell:share/completions/lprm.fish` -- completes `lprm`, which no image carries
+- `fish-shell:share/completions/lpstat.fish` -- completes `lpstat`, which no image carries
+- `fish-shell:share/completions/lsb_release.fish` -- completes `lsb_release`, which no image carries
+- `fish-shell:share/completions/lsof.fish` -- completes `lsof`, which no image carries
+- `fish-shell:share/completions/lsusb.fish` -- completes `lsusb`, which no image carries
+- `fish-shell:share/completions/lua.fish` -- completes `lua`, which no image carries
+- `fish-shell:share/completions/lualatex.fish` -- completes `lualatex`, which no image carries
+- `fish-shell:share/completions/lunchy.fish` -- completes `lunchy`, which no image carries
+- `fish-shell:share/completions/lxc.fish` -- completes `lxc`, which no image carries
+- `fish-shell:share/completions/lxpanel.fish` -- completes `lxpanel`, which no image carries
+- `fish-shell:share/completions/lz4.fish` -- completes `lz4`, which no image carries
+- `fish-shell:share/completions/lz4c.fish` -- completes `lz4c`, which no image carries
+- `fish-shell:share/completions/lz4cat.fish` -- completes `lz4cat`, which no image carries
+- `fish-shell:share/completions/m4.fish` -- completes `m4`, which no image carries
+- `fish-shell:share/completions/machinectl.fish` -- completes `machinectl`, which no image carries
+- `fish-shell:share/completions/magento.fish` -- completes `magento`, which no image carries
+- `fish-shell:share/completions/magick.fish` -- completes `magick`, which no image carries
+- `fish-shell:share/completions/make.fish` -- completes `make`, which no image carries
+- `fish-shell:share/completions/makedepend.fish` -- completes `makedepend`, which no image carries
+- `fish-shell:share/completions/makensis.fish` -- completes `makensis`, which no image carries
+- `fish-shell:share/completions/makepkg.fish` -- completes `makepkg`, which no image carries
+- `fish-shell:share/completions/man.fish` -- completes `man`; no image carries manual pages (D-20261227-2253-5)
+- `fish-shell:share/completions/mariner.fish` -- completes `mariner`, which no image carries
+- `fish-shell:share/completions/matlab.fish` -- completes `matlab`, which no image carries
+- `fish-shell:share/completions/mc.fish` -- completes `mc`, which no image carries
+- `fish-shell:share/completions/md-to-clip.fish` -- completes `md-to-clip`, which no image carries
+- `fish-shell:share/completions/mdadm.fish` -- completes `mdadm`, which no image carries
+- `fish-shell:share/completions/mdbook.fish` -- completes `mdbook`, which no image carries
+- `fish-shell:share/completions/mddiagnose.fish` -- completes `mddiagnose`, which no image carries
+- `fish-shell:share/completions/mdfind.fish` -- completes `mdfind`, which no image carries
+- `fish-shell:share/completions/mdimport.fish` -- completes `mdimport`, which no image carries
+- `fish-shell:share/completions/mdls.fish` -- completes `mdls`, which no image carries
+- `fish-shell:share/completions/mdutil.fish` -- completes `mdutil`, which no image carries
+- `fish-shell:share/completions/meson.fish` -- completes `meson`, which no image carries
+- `fish-shell:share/completions/micro.fish` -- completes `micro`, which no image carries
+- `fish-shell:share/completions/minikube.fish` -- completes `minikube`, which no image carries
+- `fish-shell:share/completions/mise.fish` -- completes `mise`, which no image carries
+- `fish-shell:share/completions/mix.fish` -- completes `mix`, which no image carries
+- `fish-shell:share/completions/mkbundle.fish` -- completes `mkbundle`, which no image carries
+- `fish-shell:share/completions/mkdocs.fish` -- completes `mkdocs`, which no image carries
+- `fish-shell:share/completions/mkdosfs.fish` -- completes `mkdosfs`, which no image carries
+- `fish-shell:share/completions/mkfs.fat.fish` -- completes `mkfs.fat`, which no image carries
+- `fish-shell:share/completions/mkfs.vfat.fish` -- completes `mkfs.vfat`, which no image carries
+- `fish-shell:share/completions/mkinitcpio.fish` -- completes `mkinitcpio`, which no image carries
+- `fish-shell:share/completions/mkpasswd.fish` -- completes `mkpasswd`, which no image carries
+- `fish-shell:share/completions/mksquashfs.fish` -- completes `mksquashfs`, which no image carries
+- `fish-shell:share/completions/mkvextract.fish` -- completes `mkvextract`, which no image carries
+- `fish-shell:share/completions/mocha.fish` -- completes `mocha`, which no image carries
+- `fish-shell:share/completions/mocp.fish` -- completes `mocp`, which no image carries
+- `fish-shell:share/completions/mogrify.fish` -- completes `mogrify`, which no image carries
+- `fish-shell:share/completions/mono.fish` -- completes `mono`, which no image carries
+- `fish-shell:share/completions/monodis.fish` -- completes `monodis`, which no image carries
+- `fish-shell:share/completions/monop.fish` -- completes `monop`, which no image carries
+- `fish-shell:share/completions/montage.fish` -- completes `montage`, which no image carries
+- `fish-shell:share/completions/mosh.fish` -- completes `mosh`, which no image carries
+- `fish-shell:share/completions/moss.fish` -- completes `moss`, which no image carries
+- `fish-shell:share/completions/mpc.fish` -- completes `mpc`, which no image carries
+- `fish-shell:share/completions/mplayer.fish` -- completes `mplayer`, which no image carries
+- `fish-shell:share/completions/mpv.fish` -- completes `mpv`, which no image carries
+- `fish-shell:share/completions/msfconsole.fish` -- completes `msfconsole`, which no image carries
+- `fish-shell:share/completions/msfdb.fish` -- completes `msfdb`, which no image carries
+- `fish-shell:share/completions/msfvenom.fish` -- completes `msfvenom`, which no image carries
+- `fish-shell:share/completions/msgfmt.fish` -- completes `msgfmt`, which no image carries
+- `fish-shell:share/completions/mtr.fish` -- completes `mtr`, which no image carries
+- `fish-shell:share/completions/mupdf.fish` -- completes `mupdf`, which no image carries
+- `fish-shell:share/completions/mutt.fish` -- completes `mutt`, which no image carries
+- `fish-shell:share/completions/mvn.fish` -- completes `mvn`, which no image carries
+- `fish-shell:share/completions/mycli.fish` -- completes `mycli`, which no image carries
+- `fish-shell:share/completions/mysql.fish` -- completes `mysql`, which no image carries
+- `fish-shell:share/completions/mysqldump.fish` -- completes `mysqldump`, which no image carries
+- `fish-shell:share/completions/native2ascii.fish` -- completes `native2ascii`, which no image carries
+- `fish-shell:share/completions/navi.fish` -- completes `navi`, which no image carries
+- `fish-shell:share/completions/nc.fish` -- completes `nc`, which no image carries
+- `fish-shell:share/completions/nc.openbsd.fish` -- completes `nc.openbsd`, which no image carries
+- `fish-shell:share/completions/nc.traditional.fish` -- completes `nc.traditional`, which no image carries
+- `fish-shell:share/completions/ncat.fish` -- completes `ncat`, which no image carries
+- `fish-shell:share/completions/ncdu.fish` -- completes `ncdu`, which no image carries
+- `fish-shell:share/completions/netcat.fish` -- completes `netcat`, which no image carries
+- `fish-shell:share/completions/netctl-auto.fish` -- completes `netctl-auto`, which no image carries
+- `fish-shell:share/completions/netctl.fish` -- completes `netctl`, which no image carries
+- `fish-shell:share/completions/nethack.fish` -- completes `nethack`, which no image carries
+- `fish-shell:share/completions/networksetup.fish` -- completes `networksetup`, which no image carries
+- `fish-shell:share/completions/ng.fish` -- completes `ng`, which no image carries
+- `fish-shell:share/completions/ngrok.fish` -- completes `ngrok`, which no image carries
+- `fish-shell:share/completions/ninja.fish` -- completes `ninja`, which no image carries
+- `fish-shell:share/completions/niri.fish` -- completes `niri`, which no image carries
+- `fish-shell:share/completions/nm.fish` -- completes `nm`, which no image carries
+- `fish-shell:share/completions/nmap.fish` -- completes `nmap`, which no image carries
+- `fish-shell:share/completions/node.fish` -- completes `node`, which no image carries
+- `fish-shell:share/completions/nodeenv.fish` -- completes `nodeenv`, which no image carries
+- `fish-shell:share/completions/notify-send.fish` -- completes `notify-send`, which no image carries
+- `fish-shell:share/completions/npm.fish` -- completes `npm`, which no image carries
+- `fish-shell:share/completions/nu.fish` -- completes `nu`, which no image carries
+- `fish-shell:share/completions/nvim.fish` -- completes `nvim`, which no image carries
+- `fish-shell:share/completions/nvme.fish` -- completes `nvme`, which no image carries
+- `fish-shell:share/completions/nvram.fish` -- completes `nvram`, which no image carries
+- `fish-shell:share/completions/objdump.fish` -- completes `objdump`, which no image carries
+- `fish-shell:share/completions/obnam.fish` -- completes `obnam`, which no image carries
+- `fish-shell:share/completions/oc.fish` -- completes `oc`, which no image carries
+- `fish-shell:share/completions/octave.fish` -- completes `octave`, which no image carries
+- `fish-shell:share/completions/oggenc.fish` -- completes `oggenc`, which no image carries
+- `fish-shell:share/completions/oksh.fish` -- completes `oksh`, which no image carries
+- `fish-shell:share/completions/okular.fish` -- completes `okular`, which no image carries
+- `fish-shell:share/completions/ollama.fish` -- completes `ollama`, which no image carries
+- `fish-shell:share/completions/omega.fish` -- completes `omega`, which no image carries
+- `fish-shell:share/completions/op.fish` -- completes `op`, which no image carries
+- `fish-shell:share/completions/opam.fish` -- completes `opam`, which no image carries
+- `fish-shell:share/completions/openocd.fish` -- completes `openocd`, which no image carries
+- `fish-shell:share/completions/opkg.fish` -- completes `opkg`, which no image carries
+- `fish-shell:share/completions/optimus-manager.fish` -- completes `optimus-manager`, which no image carries
+- `fish-shell:share/completions/optipng.fish` -- completes `optipng`, which no image carries
+- `fish-shell:share/completions/osascript.fish` -- completes `osascript`, which no image carries
+- `fish-shell:share/completions/otool.fish` -- completes `otool`, which no image carries
+- `fish-shell:share/completions/ouch.fish` -- completes `ouch`, which no image carries
+- `fish-shell:share/completions/p4.fish` -- completes `p4`, which no image carries
+- `fish-shell:share/completions/pabcnetcclear.fish` -- completes `pabcnetcclear`, which no image carries
+- `fish-shell:share/completions/pacaur.fish` -- completes `pacaur`, which no image carries
+- `fish-shell:share/completions/pacman-color.fish` -- completes `pacman-color`, which no image carries
+- `fish-shell:share/completions/pacman-key.fish` -- completes `pacman-key`, which no image carries
+- `fish-shell:share/completions/pacman.fish` -- completes `pacman`, which no image carries
+- `fish-shell:share/completions/pacmatic.fish` -- completes `pacmatic`, which no image carries
+- `fish-shell:share/completions/pacmd.fish` -- completes `pacmd`, which no image carries
+- `fish-shell:share/completions/pactl.fish` -- completes `pactl`, which no image carries
+- `fish-shell:share/completions/pactree.fish` -- completes `pactree`, which no image carries
+- `fish-shell:share/completions/pandoc.fish` -- completes `pandoc`, which no image carries
+- `fish-shell:share/completions/patch.fish` -- completes `patch`, which no image carries
+- `fish-shell:share/completions/patool.fish` -- completes `patool`, which no image carries
+- `fish-shell:share/completions/pbget.fish` -- completes `pbget`, which no image carries
+- `fish-shell:share/completions/pbpaste.fish` -- completes `pbpaste`, which no image carries
+- `fish-shell:share/completions/pdfelatex.fish` -- completes `pdfelatex`, which no image carries
+- `fish-shell:share/completions/pdfetex.fish` -- completes `pdfetex`, which no image carries
+- `fish-shell:share/completions/pdflatex.fish` -- completes `pdflatex`, which no image carries
+- `fish-shell:share/completions/pdftex.fish` -- completes `pdftex`, which no image carries
+- `fish-shell:share/completions/pdftotext.fish` -- completes `pdftotext`, which no image carries
+- `fish-shell:share/completions/perl.fish` -- completes `perl`, which the image's build takes out with the package tooling, no package that stays needing full Perl
+- `fish-shell:share/completions/pfctl.fish` -- completes `pfctl`, which no image carries
+- `fish-shell:share/completions/pftp.fish` -- completes `pftp`, which no image carries
+- `fish-shell:share/completions/pg_dump.fish` -- completes `pg_dump`, which no image carries
+- `fish-shell:share/completions/pg_dumpall.fish` -- completes `pg_dumpall`, which no image carries
+- `fish-shell:share/completions/pg_restore.fish` -- completes `pg_restore`, which no image carries
+- `fish-shell:share/completions/phpunit.fish` -- completes `phpunit`, which no image carries
+- `fish-shell:share/completions/pine.fish` -- completes `pine`, which no image carries
+- `fish-shell:share/completions/pip.fish` -- completes `pip`, which no image carries
+- `fish-shell:share/completions/pip2.fish` -- completes `pip2`, which no image carries
+- `fish-shell:share/completions/pip3.fish` -- completes `pip3`, which no image carries
+- `fish-shell:share/completions/pipenv.fish` -- completes `pipenv`, which no image carries
+- `fish-shell:share/completions/pix.fish` -- completes `pix`, which no image carries
+- `fish-shell:share/completions/pkg-config.fish` -- completes `pkg-config`, which no image carries
+- `fish-shell:share/completions/pkg.fish` -- completes `pkg`, which no image carries
+- `fish-shell:share/completions/pkg_add.fish` -- completes `pkg_add`, which no image carries
+- `fish-shell:share/completions/pkg_delete.fish` -- completes `pkg_delete`, which no image carries
+- `fish-shell:share/completions/pkg_info.fish` -- completes `pkg_info`, which no image carries
+- `fish-shell:share/completions/pkgadd.fish` -- completes `pkgadd`, which no image carries
+- `fish-shell:share/completions/pkgconf.fish` -- completes `pkgconf`, which no image carries
+- `fish-shell:share/completions/pkgfile.fish` -- completes `pkgfile`, which no image carries
+- `fish-shell:share/completions/pkginfo.fish` -- completes `pkginfo`, which no image carries
+- `fish-shell:share/completions/pkgmk.fish` -- completes `pkgmk`, which no image carries
+- `fish-shell:share/completions/pkgrm.fish` -- completes `pkgrm`, which no image carries
+- `fish-shell:share/completions/pkgutil.fish` -- completes `pkgutil`, which no image carries
+- `fish-shell:share/completions/plutil.fish` -- completes `plutil`, which no image carries
+- `fish-shell:share/completions/pmset.fish` -- completes `pmset`, which no image carries
+- `fish-shell:share/completions/pnpm.fish` -- completes `pnpm`, which no image carries
+- `fish-shell:share/completions/podman.fish` -- completes `podman`, which no image carries
+- `fish-shell:share/completions/port.fish` -- completes `port`, which no image carries
+- `fish-shell:share/completions/portmaster.fish` -- completes `portmaster`, which no image carries
+- `fish-shell:share/completions/ports.fish` -- completes `ports`, which no image carries
+- `fish-shell:share/completions/powerpill.fish` -- completes `powerpill`, which no image carries
+- `fish-shell:share/completions/powershell.fish` -- completes `powershell`, which no image carries
+- `fish-shell:share/completions/pre-commit.fish` -- completes `pre-commit`, which no image carries
+- `fish-shell:share/completions/prek.fish` -- completes `prek`, which no image carries
+- `fish-shell:share/completions/prime-run.fish` -- completes `prime-run`, which no image carries
+- `fish-shell:share/completions/profiles.fish` -- completes `profiles`, which no image carries
+- `fish-shell:share/completions/protontricks-launch.fish` -- completes `protontricks-launch`, which no image carries
+- `fish-shell:share/completions/protontricks.fish` -- completes `protontricks`, which no image carries
+- `fish-shell:share/completions/proxychains.fish` -- completes `proxychains`, which no image carries
+- `fish-shell:share/completions/prt-get.fish` -- completes `prt-get`, which no image carries
+- `fish-shell:share/completions/ps2pdf.fish` -- completes `ps2pdf`, which no image carries
+- `fish-shell:share/completions/ps2pdf12.fish` -- completes `ps2pdf12`, which no image carries
+- `fish-shell:share/completions/ps2pdf13.fish` -- completes `ps2pdf13`, which no image carries
+- `fish-shell:share/completions/ps2pdf14.fish` -- completes `ps2pdf14`, which no image carries
+- `fish-shell:share/completions/ps2pdfwr.fish` -- completes `ps2pdfwr`, which no image carries
+- `fish-shell:share/completions/psql.fish` -- completes `psql`, which no image carries
+- `fish-shell:share/completions/pstack.fish` -- completes `pstack`, which no image carries
+- `fish-shell:share/completions/pstree.fish` -- completes `pstree`, which no image carries
+- `fish-shell:share/completions/pulumi.fish` -- completes `pulumi`, which no image carries
+- `fish-shell:share/completions/pv.fish` -- completes `pv`, which no image carries
+- `fish-shell:share/completions/pwn.fish` -- completes `pwn`, which no image carries
+- `fish-shell:share/completions/pydf.fish` -- completes `pydf`, which no image carries
+- `fish-shell:share/completions/pyenv.fish` -- completes `pyenv`, which no image carries
+- `fish-shell:share/completions/pygmentize.fish` -- completes `pygmentize`, which no image carries
+- `fish-shell:share/completions/python.fish` -- completes `python`, which no image carries
+- `fish-shell:share/completions/python2.fish` -- completes `python2`, which no image carries
+- `fish-shell:share/completions/python3.fish` -- completes `python3`, which no image carries
+- `fish-shell:share/completions/pzstd.fish` -- completes `pzstd`, which no image carries
+- `fish-shell:share/completions/qdbus.fish` -- completes `qdbus`, which no image carries
+- `fish-shell:share/completions/qjs.fish` -- completes `qjs`, which no image carries
+- `fish-shell:share/completions/qjsc.fish` -- completes `qjsc`, which no image carries
+- `fish-shell:share/completions/qmk.fish` -- completes `qmk`, which no image carries
+- `fish-shell:share/completions/qshell.fish` -- completes `qshell`, which no image carries
+- `fish-shell:share/completions/qubes-gpg-client.fish` -- completes `qubes-gpg-client`, which no image carries
+- `fish-shell:share/completions/quilt.fish` -- completes `quilt`, which no image carries
+- `fish-shell:share/completions/rakudo.fish` -- completes `rakudo`, which no image carries
+- `fish-shell:share/completions/ranger.fish` -- completes `ranger`, which no image carries
+- `fish-shell:share/completions/rbenv.fish` -- completes `rbenv`, which no image carries
+- `fish-shell:share/completions/rc-service.fish` -- completes `rc-service`, which no image carries
+- `fish-shell:share/completions/rc-status.fish` -- completes `rc-status`, which no image carries
+- `fish-shell:share/completions/rc-update.fish` -- completes `rc-update`, which no image carries
+- `fish-shell:share/completions/rc.fish` -- completes `rc`, which no image carries
+- `fish-shell:share/completions/rcctl.fish` -- completes `rcctl`, which no image carries
+- `fish-shell:share/completions/rclone.fish` -- completes `rclone`, which no image carries
+- `fish-shell:share/completions/readelf.fish` -- completes `readelf`, which no image carries
+- `fish-shell:share/completions/reflector.fish` -- completes `reflector`, which no image carries
+- `fish-shell:share/completions/reg.fish` -- completes `reg`, which no image carries
+- `fish-shell:share/completions/reject.fish` -- completes `reject`, which no image carries
+- `fish-shell:share/completions/rejmerge.fish` -- completes `rejmerge`, which no image carries
+- `fish-shell:share/completions/rename.fish` -- completes `rename`, which no image carries
+- `fish-shell:share/completions/resolvectl.fish` -- completes `resolvectl`, which no image carries
+- `fish-shell:share/completions/reuse.fish` -- completes `reuse`, which no image carries
+- `fish-shell:share/completions/rex.fish` -- completes `rex`, which no image carries
+- `fish-shell:share/completions/root.fish` -- completes `root`, which no image carries
+- `fish-shell:share/completions/roswell.fish` -- completes `roswell`, which no image carries
+- `fish-shell:share/completions/rpm-ostree.fish` -- completes `rpm-ostree`, which no image carries
+- `fish-shell:share/completions/rpm.fish` -- completes `rpm`, which no image carries
+- `fish-shell:share/completions/rst2html.fish` -- completes `rst2html`, which no image carries
+- `fish-shell:share/completions/rst2html4.fish` -- completes `rst2html4`, which no image carries
+- `fish-shell:share/completions/rst2html5.fish` -- completes `rst2html5`, which no image carries
+- `fish-shell:share/completions/rst2latex.fish` -- completes `rst2latex`, which no image carries
+- `fish-shell:share/completions/rst2man.fish` -- completes `rst2man`, which no image carries
+- `fish-shell:share/completions/rst2odt.fish` -- completes `rst2odt`, which no image carries
+- `fish-shell:share/completions/rst2pseudoxml.fish` -- completes `rst2pseudoxml`, which no image carries
+- `fish-shell:share/completions/rst2s5.fish` -- completes `rst2s5`, which no image carries
+- `fish-shell:share/completions/rst2xetex.fish` -- completes `rst2xetex`, which no image carries
+- `fish-shell:share/completions/rst2xml.fish` -- completes `rst2xml`, which no image carries
+- `fish-shell:share/completions/rstpep2html.fish` -- completes `rstpep2html`, which no image carries
+- `fish-shell:share/completions/rsync.fish` -- completes `rsync`, which no image carries
+- `fish-shell:share/completions/ruby-build.fish` -- completes `ruby-build`, which no image carries
+- `fish-shell:share/completions/ruby.fish` -- completes `ruby`, which no image carries
+- `fish-shell:share/completions/ruff.fish` -- completes `ruff`, which no image carries
+- `fish-shell:share/completions/rumdl.fish` -- completes `rumdl`, which no image carries
+- `fish-shell:share/completions/rustc.fish` -- completes `rustc`, which no image carries
+- `fish-shell:share/completions/rustup.fish` -- completes `rustup`, which no image carries
+- `fish-shell:share/completions/s3cmd.fish` -- completes `s3cmd`, which no image carries
+- `fish-shell:share/completions/sad.fish` -- completes `sad`, which no image carries
+- `fish-shell:share/completions/sass-convert.fish` -- completes `sass-convert`, which no image carries
+- `fish-shell:share/completions/sass.fish` -- completes `sass`, which no image carries
+- `fish-shell:share/completions/sbcl.fish` -- completes `sbcl`, which no image carries
+- `fish-shell:share/completions/sbt.fish` -- completes `sbt`, which no image carries
+- `fish-shell:share/completions/scanimage.fish` -- completes `scanimage`, which no image carries
+- `fish-shell:share/completions/schtasks.fish` -- completes `schtasks`, which no image carries
+- `fish-shell:share/completions/scons.fish` -- completes `scons`, which no image carries
+- `fish-shell:share/completions/screen.fish` -- completes `screen`, which no image carries
+- `fish-shell:share/completions/screencapture.fish` -- completes `screencapture`, which no image carries
+- `fish-shell:share/completions/scrot.fish` -- completes `scrot`, which no image carries
+- `fish-shell:share/completions/scrypt.fish` -- completes `scrypt`, which no image carries
+- `fish-shell:share/completions/scss.fish` -- completes `scss`, which no image carries
+- `fish-shell:share/completions/scutil.fish` -- completes `scutil`, which no image carries
+- `fish-shell:share/completions/searchsploit.fish` -- completes `searchsploit`, which no image carries
+- `fish-shell:share/completions/security.fish` -- completes `security`, which no image carries
+- `fish-shell:share/completions/serve.fish` -- completes `serve`, which no image carries
+- `fish-shell:share/completions/setfacl.fish` -- completes `setfacl`, which no image carries
+- `fish-shell:share/completions/setx.fish` -- completes `setx`, which no image carries
+- `fish-shell:share/completions/setxkbmap.fish` -- completes `setxkbmap`, which no image carries
+- `fish-shell:share/completions/sfdx.fish` -- completes `sfdx`, which no image carries
+- `fish-shell:share/completions/shortcuts.fish` -- completes `shortcuts`, which no image carries
+- `fish-shell:share/completions/signify.fish` -- completes `signify`, which no image carries
+- `fish-shell:share/completions/sips.fish` -- completes `sips`, which no image carries
+- `fish-shell:share/completions/skaffold.fish` -- completes `skaffold`, which no image carries
+- `fish-shell:share/completions/smerge.fish` -- completes `smerge`, which no image carries
+- `fish-shell:share/completions/snap.fish` -- completes `snap`, which no image carries
+- `fish-shell:share/completions/softwareupdate.fish` -- completes `softwareupdate`, which no image carries
+- `fish-shell:share/completions/sops.fish` -- completes `sops`, which no image carries
+- `fish-shell:share/completions/spago.fish` -- completes `spago`, which no image carries
+- `fish-shell:share/completions/spctl.fish` -- completes `spctl`, which no image carries
+- `fish-shell:share/completions/speedtest-cli.fish` -- completes `speedtest-cli`, which no image carries
+- `fish-shell:share/completions/speedtest.fish` -- completes `speedtest`, which no image carries
+- `fish-shell:share/completions/sphinx-apidoc.fish` -- completes `sphinx-apidoc`, which no image carries
+- `fish-shell:share/completions/sphinx-autogen.fish` -- completes `sphinx-autogen`, which no image carries
+- `fish-shell:share/completions/sphinx-build.fish` -- completes `sphinx-build`, which no image carries
+- `fish-shell:share/completions/sphinx-quickstart.fish` -- completes `sphinx-quickstart`, which no image carries
+- `fish-shell:share/completions/sqlsharp.fish` -- completes `sqlsharp`, which no image carries
+- `fish-shell:share/completions/src.fish` -- completes `src`, which no image carries
+- `fish-shell:share/completions/sshfs.fish` -- completes `sshfs`, which no image carries
+- `fish-shell:share/completions/stack.fish` -- completes `stack`, which no image carries
+- `fish-shell:share/completions/stackit.fish` -- completes `stackit`, which no image carries
+- `fish-shell:share/completions/starship.fish` -- completes `starship`, which no image carries
+- `fish-shell:share/completions/stow.fish` -- completes `stow`, which no image carries
+- `fish-shell:share/completions/strace.fish` -- completes `strace`, which no image carries
+- `fish-shell:share/completions/stream.fish` -- completes `stream`, which no image carries
+- `fish-shell:share/completions/subfinder.fish` -- completes `subfinder`, which no image carries
+- `fish-shell:share/completions/subl.fish` -- completes `subl`, which no image carries
+- `fish-shell:share/completions/sudo-rs.fish` -- completes `sudo-rs`, which no image carries
+- `fish-shell:share/completions/sudo.fish` -- completes `sudo`, which no image carries
+- `fish-shell:share/completions/sv.fish` -- completes `sv`, which no image carries
+- `fish-shell:share/completions/svn.fish` -- completes `svn`, which no image carries
+- `fish-shell:share/completions/sylpheed.fish` -- completes `sylpheed`, which no image carries
+- `fish-shell:share/completions/synclient.fish` -- completes `synclient`, which no image carries
+- `fish-shell:share/completions/sysadminctl.fish` -- completes `sysadminctl`, which no image carries
+- `fish-shell:share/completions/sysbench.fish` -- completes `sysbench`, which no image carries
+- `fish-shell:share/completions/system_profiler.fish` -- completes `system_profiler`, which no image carries
+- `fish-shell:share/completions/systemd-cryptenroll.fish` -- completes `systemd-cryptenroll`, which no image carries
+- `fish-shell:share/completions/systemd-nspawn.fish` -- completes `systemd-nspawn`, which no image carries
+- `fish-shell:share/completions/systemsetup.fish` -- completes `systemsetup`, which no image carries
+- `fish-shell:share/completions/t-rec.fish` -- completes `t-rec`, which no image carries
+- `fish-shell:share/completions/tailscale.fish` -- completes `tailscale`, which no image carries
+- `fish-shell:share/completions/tcpdump.fish` -- completes `tcpdump`, which no image carries
+- `fish-shell:share/completions/tcsh.fish` -- completes `tcsh`, which no image carries
+- `fish-shell:share/completions/telnet.fish` -- completes `telnet`, which no image carries
+- `fish-shell:share/completions/termite.fish` -- completes `termite`, which no image carries
+- `fish-shell:share/completions/terraform.fish` -- completes `terraform`, which no image carries
+- `fish-shell:share/completions/test-spice.fish` -- completes `test-spice`, which no image carries
+- `fish-shell:share/completions/tex-fmt.fish` -- completes `tex-fmt`, which no image carries
+- `fish-shell:share/completions/tex.fish` -- completes `tex`, which no image carries
+- `fish-shell:share/completions/tflint.fish` -- completes `tflint`, which no image carries
+- `fish-shell:share/completions/tig.fish` -- completes `tig`, which no image carries
+- `fish-shell:share/completions/tmutil.fish` -- completes `tmutil`, which no image carries
+- `fish-shell:share/completions/tmux.fish` -- completes `tmux`, which no image carries
+- `fish-shell:share/completions/tmuxinator.fish` -- completes `tmuxinator`, which no image carries
+- `fish-shell:share/completions/tmuxp.fish` -- completes `tmuxp`, which no image carries
+- `fish-shell:share/completions/tofu.fish` -- completes `tofu`, which no image carries
+- `fish-shell:share/completions/tokei.fish` -- completes `tokei`, which no image carries
+- `fish-shell:share/completions/toot.fish` -- completes `toot`, which no image carries
+- `fish-shell:share/completions/topgrade.fish` -- completes `topgrade`, which no image carries
+- `fish-shell:share/completions/totem.fish` -- completes `totem`, which no image carries
+- `fish-shell:share/completions/tox.fish` -- completes `tox`, which no image carries
+- `fish-shell:share/completions/tracepath.fish` -- completes `tracepath`, which no image carries
+- `fish-shell:share/completions/traceroute.fish` -- completes `traceroute`, which no image carries
+- `fish-shell:share/completions/transmission-remote.fish` -- completes `transmission-remote`, which no image carries
+- `fish-shell:share/completions/trash-empty.fish` -- completes `trash-empty`, which no image carries
+- `fish-shell:share/completions/trash-list.fish` -- completes `trash-list`, which no image carries
+- `fish-shell:share/completions/trash-put.fish` -- completes `trash-put`, which no image carries
+- `fish-shell:share/completions/trash-restore.fish` -- completes `trash-restore`, which no image carries
+- `fish-shell:share/completions/trash.fish` -- completes `trash`, which no image carries
+- `fish-shell:share/completions/travis.fish` -- completes `travis`, which no image carries
+- `fish-shell:share/completions/tree.fish` -- completes `tree`, which no image carries
+- `fish-shell:share/completions/tsc.fish` -- completes `tsc`, which no image carries
+- `fish-shell:share/completions/tshark.fish` -- completes `tshark`, which no image carries
+- `fish-shell:share/completions/ttx.fish` -- completes `ttx`, which no image carries
+- `fish-shell:share/completions/tuned-adm.fish` -- completes `tuned-adm`, which no image carries
+- `fish-shell:share/completions/typst.fish` -- completes `typst`, which no image carries
+- `fish-shell:share/completions/udevil.fish` -- completes `udevil`, which no image carries
+- `fish-shell:share/completions/udisksctl.fish` -- completes `udisksctl`, which no image carries
+- `fish-shell:share/completions/unblob.fish` -- completes `unblob`, which no image carries
+- `fish-shell:share/completions/unbuffer.fish` -- completes `unbuffer`, which no image carries
+- `fish-shell:share/completions/unlz4.fish` -- completes `unlz4`, which no image carries
+- `fish-shell:share/completions/unrar.fish` -- completes `unrar`, which no image carries
+- `fish-shell:share/completions/unzip.fish` -- completes `unzip`, which no image carries
+- `fish-shell:share/completions/unzstd.fish` -- completes `unzstd`, which no image carries
+- `fish-shell:share/completions/update-eix-remote.fish` -- completes `update-eix-remote`, which no image carries
+- `fish-shell:share/completions/update-eix.fish` -- completes `update-eix`, which no image carries
+- `fish-shell:share/completions/usbip.fish` -- completes `usbip`, which no image carries
+- `fish-shell:share/completions/userdbctl.fish` -- completes `userdbctl`, which no image carries
+- `fish-shell:share/completions/uv.fish` -- completes `uv`, which no image carries
+- `fish-shell:share/completions/uvx.fish` -- completes `uvx`, which no image carries
+- `fish-shell:share/completions/vagrant.fish` -- completes `vagrant`, which no image carries
+- `fish-shell:share/completions/valgrind.fish` -- completes `valgrind`, which no image carries
+- `fish-shell:share/completions/validate-spice.fish` -- completes `validate-spice`, which no image carries
+- `fish-shell:share/completions/vbc.fish` -- completes `vbc`, which no image carries
+- `fish-shell:share/completions/vi.fish` -- completes `vi`, which no image carries
+- `fish-shell:share/completions/vim-addons.fish` -- completes `vim-addons`, which no image carries
+- `fish-shell:share/completions/vim.fish` -- completes `vim`, which no image carries
+- `fish-shell:share/completions/vimdiff.fish` -- completes `vimdiff`, which no image carries
+- `fish-shell:share/completions/vips.fish` -- completes `vips`, which no image carries
+- `fish-shell:share/completions/virsh.fish` -- completes `virsh`, which no image carries
+- `fish-shell:share/completions/vmctl.fish` -- completes `vmctl`, which no image carries
+- `fish-shell:share/completions/volta.fish` -- completes `volta`, which no image carries
+- `fish-shell:share/completions/wajig.fish` -- completes `wajig`, which no image carries
+- `fish-shell:share/completions/warp-cli.fish` -- completes `warp-cli`, which no image carries
+- `fish-shell:share/completions/watchexec.fish` -- completes `watchexec`, which no image carries
+- `fish-shell:share/completions/waydroid.fish` -- completes `waydroid`, which no image carries
+- `fish-shell:share/completions/web-ext.fish` -- completes `web-ext`, which no image carries
+- `fish-shell:share/completions/wesnoth.fish` -- completes `wesnoth`, which no image carries
+- `fish-shell:share/completions/wg-quick.fish` -- completes `wg-quick`, which no image carries
+- `fish-shell:share/completions/wg.fish` -- completes `wg`, which no image carries
+- `fish-shell:share/completions/wget.fish` -- completes `wget`, which no image carries
+- `fish-shell:share/completions/whatis.fish` -- completes `whatis`; no image carries manual pages (D-20261227-2253-5)
+- `fish-shell:share/completions/wicd-cli.fish` -- completes `wicd-cli`, which no image carries
+- `fish-shell:share/completions/wicd-client.fish` -- completes `wicd-client`, which no image carries
+- `fish-shell:share/completions/wicd-gtk.fish` -- completes `wicd-gtk`, which no image carries
+- `fish-shell:share/completions/windscribe.fish` -- completes `windscribe`, which no image carries
+- `fish-shell:share/completions/wine.fish` -- completes `wine`, which no image carries
+- `fish-shell:share/completions/wineboot.fish` -- completes `wineboot`, which no image carries
+- `fish-shell:share/completions/winemaker.fish` -- completes `winemaker`, which no image carries
+- `fish-shell:share/completions/winetricks.fish` -- completes `winetricks`, which no image carries
+- `fish-shell:share/completions/wireshark.fish` -- completes `wireshark`, which no image carries
+- `fish-shell:share/completions/wish.fish` -- completes `wish`, which no image carries
+- `fish-shell:share/completions/wlr-randr.fish` -- completes `wlr-randr`, which no image carries
+- `fish-shell:share/completions/wslpath.fish` -- completes `wslpath`, which no image carries
+- `fish-shell:share/completions/wvdial.fish` -- completes `wvdial`, which no image carries
+- `fish-shell:share/completions/xbps-alternatives.fish` -- completes `xbps-alternatives`, which no image carries
+- `fish-shell:share/completions/xbps-checkvers.fish` -- completes `xbps-checkvers`, which no image carries
+- `fish-shell:share/completions/xbps-create.fish` -- completes `xbps-create`, which no image carries
+- `fish-shell:share/completions/xbps-dgraph.fish` -- completes `xbps-dgraph`, which no image carries
+- `fish-shell:share/completions/xbps-digest.fish` -- completes `xbps-digest`, which no image carries
+- `fish-shell:share/completions/xbps-fbulk.fish` -- completes `xbps-fbulk`, which no image carries
+- `fish-shell:share/completions/xbps-fetch.fish` -- completes `xbps-fetch`, which no image carries
+- `fish-shell:share/completions/xbps-install.fish` -- completes `xbps-install`, which no image carries
+- `fish-shell:share/completions/xbps-pkgdb.fish` -- completes `xbps-pkgdb`, which no image carries
+- `fish-shell:share/completions/xbps-query.fish` -- completes `xbps-query`, which no image carries
+- `fish-shell:share/completions/xbps-reconfigure.fish` -- completes `xbps-reconfigure`, which no image carries
+- `fish-shell:share/completions/xbps-remove.fish` -- completes `xbps-remove`, which no image carries
+- `fish-shell:share/completions/xbps-rindex.fish` -- completes `xbps-rindex`, which no image carries
+- `fish-shell:share/completions/xbps-uchroot.fish` -- completes `xbps-uchroot`, which no image carries
+- `fish-shell:share/completions/xbps-uhelper.fish` -- completes `xbps-uhelper`, which no image carries
+- `fish-shell:share/completions/xclip.fish` -- completes `xclip`, which no image carries
+- `fish-shell:share/completions/xcodes.fish` -- completes `xcodes`, which no image carries
+- `fish-shell:share/completions/xdvi.fish` -- completes `xdvi`, which no image carries
+- `fish-shell:share/completions/xed.fish` -- completes `xed`, which no image carries
+- `fish-shell:share/completions/xelatex.fish` -- completes `xelatex`, which no image carries
+- `fish-shell:share/completions/xgettext.fish` -- completes `xgettext`, which no image carries
+- `fish-shell:share/completions/xinput.fish` -- completes `xinput`, which no image carries
+- `fish-shell:share/completions/xmms.fish` -- completes `xmms`, which no image carries
+- `fish-shell:share/completions/xonsh.fish` -- completes `xonsh`, which no image carries
+- `fish-shell:share/completions/xpdf.fish` -- completes `xpdf`, which no image carries
+- `fish-shell:share/completions/xplayer.fish` -- completes `xplayer`, which no image carries
+- `fish-shell:share/completions/xrandr.fish` -- completes `xrandr`, which no image carries
+- `fish-shell:share/completions/xrdb.fish` -- completes `xrdb`, which no image carries
+- `fish-shell:share/completions/xreader.fish` -- completes `xreader`, which no image carries
+- `fish-shell:share/completions/xsel.fish` -- completes `xsel`, which no image carries
+- `fish-shell:share/completions/xsp.fish` -- completes `xsp`, which no image carries
+- `fish-shell:share/completions/xsv.fish` -- completes `xsv`, which no image carries
+- `fish-shell:share/completions/xterm.fish` -- completes `xterm`, which no image carries
+- `fish-shell:share/completions/xviewer.fish` -- completes `xviewer`, which no image carries
+- `fish-shell:share/completions/xxd.fish` -- completes `xxd`, which no image carries
+- `fish-shell:share/completions/xxh128sum.fish` -- completes `xxh128sum`, which no image carries
+- `fish-shell:share/completions/xxh32sum.fish` -- completes `xxh32sum`, which no image carries
+- `fish-shell:share/completions/xxh64sum.fish` -- completes `xxh64sum`, which no image carries
+- `fish-shell:share/completions/xxhsum.fish` -- completes `xxhsum`, which no image carries
+- `fish-shell:share/completions/xz.fish` -- completes `xz`, which no image carries
+- `fish-shell:share/completions/yadm.fish` -- completes `yadm`, which no image carries
+- `fish-shell:share/completions/yajsv.fish` -- completes `yajsv`, which no image carries
+- `fish-shell:share/completions/yaourt.fish` -- completes `yaourt`, which no image carries
+- `fish-shell:share/completions/yarn.fish` -- completes `yarn`, which no image carries
+- `fish-shell:share/completions/yash.fish` -- completes `yash`, which no image carries
+- `fish-shell:share/completions/yast2.fish` -- completes `yast2`, which no image carries
+- `fish-shell:share/completions/ykman.fish` -- completes `ykman`, which no image carries
+- `fish-shell:share/completions/yo.fish` -- completes `yo`, which no image carries
+- `fish-shell:share/completions/yubico-piv-tool.fish` -- completes `yubico-piv-tool`, which no image carries
+- `fish-shell:share/completions/yum.fish` -- completes `yum`, which no image carries
+- `fish-shell:share/completions/zabbix_agent2.fish` -- completes `zabbix_agent2`, which no image carries
+- `fish-shell:share/completions/zabbix_agentd.fish` -- completes `zabbix_agentd`, which no image carries
+- `fish-shell:share/completions/zabbix_get.fish` -- completes `zabbix_get`, which no image carries
+- `fish-shell:share/completions/zabbix_js.fish` -- completes `zabbix_js`, which no image carries
+- `fish-shell:share/completions/zabbix_proxy.fish` -- completes `zabbix_proxy`, which no image carries
+- `fish-shell:share/completions/zabbix_sender.fish` -- completes `zabbix_sender`, which no image carries
+- `fish-shell:share/completions/zabbix_server.fish` -- completes `zabbix_server`, which no image carries
+- `fish-shell:share/completions/zabbix_web_service.fish` -- completes `zabbix_web_service`, which no image carries
+- `fish-shell:share/completions/zed-preview.fish` -- completes `zed-preview`, which no image carries
+- `fish-shell:share/completions/zed.fish` -- completes the Zed editor, which no image carries
+- `fish-shell:share/completions/zef.fish` -- completes `zef`, which no image carries
+- `fish-shell:share/completions/zellij.fish` -- completes `zellij`, which no image carries
+- `fish-shell:share/completions/zig.fish` -- completes `zig`, which no image carries
+- `fish-shell:share/completions/zip.fish` -- completes `zip`, which no image carries
+- `fish-shell:share/completions/zizmor.fish` -- completes `zizmor`, which no image carries
+- `fish-shell:share/completions/zopfli.fish` -- completes `zopfli`, which no image carries
+- `fish-shell:share/completions/zopflipng.fish` -- completes `zopflipng`, which no image carries
+- `fish-shell:share/completions/zpaq.fish` -- completes `zpaq`, which no image carries
+- `fish-shell:share/completions/zstd.fish` -- completes `zstd`, which no image carries
+- `fish-shell:share/completions/zstdcat.fish` -- completes `zstdcat`, which no image carries
+- `fish-shell:share/completions/zstdgrep.fish` -- completes `zstdgrep`, which no image carries
+- `fish-shell:share/completions/zstdless.fish` -- completes `zstdless`, which no image carries
+- `fish-shell:share/completions/zstdmt.fish` -- completes `zstdmt`, which no image carries
+- `fish-shell:share/completions/zypper.fish` -- completes `zypper`, which no image carries
+- `fish-shell:share/functions/N_.fish` -- gettext's marker, deprecated upstream: what the Shell prints is English (D-20261227-1936-3)
+- `fish-shell:share/functions/__fish_any_arg_in.fish` -- a helper of completions not taken (`git`)
+- `fish-shell:share/functions/__fish_anypython.fish` -- a helper of completions not taken (`bower`, `cargo`, `composer` and 4 more) and of the web configuration, which is cut
+- `fish-shell:share/functions/__fish_apropos.fish` -- reads manual pages, which no image carries (D-20261227-2253-5)
+- `fish-shell:share/functions/__fish_argcomplete_complete.fish` -- a helper of completions not taken (`az`, `gcloud`, `gsutil` and 2 more)
+- `fish-shell:share/functions/__fish_cache_put.fish` -- a helper of functions not taken
+- `fish-shell:share/functions/__fish_cache_sourced_completions.fish` -- a helper of completions not taken (`container`, `fish-lsp`, `flux` and 9 more)
+- `fish-shell:share/functions/__fish_cached.fish` -- a helper of completions not taken (`flatpak`, `winetricks`)
+- `fish-shell:share/functions/__fish_cancel_commandline.fish` -- called by nothing the Shell ships
+- `fish-shell:share/functions/__fish_cmd__complete_args.fish` -- a helper of completions not taken (`cmd`, `wine`)
+- `fish-shell:share/functions/__fish_commandline_is_singlequoted.fish` -- deprecated upstream, and called by nothing the Shell ships
+- `fish-shell:share/functions/__fish_complete_atool_archive_contents.fish` -- a helper of completions not taken (`acat`, `als`, `aunpack`)
+- `fish-shell:share/functions/__fish_complete_bittorrent.fish` -- a helper of completions not taken (`btdownloadcurses.py`, `btdownloadheadless.py`)
+- `fish-shell:share/functions/__fish_complete_clang.fish` -- a helper of completions not taken (`clang++`, `clang`, `zig`)
+- `fish-shell:share/functions/__fish_complete_docutils.fish` -- a helper of completions not taken (`rst2html`, `rst2html5`, `rst2latex` and 6 more)
+- `fish-shell:share/functions/__fish_complete_freedesktop_icons.fish` -- a helper of completions not taken (`notify-send`)
+- `fish-shell:share/functions/__fish_complete_ftp.fish` -- a helper of completions not taken (`ftp`, `pftp`)
+- `fish-shell:share/functions/__fish_complete_gpg.fish` -- a helper of completions not taken (`gpg`, `gpg1`, `gpg2`)
+- `fish-shell:share/functions/__fish_complete_gpg_key_id.fish` -- a helper of completions not taken (`git`)
+- `fish-shell:share/functions/__fish_complete_gpg_user_id.fish` -- a helper of functions not taken
+- `fish-shell:share/functions/__fish_complete_lpr.fish` -- a helper of completions not taken (`accept`, `cancel`, `cupsaccept` and 12 more)
+- `fish-shell:share/functions/__fish_complete_lpr_option.fish` -- a helper of completions not taken (`lpadmin`, `lpoptions`)
+- `fish-shell:share/functions/__fish_complete_magick.fish` -- a helper of completions not taken (`convert`, `magick`)
+- `fish-shell:share/functions/__fish_complete_magick_options.fish` -- a helper of functions not taken
+- `fish-shell:share/functions/__fish_complete_man.fish` -- reads manual pages, which no image carries (D-20261227-2253-5)
+- `fish-shell:share/functions/__fish_complete_mysql.fish` -- a helper of completions not taken (`mysql`, `mysqldump`)
+- `fish-shell:share/functions/__fish_complete_netcat.fish` -- a helper of completions not taken (`nc`, `nc.openbsd`, `nc.traditional` and 1 more)
+- `fish-shell:share/functions/__fish_complete_pg_database.fish` -- a helper of completions not taken (`createdb`, `dropdb`, `pg_dump` and 3 more)
+- `fish-shell:share/functions/__fish_complete_pg_user.fish` -- a helper of completions not taken (`createdb`, `dropdb`, `pg_dump` and 3 more)
+- `fish-shell:share/functions/__fish_complete_sudo.fish` -- a helper of completions not taken (`sudo-rs`, `sudo`)
+- `fish-shell:share/functions/__fish_complete_wireshark.fish` -- a helper of completions not taken (`dumpcap`, `tshark`, `wireshark`)
+- `fish-shell:share/functions/__fish_concat_completions.fish` -- a helper of completions not taken (`cargo`, `rustc`)
+- `fish-shell:share/functions/__fish_crux_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_describe_command.fish` -- reads manual pages, which no image carries (D-20261227-2253-5)
+- `fish-shell:share/functions/__fish_first_token.fish` -- a helper of completions not taken (`unzip`)
+- `fish-shell:share/functions/__fish_git_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/__fish_hg_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/__fish_is_git_repository.fish` -- a helper of completions not taken (`climate`)
+- `fish-shell:share/functions/__fish_is_switch.fish` -- a helper of completions not taken (`cargo`, `npm`, `yarn`)
+- `fish-shell:share/functions/__fish_make_cache_dir.fish` -- a helper of completions not taken (`ant`, `gradle`)
+- `fish-shell:share/functions/__fish_man1_pages.fish` -- reads manual pages, which no image carries (D-20261227-1912-7)
+- `fish-shell:share/functions/__fish_man_page.fish` -- reads manual pages, which no image carries (D-20261227-2253-5)
+- `fish-shell:share/functions/__fish_npm_helper.fish` -- a helper of completions not taken (`npm`, `yarn`)
+- `fish-shell:share/functions/__fish_parent_directories.fish` -- a helper of functions not taken
+- `fish-shell:share/functions/__fish_prepend_sudo.fish` -- deprecated upstream, and called by nothing the Shell ships
+- `fish-shell:share/functions/__fish_print_VBox_vms.fish` -- a helper of completions not taken (`VBoxHeadless`, `VBoxSDL`)
+- `fish-shell:share/functions/__fish_print_apt_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_debian_apache_confs.fish` -- a helper of completions not taken (`a2disconf`, `a2enconf`)
+- `fish-shell:share/functions/__fish_print_debian_apache_mods.fish` -- a helper of completions not taken (`a2dismod`, `a2enmod`)
+- `fish-shell:share/functions/__fish_print_debian_apache_sites.fish` -- a helper of completions not taken (`a2dissite`, `a2ensite`)
+- `fish-shell:share/functions/__fish_print_eopkg_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_gpg_algo.fish` -- a helper of functions not taken
+- `fish-shell:share/functions/__fish_print_lpr_options.fish` -- a helper of completions not taken (`lpadmin`, `lpoptions`)
+- `fish-shell:share/functions/__fish_print_lpr_printers.fish` -- a helper of completions not taken (`lp`, `lpoptions`, `lpstat`)
+- `fish-shell:share/functions/__fish_print_opkg_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_pacman_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_pacman_repos.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_pkg_add_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_pkg_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_port_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_portage_available_pkgs.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_portage_installed_pkgs.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_portage_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_portage_repository_paths.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_rpm_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_svn_rev.fish` -- a helper of completions not taken (`svn`) and of the version-control prompts, which are cut
+- `fish-shell:share/functions/__fish_print_windows_drives.fish` -- a helper of completions not taken (`cleanmgr`)
+- `fish-shell:share/functions/__fish_print_windows_users.fish` -- a helper of completions not taken (`cmdkey`, `schtasks`, `setx`)
+- `fish-shell:share/functions/__fish_print_xbps_packages.fish` -- lists the packages of a package manager no image carries
+- `fish-shell:share/functions/__fish_print_xwindows.fish` -- a helper of completions not taken (`animate`, `display`, `import`)
+- `fish-shell:share/functions/__fish_protontricks_complete_appid.fish` -- a helper of completions not taken (`protontricks-launch`, `protontricks`)
+- `fish-shell:share/functions/__fish_pwd.fish` -- deprecated upstream, and called by nothing the Shell ships
+- `fish-shell:share/functions/__fish_reg__complete_keys.fish` -- a helper of completions not taken (`wine`)
+- `fish-shell:share/functions/__fish_should_complete_switches.fish` -- a helper of completions not taken (`bower`, `clang++`, `clang` and 3 more)
+- `fish-shell:share/functions/__fish_svn_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/__fish_systemd_machine_images.fish` -- a helper of completions not taken (`machinectl`)
+- `fish-shell:share/functions/__fish_theme_export_for_webconfig.fish` -- the web configuration's: a local web server and CVE-2014-2914's surface, cut
+- `fish-shell:share/functions/__fish_tried_to_embed_manpages.fish` -- reads manual pages, which no image carries (D-20261227-1912-7)
+- `fish-shell:share/functions/__fish_vcs_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/__fish_webconfig_update_color_hook.fish` -- the web configuration's: a local web server and CVE-2014-2914's surface, cut
+- `fish-shell:share/functions/__fish_whatis.fish` -- reads manual pages, which no image carries (D-20261227-2253-5)
+- `fish-shell:share/functions/__fish_whatis_current_token.fish` -- reads manual pages, which no image carries (D-20261227-2253-5)
+- `fish-shell:share/functions/__terlar_git_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_darcs_prompt.fish` -- a version-control prompt: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_fossil_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_git_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_hg_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_in_macos_terminal.fish` -- tells macOS's Terminal; atomos runs on Linux alone
+- `fish-shell:share/functions/fish_jj_prompt.fish` -- a version-control prompt: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_print_git_action.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_print_hg_root.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_svn_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/fish_update_completions.fish` -- makes completions from manual pages with Python, and no image carries manual pages (D-20261227-1912-7)
+- `fish-shell:share/functions/fish_vcs_prompt.fish` -- a version-control prompt or a helper of one: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/functions/man.fish` -- reads manual pages, which no image carries (D-20261227-1912-7)
 - `fish-shell:share/tools/` -- the web configuration and the completions made from manual pages, both Python
 - `fish-shell:src/localization/` -- the message look-up; what a command prints is English (D-20261227-1936-3)
 - `fish-shell:src/portable_atomic.rs` -- atomics for targets without 64-bit atomics; atomos has one target
@@ -1041,19 +2040,37 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:doc_src/cmds/string-length.rst` -> `doc_src/cmds/string-length.rst` -- `--visible` counts a terminal multiplexer's passthrough as drawing nothing: the prompt's width is measured so (`src/screen/prompt.rs`)
 - `fish-shell:etc/config.fish` -> `etc/config.fish` -- unchanged, digest `310946a9dc15c93b55a23781d840cf05455aea24e5cb8e21b7f7fd768df0fd7a`
 - `fish-shell:share/` -> `share/` -- unchanged, digest `b83afbd0cb8618e5515bb005ea38997a259306d395d54e9a20bc7ec0fab98eb9`
+- `fish-shell:share/completions/busctl.fish` -> `share/completions/busctl.fish` -- the options with no short form declared by their long name alone: no letter beyond ASCII stands in for a short one (C-LANGUAGE-1)
 - `fish-shell:share/completions/fish.fish` -> `share/completions/aosh.fish` -- the program completed is `aosh`: the Shell's executable is `aosh` (D-20261223-0426)
-- `fish-shell:share/completions/fish_config.fish` -> `share/completions/fish_config.fish` -- no web configuration's subcommands: the web configuration, a local web server and CVE-2014-2914's surface, is cut
-- `fish-shell:share/completions/status.fish` -> `share/completions/status.fish` -- no `status language`: every message is English (D-20261227-1936-3)
-- `fish-shell:share/config.fish` -> `share/config.fish` -- no build-process directories and no completions made from manual pages: atomos's layout names the directories, and an image carries no manual pages (D-20261227-1912-7)
-- `fish-shell:share/functions/__fish_complete_man.fish` -> `share/functions/__fish_complete_man.fish` -- no manual pages listed: an image carries no manual pages (D-20261227-1912-7)
+- `fish-shell:share/completions/fish_config.fish` -> `share/completions/fish_config.fish` -- no web configuration's subcommands: the web configuration, a local web server and CVE-2014-2914's surface, is cut; a prompt is saved to `~/.config/aosh`, the Shell's own place (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/fish_delta.fish` -> `share/completions/fish_delta.fish` -- the description names aosh's defaults: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/funced.fish` -> `share/completions/funced.fish` -- the description names aosh: the program is aosh, and says so in every message (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/function.fish` -> `share/completions/function.fish` -- the descriptions name aosh: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/pidof.fish` -> `share/completions/pidof.fish` -- the description names aosh: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/read.fish` -> `share/completions/read.fish` -- the description names aosh: the program is aosh, and says so in every message (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/set.fish` -> `share/completions/set.fish` -- the descriptions name aosh: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/completions/status.fish` -> `share/completions/status.fish` -- no `status language`, the descriptions name aosh, and `get-file` and `list-files` are described as reading the data directory: every message is English (D-20261227-1936-3), the program is aosh (ruling 7 of the Shell's line), and nothing of `share/` is embedded in it
+- `fish-shell:share/completions/zfs.fish` -> `share/completions/zfs.fish` -- a description rewritten in English: every text is English (C-LANGUAGE-1)
+- `fish-shell:share/completions/zpool.fish` -> `share/completions/zpool.fish` -- a comment rewritten in English: every text is English (C-LANGUAGE-1)
+- `fish-shell:share/config.fish` -> `share/config.fish` -- no build-process directories and no completions made from manual pages: atomos's layout names the directories, and an image carries no manual pages (D-20261227-1912-7); the vendor directories are `aosh` below each data directory, the Shell's own places (ruling 7 of the Shell's line); a relative or empty entry of `XDG_DATA_DIRS` names none: the XDG Base Directory specification ignores it, and it would name a directory below whichever one is current (security review S2's S2-07); nothing of macOS's is set up: atomos runs on Linux alone
 - `fish-shell:share/functions/__fish_config_interactive.fish` -> `share/functions/__fish_config_interactive.fish` -- no completions made from manual pages and no web configuration: both are cut, as `## Not taken` says
 - `fish-shell:share/functions/__fish_data_with_directory.fish` -> `share/functions/__fish_data_with_directory.fish` -- the command given the directory itself: the language's files are on disk in `$__fish_data_dir`, not embedded
+- `fish-shell:share/functions/__fish_default_command_not_found_handler.fish` -> `share/functions/__fish_default_command_not_found_handler.fish` -- the message names aosh: the program is aosh, and says so in every message (ruling 7 of the Shell's line)
+- `fish-shell:share/functions/__fish_no_arguments.fish` -> `share/functions/__fish_no_arguments.fish` -- the description names aosh: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/functions/__fish_shared_key_bindings.fish` -> `share/functions/__fish_shared_key_bindings.fish` -- no bindings that read manual pages (f1, alt-h, alt-w): no image carries them (D-20261227-2253-5)
+- `fish-shell:share/functions/__fish_systemctl.fish` -> `share/functions/__fish_systemctl.fish` -- the options with no short form declared by their long name alone: no letter beyond ASCII stands in for a short one (C-LANGUAGE-1)
+- `fish-shell:share/functions/__fish_theme_freeze.fish` -> `share/functions/__fish_theme_freeze.fish` -- the file it writes names `~/.config/aosh` and no web configuration, manual page or release notes, and its message names aosh: the Shell's configuration is its own place, those three are not taken, and the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/functions/__fish_theme_migrate.fish` -> `share/functions/__fish_theme_migrate.fish` -- the file it writes and the notice it prints name aosh as their author and `~/.config/aosh`, and the notice names no release notes: the program is aosh, its configuration is its own place (ruling 7 of the Shell's line), and an image carries no release notes
 - `fish-shell:share/functions/fish_command_not_found.fish` -> `share/functions/fish_command_not_found.fish` -- a command not found answered from the familiar file, which names atomos's way for a familiar command of another system, and no other system's handler looked for: fish names atomos's command where someone types one atomos does not ship (D-20261223-0338), and no other system's handler is on an image
 - `fish-shell:share/functions/fish_config.fish` -> `share/functions/fish_config.fish` -- no web configuration: it is cut, a local web server and CVE-2014-2914's surface
-- `fish-shell:share/functions/fish_delta.fish` -> `share/functions/fish_delta.fish` -- no completions made from manual pages: an image carries no manual pages (D-20261227-1912-7)
+- `fish-shell:share/functions/fish_delta.fish` -> `share/functions/fish_delta.fish` -- no completions made from manual pages, and its comments name `~/.config/aosh` and `/etc/aosh`: an image carries no manual pages (D-20261227-1912-7), and the Shell's configuration is in its own places (ruling 7 of the Shell's line)
 - `fish-shell:share/functions/fish_greeting.fish` -> `share/functions/fish_greeting.fish` -- the greeting names the atomos Shell: the program is the atomos Shell (D-20261223-0426)
+- `fish-shell:share/functions/fish_job_summary.fish` -> `share/functions/fish_job_summary.fish` -- the messages name aosh: the program is aosh, and says so in every message (ruling 7 of the Shell's line)
 - `fish-shell:share/functions/fish_prompt.fish` -> `share/functions/fish_prompt.fish` -- no version-control part: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
-- `fish-shell:share/functions/funced.fish` -> `share/functions/funced.fish` -- the language's own functions edited in a copy saved to the person's functions: they are files the image ships, as upstream's embedded ones were
+- `fish-shell:share/functions/fish_title.fish` -> `share/functions/fish_title.fish` -- the Shell left out of the title by its name, aosh: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/functions/fish_vi_key_bindings.fish` -> `share/functions/fish_vi_key_bindings.fish` -- the description names aosh: the program is aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/functions/funced.fish` -> `share/functions/funced.fish` -- the language's own functions edited in a copy saved to the person's functions: they are files the image ships, as upstream's embedded ones were; no function is read from the program, which embeds none; its messages name the program, aosh (ruling 7 of the Shell's line)
+- `fish-shell:share/functions/realpath.fish` -> `share/functions/realpath.fish` -- the message names aosh: the program is aosh, and says so in every message (ruling 7 of the Shell's line)
 - `fish-shell:share/prompts/astronaut.fish` -> `share/prompts/astronaut.fish` -- no version-control part: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
 - `fish-shell:share/prompts/default.fish` -> `share/prompts/default.fish` -- no version-control part: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
 - `fish-shell:share/themes/catppuccin-frappe.theme` -> `share/themes/catppuccin-frappe.theme` -- the theme's name written in ASCII: atomos's text is English and ASCII (C-LANGUAGE-1)
@@ -1254,4 +2271,6 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - own -> `src/local_time.rs`
 - own -> `src/timeout.rs`
 - own -> `tests/linked_libraries.rs`
+- own -> `tests/shipped_scripts.rs`
+- own -> `tests/vendor_directories.rs`
 - own -> `tests/version_line.rs`
