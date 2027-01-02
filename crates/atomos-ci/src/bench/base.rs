@@ -353,16 +353,31 @@ fn main_of(checkout: &Path) -> Result<(Option<Main>, String), Unchosen> {
 /// Whether the commit `commit` of the checkout builds its programs by its
 /// entry point: the first file of [`TASK`] it holds, read from Git's
 /// objects, names the entry point of its row. A commit without any of the
-/// files is from before it too.
+/// files is from before it too. A commit from before the repository's move
+/// (roadmap M3.82) holds each where its crate lay then
+/// ([`atomos_conformance::domains::flat`]).
 fn released(checkout: &Path, commit: &str) -> Result<bool, Unchosen> {
     for (task, entry) in TASK {
-        if let Some(object) = revision(checkout, &format!("{commit}:{task}"))? {
-            let (said, asked) =
-                repository::said(checkout, &["cat-file", "blob", &object], Git::Alone(None))?;
-            return Ok(builds_release_programs(&success(&said, asked)?, entry));
+        if let Some(text) = held(checkout, commit, task)? {
+            return Ok(builds_release_programs(&text, entry));
         }
     }
     Ok(false)
+}
+
+/// The text of the file `path` as the commit `commit` of the checkout holds
+/// it, at its path or where its crate lay before the repository's move;
+/// none where it holds neither.
+fn held(checkout: &Path, commit: &str, path: &str) -> Result<Option<String>, Unchosen> {
+    let flat = atomos_conformance::domains::flat(path);
+    for place in [Some(path), flat.as_deref()].into_iter().flatten() {
+        if let Some(object) = revision(checkout, &format!("{commit}:{place}"))? {
+            let (said, asked) =
+                repository::said(checkout, &["cat-file", "blob", &object], Git::Alone(None))?;
+            return Ok(Some(success(&said, asked)?));
+        }
+    }
+    Ok(None)
 }
 
 /// What the lint stage's job finds of the base the list of `tree`, the
@@ -473,7 +488,7 @@ mod tests {
     use atomos_conformance::bench_base::{LIST, builds_release_programs};
     use atomos_conformance::{Finding, Tree};
 
-    use super::{Base, Source, UNRELEASED, Unchosen, chosen, refused, without_credentials};
+    use super::{Base, Source, UNRELEASED, Unchosen, chosen, held, refused, without_credentials};
 
     /// A task program's help from before the entry point a release is
     /// built by, as its file writes it.
@@ -937,6 +952,35 @@ mod tests {
                 && unread[0].starts_with(&format!("pins {second}, which could not be read: ")),
             "{unread:?}"
         );
+    }
+
+    /// Verifies: REQ-CI-6117. Technique: partition. Oracle: specification.
+    ///
+    /// A file asked where its crate lies after the repository's move
+    /// (roadmap M3.82), of a commit from before it: found where the crate
+    /// lay. One of a crate the commit does not hold is not.
+    #[test]
+    fn a_commit_from_before_the_move_holds_a_crate_s_file_where_it_lay() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let lay = |path: &str| {
+            let file = root.join(path);
+            std::fs::create_dir_all(file.parent().expect("a parent")).expect("made");
+            std::fs::write(file, "help\n").expect("written");
+        };
+        git(root, &["init", "--quiet", "--initial-branch=develop"]);
+        lay("crates/atomos-alpha/src/help.rs");
+        git(root, &["add", "--all"]);
+        git(root, &["commit", "--quiet", "--message", "before"]);
+        for (path, text) in [
+            ("crates/foundation/atomos-alpha/src/help.rs", Some("help")),
+            ("crates/atomos-alpha/src/help.rs", Some("help")),
+            ("crates/foundation/atomos-beta/src/help.rs", None),
+            ("help.rs", None),
+        ] {
+            let found = held(root, "HEAD", path).expect("Git answered");
+            assert_eq!(found.as_deref(), text, "{path}");
+        }
     }
 
     /// Verifies: REQ-CI-6116. Technique: partition. Oracle: specification.
