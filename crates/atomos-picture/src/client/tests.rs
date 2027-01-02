@@ -14,6 +14,10 @@ use atomos_confinement::channel::Messages as _;
 use atomos_confinement::launch;
 use atomos_confinement::parent::Failure;
 use atomos_metadata::Orientation;
+use atomos_raster::{
+    Alpha, Channels, ChromaLocation, CodePoints, ColourPrimaries, Layout, MatrixCoefficients,
+    Planar, Region, Sample, Subsampling, TransferCharacteristics,
+};
 use atomos_syscall::fs::{SealFlags, Unsealed, fcntl_add_seals, memfd_sealed};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::{Action, Instruction, SystemCall, seccomp_set_mode_filter};
@@ -23,24 +27,48 @@ use atomos_syscall_process::process::Signal;
 
 use super::{Breach, Error, Frame, Loader, NAME, Stop, answered, frame_memory, kept};
 use crate::protocol::{
-    self, Answers, Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed,
-    MemoryFormat, Message, Refusal, Request, Requests, Space,
+    self, Answers, Colour, Format, Header, LONGEST_MESSAGE, Malformed, Message, Pixels, Refusal,
+    Request, Requests,
 };
 
-/// A frame's header of 4 by 3 RGB pixels of a picture of 8 by 6.
+/// A frame's header of 4 by 3 RGB pixels of sRGB, a picture of 8 by 6
+/// decoded at a half.
 fn header() -> Header {
     Header {
         format: Format::Png,
         stored_width: 8,
         stored_height: 6,
+        region: Region::whole(8, 6),
+        reduction: 2,
         width: 4,
         height: 3,
-        stride: 12,
-        memory: MemoryFormat::R8g8b8,
-        space: Space::Srgb,
+        layout: Layout::Interleaved(Channels::Rgb),
+        sample: Sample::U8,
+        alpha: Alpha::None,
+        colour: CodePoints::SRGB,
         more_images: true,
     }
 }
+
+/// The same frame as planes of BT.601's Y'CbCr at 4:2:0: twelve bytes of
+/// luma and four of each chroma.
+fn planar() -> Header {
+    Header {
+        layout: Layout::Planar(Planar {
+            subsampling: Subsampling::Chroma420,
+            siting: ChromaLocation::Left,
+            alpha: false,
+        }),
+        colour: CodePoints {
+            matrix: MatrixCoefficients::Bt470Bg,
+            ..CodePoints::SRGB
+        },
+        ..header()
+    }
+}
+
+/// Finished pixels in the picture's own space.
+const NATIVE: Pixels = Pixels::Finished(Colour::Native);
 
 /// Every seal.
 fn sealed() -> SealFlags {
@@ -127,7 +155,7 @@ fn exchanged(request: Request, fake: Fake) -> Result<Frame, Stop> {
 
 /// The answer to a request for a box of 4 by 4 of `fake`.
 fn asked(fake: Fake) -> Result<Frame, Stop> {
-    exchanged(Request::fitted(4, 4, Colour::Native).expect("a box"), fake)
+    exchanged(Request::fitted(4, 4, NATIVE).expect("a box"), fake)
 }
 
 /// The breach an answer stopped at.
@@ -145,7 +173,8 @@ fn no_metadata() -> Message {
 
 /// Verifies: REQ-PAINT-9. Technique: state transition -- the memory made,
 /// written by the helper, sealed by the program, read. Oracle: `fcntl(2)`'s
-/// seals and the frame's stride times its height.
+/// seals and the frame's packed length, its planes one after another
+/// without padding (`Header::length`).
 #[test]
 fn a_frame_written_into_the_programs_memory_is_sealed_by_the_program_and_handed_over_whole() {
     let pixels: Vec<u8> = (0..36).collect();
@@ -154,6 +183,9 @@ fn a_frame_written_into_the_programs_memory_is_sealed_by_the_program_and_handed_
     assert_eq!(*frame.header(), header());
     assert_eq!(frame.orientation(), Orientation::UPRIGHT);
     assert_eq!(frame.pixels().expect("its pixels"), pixels);
+    let raster = frame.raster().expect("its raster");
+    assert_eq!(raster.form(), &header().form());
+    assert_eq!(raster.row(0, 2), Some(&pixels[24..36]));
     assert_eq!(
         atomos_syscall::fs::fcntl_get_seals(frame.memory()).expect("its seals"),
         sealed()
@@ -174,7 +206,7 @@ fn a_frame_written_into_the_programs_memory_is_sealed_by_the_program_and_handed_
 /// kind at most.
 #[test]
 fn a_request_carries_its_memory_and_an_answer_none() {
-    let request = Request::fitted(4, 4, Colour::Native).expect("a box");
+    let request = Request::fitted(4, 4, NATIVE).expect("a box");
     assert_eq!(
         Requests::descriptors(&request),
         [atomos_syscall::fs::FileType::RegularFile]
@@ -207,20 +239,25 @@ fn a_frame_breaking_the_protocol_or_the_request_is_refused_with_the_breach() {
         breach(asked(fake(&pixels, vec![no_metadata(), no_metadata()]))),
         Breach::Repeated
     ));
-    let larger = Header {
-        width: 8,
-        height: 6,
-        stride: 24,
+    // A picture of 16 by 12 at an eighth is 2 by 2: no frame that holds
+    // the box's fit of 4 by 3.
+    let smaller = Header {
+        stored_width: 16,
+        stored_height: 12,
+        region: Region::whole(16, 12),
+        reduction: 8,
+        width: 2,
+        height: 2,
         ..header()
     };
     assert!(matches!(
         breach(asked(fake(
-            &[0; 144],
-            vec![no_metadata(), Message::Frame(larger)]
+            &[0; 12],
+            vec![no_metadata(), Message::Frame(smaller)]
         ))),
         Breach::Size {
-            width: 8,
-            height: 6,
+            width: 2,
+            height: 2,
             expected_width: 4,
             expected_height: 3
         }
@@ -242,58 +279,198 @@ fn a_frame_breaking_the_protocol_or_the_request_is_refused_with_the_breach() {
     ));
 }
 
+/// Verifies: REQ-PAINT-9. Technique: decision table over the size and the
+/// finished pixels asked for. Oracle: decision 0247 §4 as decision 0421
+/// amends it -- the whole picture at its own scale, and finished pixels in
+/// the space asked for, of no planes.
 #[test]
-fn the_whole_picture_and_a_space_asked_for_are_held_to() {
+fn the_size_and_the_finished_pixels_asked_for_are_held_to() {
     let pixels = [0; 36];
     let whole = exchanged(
-        Request::whole(Colour::Native),
+        Request::whole(NATIVE).expect("whole"),
         fake(&pixels, vec![no_metadata(), Message::Frame(header())]),
     );
     assert!(matches!(
         breach(whole),
         Breach::Size {
+            width: 4,
+            height: 3,
             expected_width: 8,
-            ..
+            expected_height: 6
         }
     ));
-    let request = Request::fitted(4, 4, Colour::Into(Space::DisplayP3)).expect("a box");
+    let request = Request::fitted(4, 4, Pixels::Finished(Colour::Into(CodePoints::DISPLAY_P3)))
+        .expect("a box");
     let other = exchanged(
         request,
         fake(&pixels, vec![no_metadata(), Message::Frame(header())]),
     );
-    assert!(matches!(breach(other), Breach::Space));
-    // A turned picture's box is turned: 4 by 8 shown is 8 by 4 stored.
+    assert!(matches!(breach(other), Breach::Colour));
+    // The picture's own space is one of three.
+    let linear = Header {
+        colour: CodePoints {
+            transfer: TransferCharacteristics::Linear,
+            ..CodePoints::SRGB
+        },
+        ..header()
+    };
+    assert!(matches!(
+        breach(asked(fake(
+            &pixels,
+            vec![no_metadata(), Message::Frame(linear)]
+        ))),
+        Breach::Colour
+    ));
+    // Finished pixels are no planes.
+    assert!(matches!(
+        breach(asked(fake(
+            &[0; 20],
+            vec![no_metadata(), Message::Frame(planar())]
+        ))),
+        Breach::Layout
+    ));
+}
+
+/// Verifies: REQ-PAINT-9. Technique: decision table over the planes'
+/// colour, sample and subsampling. Oracle: decision 0247 §4 as decision
+/// 0421 amends it -- planes are taken as the decoder made them, their
+/// primaries and transfer said, and only where a program converts them.
+#[test]
+fn planes_are_taken_where_their_colour_is_said_and_converted() {
+    // Planes are taken as the decoder made them, their primaries and
+    // transfer said.
+    let planes = Request::fitted(4, 4, Pixels::Planes).expect("a box");
+    let made = exchanged(
+        planes,
+        fake(&[0; 20], vec![no_metadata(), Message::Frame(planar())]),
+    );
+    assert_eq!(*made.expect("planes").header(), planar());
+    let unsaid = Header {
+        colour: CodePoints {
+            primaries: ColourPrimaries::Unspecified,
+            ..planar().colour
+        },
+        ..planar()
+    };
+    let unsaid = exchanged(
+        planes,
+        fake(&[0; 20], vec![no_metadata(), Message::Frame(unsaid)]),
+    );
+    assert!(matches!(breach(unsaid), Breach::Colour));
+    // Planes no program converts: of floats, or the identity's
+    // subsampled; the identity's whole are taken, and so is an
+    // interleaved frame, the pixels of a decoder that makes no planes.
+    let floats = Header {
+        sample: Sample::F32,
+        ..planar()
+    };
+    let identity = Header {
+        colour: CodePoints::SRGB,
+        ..planar()
+    };
+    let whole = Header {
+        layout: Layout::Planar(Planar {
+            subsampling: Subsampling::Chroma444,
+            siting: ChromaLocation::Left,
+            alpha: false,
+        }),
+        ..identity
+    };
+    for (header, bytes, taken) in [
+        (floats, 80, false),
+        (identity, 20, false),
+        (whole, 36, true),
+        (header(), 36, true),
+    ] {
+        let answer = exchanged(
+            planes,
+            fake(&vec![0; bytes], vec![no_metadata(), Message::Frame(header)]),
+        );
+        if taken {
+            assert_eq!(*answer.expect("taken").header(), header);
+        } else {
+            assert!(matches!(breach(answer), Breach::Layout), "{header:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-PAINT-9. Technique: decision table over the region and
+/// the orientation. Oracle: decision 0247 §4 as decision 0421 amends it --
+/// the frame of the region asked for, and a turned picture's box turned
+/// before the reduction is chosen.
+#[test]
+fn the_region_and_a_turned_box_are_held_to() {
+    let pixels = [0; 36];
+    // A frame of another region than asked for.
+    let corner = Region {
+        x: 0,
+        y: 0,
+        width: 4,
+        height: 4,
+    };
+    let cornered = exchanged(
+        Request::fitted(4, 4, NATIVE)
+            .expect("a box")
+            .of_region(corner)
+            .expect("a region"),
+        fake(&pixels, vec![no_metadata(), Message::Frame(header())]),
+    );
+    assert!(matches!(
+        breach(cornered),
+        Breach::Region { region, expected }
+            if region == Region::whole(8, 6) && expected == corner
+    ));
+    // A turned picture's box is turned: 4 by 8 shown is 8 by 4 stored,
+    // which a picture of 8 by 6 fits at 5 by 4 -- held by the frame at its
+    // own scale, not at a half.
     let turned = Orientation::of_exif(6).expect("a value of EXIF's");
     let block = protocol::metadata(turned);
-    let request = Request::fitted(4, 8, Colour::Native).expect("a box");
-    let turned_frame = || {
-        Message::Frame(Header {
-            stored_width: 8,
-            stored_height: 6,
-            width: 5,
-            height: 4,
-            stride: 15,
-            ..header()
-        })
+    let request = Request::fitted(4, 8, NATIVE).expect("a box");
+    let whole_scale = Header {
+        reduction: 1,
+        width: 8,
+        height: 6,
+        ..header()
     };
-    let frame = exchanged(
+    let frame_turned = exchanged(
         request,
-        fake(&[0; 60], vec![Message::Metadata(block), turned_frame()]),
+        fake(
+            &[0; 144],
+            vec![
+                Message::Metadata(block.clone()),
+                Message::Frame(whole_scale),
+            ],
+        ),
     )
     .expect("a turned frame");
-    assert_eq!((frame.header().width, frame.header().height), (5, 4));
-    assert_eq!(frame.orientation(), turned);
-    // Unturned, the same box fits the picture at 4 by 3.
-    let unturned = exchanged(request, fake(&[0; 60], vec![no_metadata(), turned_frame()]));
+    assert_eq!(
+        (frame_turned.header().width, frame_turned.header().height),
+        (8, 6)
+    );
+    assert_eq!(frame_turned.orientation(), turned);
+    let halved = exchanged(
+        request,
+        fake(
+            &pixels,
+            vec![Message::Metadata(block), Message::Frame(header())],
+        ),
+    );
     assert!(matches!(
-        breach(unturned),
+        breach(halved),
         Breach::Size {
-            width: 5,
-            height: 4,
-            expected_width: 4,
-            expected_height: 3
+            width: 4,
+            height: 3,
+            expected_width: 5,
+            expected_height: 4
         }
     ));
+    // Unturned, the same box fits the picture at 4 by 3, which the half
+    // holds.
+    let unturned = exchanged(
+        request,
+        fake(&pixels, vec![no_metadata(), Message::Frame(header())]),
+    );
+    assert_eq!(*unturned.expect("an unturned frame").header(), header());
 }
 
 #[test]
@@ -331,24 +508,6 @@ fn a_refusal_unreadable_metadata_and_a_helper_that_failed_are_said() {
     ));
 }
 
-#[test]
-fn a_picture_longer_than_the_helper_reads_is_refused_before_a_start() {
-    let picture = tempfile::NamedTempFile::new().expect("a file");
-    picture
-        .as_file()
-        .set_len(MAXIMUM_IMAGE_BYTES + 1)
-        .expect("lengthened");
-    match Loader::start(
-        std::path::Path::new("/nonexistent/atomos-picture-loader"),
-        picture.path(),
-    ) {
-        Err(Error::File(launch::Input::TooLarge { bytes, .. })) => {
-            assert_eq!(bytes, MAXIMUM_IMAGE_BYTES + 1);
-        }
-        other => panic!("not refused as too large: {other:?}"),
-    }
-}
-
 /// The program's own memory, made before the request is sent: where the
 /// kernel refuses to make it, that is said as the memory's failure, and no
 /// request is sent.
@@ -368,7 +527,7 @@ fn a_memory_the_program_cannot_make_is_said() {
 #[test]
 fn a_memory_whose_length_the_kernel_does_not_say_is_said_as_the_memorys_failure() {
     let pixels = [0; 36];
-    let request = Request::fitted(4, 4, Colour::Native).expect("a box");
+    let request = Request::fitted(4, 4, NATIVE).expect("a box");
     match exchanged_where_unsupported(
         &["fstat", "newfstatat", "statx"],
         request,
@@ -389,7 +548,7 @@ fn a_memory_whose_length_the_kernel_does_not_say_is_said_as_the_memorys_failure(
 /// breach said, never the length.
 #[test]
 fn a_memory_is_sealed_before_its_length_is_read_and_a_refused_seal_is_the_breach() {
-    let request = Request::fitted(4, 4, Colour::Native).expect("a box");
+    let request = Request::fitted(4, 4, NATIVE).expect("a box");
     let answered = exchanged_where_unsupported(
         &["fcntl"],
         request,
@@ -482,11 +641,22 @@ fn every_error_and_breach_says_itself() {
                 expected_width: 3,
                 expected_height: 4,
             },
-            "it brought a frame of 1 by 2 pixels, not the 3 by 4 asked for",
+            "it brought a frame of 1 by 2 pixels, which does not hold the 3 by 4 asked for",
         ),
         (
-            Breach::Space,
-            "it brought a frame in another space than asked for",
+            Breach::Region {
+                region: Region::whole(1, 1),
+                expected: Region::whole(2, 2),
+            },
+            "it brought a frame of the region 1 by 1 at 0, 0, not of 2 by 2 at 0, 0",
+        ),
+        (
+            Breach::Layout,
+            "it brought finished pixels of another layout",
+        ),
+        (
+            Breach::Colour,
+            "it brought a frame in another colour than asked for",
         ),
         (
             Breach::Unsealable,

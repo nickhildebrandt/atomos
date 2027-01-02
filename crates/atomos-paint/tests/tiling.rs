@@ -19,11 +19,13 @@ use atomos_paint::list::stroke::{Cap, Join, Stroke};
 use atomos_paint::list::{Blend, DisplayList, FillRule, Item, Kind};
 use atomos_paint::pool::Pool;
 use atomos_paint::raster::{BLOCK, Region, Request};
-use atomos_resample::{Layout, Raster};
+use atomos_raster::Channels;
 use atomos_testkit::floats::within;
 use proptest::prelude::*;
 
-use common::{Boxes, Pixels, ample, drawn, filled, group, item, list, onto, request, rgb};
+use common::{
+    Boxes, Pixels, ample, drawn, filled, group, item, list, onto, request, rgb, srgb_raster,
+};
 
 /// An item drawn by a test of tilings: one of each kind, placed by the
 /// numbers drawn.
@@ -131,15 +133,7 @@ fn any_item() -> impl Strategy<Value = Item> {
                         .collect();
                     item(
                         Kind::Image(Image {
-                            source: Pixels::new(
-                                6,
-                                Raster {
-                                    width: 16,
-                                    height: 16,
-                                    layout: Layout::R8g8b8a8,
-                                    pixels,
-                                },
-                            ),
+                            source: Pixels::new(6, srgb_raster((16, 16), Channels::Rgba, pixels)),
                             space: ColourSpace::Rgb,
                             transform: onto(rect),
                             interpolate: true,

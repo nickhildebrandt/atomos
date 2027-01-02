@@ -28,7 +28,7 @@ use atomos_paint::list::{
     Blend, DisplayList, FillRule, Group, Item, Kind, MaskKind, Provenance, SoftMask, Transfer,
 };
 use atomos_paint::raster::{Precision, Rasteriser, Region, Request, Tile};
-use atomos_resample::{Layout, Raster};
+use atomos_raster::{Alpha, Channels, Form, Layout, Raster, Sample};
 
 /// The deepest the list nests: groups, clips, masks and pattern cells.
 const DEPTH: usize = 4;
@@ -235,21 +235,49 @@ impl Input<'_> {
     fn image(&mut self, depth: usize) -> Image {
         let width = u32::from(self.byte() % 9);
         let height = u32::from(self.byte() % 9);
-        let layout = Layout::ALL[usize::from(self.byte()) % Layout::ALL.len()];
-        // The pixels the raster's size and layout make, or one byte fewer.
-        let length = (width * height) as usize * layout.pixel_bytes();
+        // Grey or RGB, with an alpha or without, of eight bits or sixteen,
+        // in sRGB or saying no colour of its own.
+        let pick = usize::from(self.byte());
+        let channels = [
+            Channels::Grey,
+            Channels::GreyAlpha,
+            Channels::Rgb,
+            Channels::Rgba,
+        ][pick % 4];
+        let sample = if pick / 4 % 2 == 0 {
+            Sample::U8
+        } else {
+            Sample::U16_WHOLE
+        };
+        let colour = if pick / 8 % 2 == 0 {
+            atomos_raster::Colour::SRGB
+        } else {
+            atomos_raster::Colour::Unstated
+        };
+        // The pixels the raster's size and layout make, or one byte fewer:
+        // a raster of no pixel, or short of its size, is none, and its
+        // source has nothing to draw.
+        let length = (width * height) as usize * channels.count() * sample.bytes();
         let length = length.saturating_sub(usize::from(self.byte() % 2));
-        let pixels = (0..length).map(|_| self.byte()).collect();
+        let pixels: Vec<u8> = (0..length).map(|_| self.byte()).collect();
         let identity = u64::from(self.byte());
+        let form = Form {
+            width,
+            height,
+            layout: Layout::Interleaved(channels),
+            sample,
+            alpha: if channels.alpha().is_some() {
+                Alpha::Straight
+            } else {
+                Alpha::None
+            },
+            colour,
+        };
         Image {
             source: Arc::new(Pixels {
                 identity,
-                raster: Raster {
-                    width,
-                    height,
-                    layout,
-                    pixels,
-                },
+                size: (width, height),
+                raster: Raster::packed(form, pixels).ok(),
             }),
             space: self.space(),
             transform: self.transform(),
@@ -415,11 +443,12 @@ impl Font for Outlines {
 }
 
 /// An image source that gives its raster at its stored size, whatever
-/// is asked.
+/// is asked, or nothing to draw where its pixels made no raster.
 #[derive(Debug)]
 struct Pixels {
     identity: u64,
-    raster: Raster,
+    size: (u32, u32),
+    raster: Option<Raster<'static>>,
 }
 
 impl Source for Pixels {
@@ -428,10 +457,15 @@ impl Source for Pixels {
     }
 
     fn size(&self) -> (u32, u32) {
-        (self.raster.width, self.raster.height)
+        self.size
     }
 
-    fn decoded(&self, _width: u32, _height: u32, budget: &Budget) -> Result<Raster, Stop> {
+    fn decoded(
+        &self,
+        _width: u32,
+        _height: u32,
+        budget: &Budget,
+    ) -> Result<Option<Raster<'static>>, Stop> {
         budget.check()?;
         Ok(self.raster.clone())
     }

@@ -10,10 +10,11 @@
 //!   itself, never a panic, and a message read is written back as exactly
 //!   the bytes it was read from;
 //! - a frame's header read holds to the protocol's bounds: each stored side
-//!   1 to `LONGEST_SIDE`, the two at most `MOST_PIXELS`, the frame 1 to the
-//!   stored size, a stride of exactly a row;
+//!   1 to `LONGEST_SIDE`, the two at most `MOST_PIXELS`, its region within
+//!   the stored picture, the frame the region at its reduction, and its
+//!   form one an `atomos-raster` raster may have;
 //! - the bytes read as a request are one written back as they were read,
-//!   its box in bounds;
+//!   its box and its region in bounds;
 //! - each comes as the one channel hands it over (decision 0350,
 //!   `atomos_fuzz::channel`): an answer with nothing beside it, read by
 //!   the frame as the raw reader (`protocol::read`) reads it, a request
@@ -27,9 +28,9 @@ use std::os::fd::AsFd as _;
 use atomos_confinement::channel::{Fault, Messages as _};
 use atomos_fuzz::channel::framed;
 use atomos_picture::protocol::{
-    self, Answers, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, REQUEST_LENGTH, Requests,
-    Size,
+    self, Answers, LONGEST_MESSAGE, Message, REQUEST_LENGTH, Requests, Size,
 };
+use atomos_raster::{LONGEST_SIDE, MOST_PIXELS};
 use atomos_syscall::fs::{FileType, MemfdFlags, memfd_create};
 
 /// One run.
@@ -56,15 +57,18 @@ fn exercise(data: &[u8]) {
                     "a stored size in bounds"
                 );
                 assert!(
-                    (1..=header.stored_width).contains(&header.width)
-                        && (1..=header.stored_height).contains(&header.height),
-                    "a frame within its picture"
+                    header
+                        .region
+                        .within(header.stored_width, header.stored_height),
+                    "a region within its picture"
                 );
                 assert_eq!(
-                    u64::from(header.stride),
-                    u64::from(header.width) * header.memory.pixel_bytes() as u64,
-                    "a stride of a row"
+                    (header.width, header.height),
+                    protocol::reduced(header.region, header.reduction),
+                    "a frame of its region at its reduction"
                 );
+                assert!(header.form().checked().is_ok(), "a raster's form");
+                assert!(header.length() < u64::MAX, "planes of a length");
             }
         }
         Err(Fault::Malformed(malformed)) => {
@@ -98,6 +102,12 @@ fn exercise(data: &[u8]) {
                 assert!(
                     (1..=LONGEST_SIDE).contains(&width) && (1..=LONGEST_SIDE).contains(&height),
                     "a box in bounds"
+                );
+            }
+            if let Some(region) = request.region() {
+                assert!(
+                    region.within(LONGEST_SIDE, LONGEST_SIDE),
+                    "a region in bounds"
                 );
             }
         }

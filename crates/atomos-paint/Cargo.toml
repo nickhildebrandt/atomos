@@ -27,6 +27,9 @@ atomos-budget = { workspace = true }
 # A colour of an ICC-based space converted at its item, by the one reader
 # of ICC profiles (decision 0254 §3, ci/technologies.tsv).
 atomos-colour = { workspace = true }
+# The one description of pixels in memory (decision 0421 point 1): the
+# raster an image's source hands the display list.
+atomos-raster = { workspace = true }
 # The one resampler: an image drawn smaller than it was decoded (decision
 # 0247 §8).
 atomos-resample = { workspace = true }

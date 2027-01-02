@@ -520,6 +520,7 @@ dependencies = [
 name = "atomos-colour"
 version = "0.1.0"
 dependencies = [
+ "atomos-raster",
  "moxcms",
  "thiserror",
 ]
@@ -1639,6 +1640,7 @@ dependencies = [
  "atomos-qr",
  "atomos-quantity-notation",
  "atomos-quic",
+ "atomos-raster",
  "atomos-realtime",
  "atomos-recipe",
  "atomos-recovery",
@@ -1646,7 +1648,6 @@ dependencies = [
  "atomos-register",
  "atomos-release-index",
  "atomos-replication",
- "atomos-resample",
  "atomos-resident-interface",
  "atomos-revision",
  "atomos-revocation",
@@ -2168,6 +2169,7 @@ name = "atomos-jpeg"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-colour",
  "thiserror",
  "zune-jpeg",
 ]
@@ -2177,6 +2179,7 @@ name = "atomos-jpeg2000"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-colour",
  "thiserror",
 ]
 
@@ -2859,6 +2862,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-colour",
+ "atomos-raster",
  "atomos-resample",
  "vello_cpu",
 ]
@@ -2937,7 +2941,7 @@ dependencies = [
  "atomos-pdf-font",
  "atomos-pdf-image",
  "atomos-pdf-syntax",
- "atomos-resample",
+ "atomos-raster",
  "thiserror",
 ]
 
@@ -2958,6 +2962,7 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-picture-loader",
+ "atomos-raster",
  "atomos-syscall-process",
  "atomos-uri",
  "thiserror",
@@ -3033,6 +3038,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-metadata",
  "atomos-programs",
+ "atomos-raster",
  "atomos-syscall",
  "thiserror",
 ]
@@ -3049,7 +3055,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-output",
  "atomos-picture",
- "atomos-resample",
+ "atomos-raster",
  "atomos-syscall-process",
  "atomos-version",
  "png",
@@ -3382,6 +3388,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-raster"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-realtime"
 version = "0.1.0"
 dependencies = [
@@ -3512,6 +3525,7 @@ dependencies = [
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
+ "atomos-raster",
  "thiserror",
 ]
 

@@ -10,7 +10,7 @@
 
 /// The longest side a picture may have, in pixels: a JPEG's limit and the
 /// research's (§4.2), which also keeps every index in a `usize`. The decode
-/// helper's bounds (`atomos_picture::protocol`) are its own, sized for its
+/// helper's bounds (`atomos_raster`'s) are its own, sized for its
 /// address space, and must not exceed this one or [`MOST_PIXELS`], for a
 /// frame it decodes whole becomes a [`Picture`]: `tests/frames.rs` holds
 /// them to it.

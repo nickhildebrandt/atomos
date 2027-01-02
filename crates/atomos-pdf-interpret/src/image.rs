@@ -60,7 +60,7 @@ use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::filter::{EmbeddedColour, Filter, ImageFilter};
 use atomos_pdf_syntax::object::{Array, Dictionary, Object, ObjectIdentifier, Stream};
-use atomos_resample::{Layout, Raster};
+use atomos_raster::{Channels, Form, Layout, Raster, Sample};
 
 use crate::colour::{Space, identity};
 use crate::finding::{Decoding, Finding};
@@ -398,9 +398,14 @@ impl Source for ImageSource {
         self.size
     }
 
-    fn decoded(&self, width: u32, height: u32, budget: &Budget) -> Result<Raster, Stop> {
+    fn decoded(
+        &self,
+        width: u32,
+        height: u32,
+        budget: &Budget,
+    ) -> Result<Option<Raster<'static>>, Stop> {
         let Some(document) = self.document.upgrade() else {
-            return Ok(empty());
+            return Ok(None);
         };
         let raster = match &self.location {
             Location::Object(identifier) => document
@@ -438,25 +443,19 @@ impl ImageSource {
         clippy::cast_sign_loss,
         reason = "a component from nought to one, times 255, rounded"
     )]
-    fn refused(&self) -> Raster {
+    fn refused(&self) -> Option<Raster<'static>> {
         self.said(Code::ImageRefused);
         match &self.samples {
-            Samples::Stencil { .. } => empty(),
-            Samples::Colour { white, .. } => {
+            Samples::Stencil { .. } => None,
+            Samples::Colour { space, white, .. } => {
+                let srgb =
+                    white.is_none() || space.as_ref().and_then(Space::paint).is_some_and(device);
                 let white = white.as_deref().unwrap_or(&[1.0]);
-                Raster {
-                    width: 1,
-                    height: 1,
-                    layout: if white.len() == 1 {
-                        Layout::G8
-                    } else {
-                        Layout::R8g8b8
-                    },
-                    pixels: white
-                        .iter()
-                        .map(|component| (component * 255.0).round() as u8)
-                        .collect(),
-                }
+                let pixel = white
+                    .iter()
+                    .map(|component| (component * 255.0).round() as u8)
+                    .collect();
+                eight_bits((1, 1), white.len(), true, srgb, pixel)
             }
         }
     }
@@ -469,7 +468,7 @@ impl ImageSource {
         stream: &Stream<'_>,
         drawn: (u32, u32),
         budget: &Budget,
-    ) -> Result<Raster, Stop> {
+    ) -> Result<Option<Raster<'static>>, Stop> {
         let context = document.context();
         match &self.samples {
             Samples::Stencil { inverted } => {
@@ -480,13 +479,13 @@ impl ImageSource {
                 if !samples.complete {
                     self.said(Code::ImageIncomplete);
                 }
-                let pixels = coverage(&samples, *inverted, budget)?;
-                Ok(Raster {
-                    width: samples.width,
-                    height: samples.height,
-                    layout: Layout::G8,
-                    pixels,
-                })
+                let size = (samples.width, samples.height);
+                let Some(rows) = Rows::new(size, 1, false, budget, context.budget())? else {
+                    return Ok(self.refused());
+                };
+                // A stencil's coverage, in no space.
+                let (size, pixels) = coverage(&samples, *inverted, budget, rows)?;
+                Ok(eight_bits(size, 1, true, false, pixels))
             }
             Samples::Colour {
                 space,
@@ -529,7 +528,7 @@ impl ImageSource {
         white: Option<&[f32]>,
         drawn: (u32, u32),
         budget: &Budget,
-    ) -> Result<Raster, Stop> {
+    ) -> Result<Option<Raster<'static>>, Stop> {
         let context = document.context();
         let components = space.map(Space::components);
         let Some(samples) = unpacked(stream, context, self.attributes, components, drawn)? else {
@@ -588,22 +587,22 @@ impl ImageSource {
             .chain((!opaque).then_some(u8::MAX))
             .collect();
         let channels = colours + usize::from(!opaque);
-        let layout = match (colours, opaque) {
-            (1, true) => Layout::G8,
-            (1, false) => Layout::G8a8,
-            (_, true) => Layout::R8g8b8,
-            (_, false) => Layout::R8g8b8a8,
+        // The space's own components are sRGB's where the space is a grey
+        // or RGB device space, which is drawn as sRGB.
+        let srgb = white.is_none() || device(&paint);
+        // The pixels made, whole or reduced within a raster's bounds, and
+        // a row of them, its samples and their colours as they are made.
+        let size = (samples.width, samples.height);
+        let Some(mut rows) = Rows::new(size, channels, !opaque, budget, context.budget())? else {
+            return Ok(self.refused());
         };
-        let _making = budget.reserve(
-            (width as u64 * height as u64 * channels as u64)
-                .saturating_add(width as u64 * (count as u64 + 3) * 4),
-        )?;
-        let mut pixels = Vec::with_capacity(width * height * channels);
+        let _making = budget.reserve(width as u64 * (channels as u64 + (count as u64 + 3) * 4))?;
+        let mut line = Vec::with_capacity(width * channels);
         let mut source = vec![0.0_f32; width * count];
         let mut converted = vec![0.0_f32; width * 3];
         let mut opacity = vec![255_u8; width];
         let store = context.store();
-        for row in 0..height {
+        for (row, index) in (0..height).zip(0_u32..) {
             budget.check()?;
             for column in 0..width {
                 let mut inside = keyed.is_some();
@@ -641,26 +640,25 @@ impl ImageSource {
                 &converted
             };
             let present = samples.present_columns(row);
+            line.clear();
             for column in 0..width {
                 if column >= present {
                     // The rest of a short image: white, opaque.
-                    pixels.extend_from_slice(&blank);
+                    line.extend_from_slice(&blank);
                     continue;
                 }
                 for channel in 0..colours {
-                    pixels.push((colour_row[column * colours + channel] * 255.0).round() as u8);
+                    line.push((colour_row[column * colours + channel] * 255.0).round() as u8);
                 }
                 if !opaque {
-                    pixels.push(opacity[column]);
+                    line.push(opacity[column]);
                 }
             }
+            rows.push(index, &line);
         }
-        Ok(Raster {
-            width: samples.width,
-            height: samples.height,
-            layout,
-            pixels,
-        })
+        let (size, pixels) = rows.finish();
+        // As many bytes as the size's pixels' channels: the form holds them.
+        Ok(eight_bits(size, colours, opaque, srgb, pixels).or_else(|| self.refused()))
     }
 
     /// The image's opacity, one byte a pixel of `samples`' size, from its
@@ -700,11 +698,15 @@ impl ImageSource {
         let Some(read) = unpacked(&mask, context, attributes, Some(1), size)? else {
             return Ok(None);
         };
+        // The mask's plane whole, at its own size, and fitted to the
+        // image's: the image's reduction, where it is past a raster's
+        // bounds, weighs each pixel's colour by that pixel's own opacity.
         let plane = if stencil {
             let inverted = decode_pairs(mask.dictionary())
                 .and_then(|pairs| pairs.first().copied())
                 .is_some_and(|(low, high)| low > high);
-            coverage(&read, inverted, budget)?
+            let rows = Rows::whole((read.width, read.height), 1, budget)?;
+            coverage(&read, inverted, budget, rows)?.1
         } else {
             let decode = decode_pairs(mask.dictionary())
                 .and_then(|pairs| pairs.first().copied())
@@ -720,14 +722,49 @@ fn most(bits: u8) -> f32 {
     f32::from(u16::MAX >> (16 - u32::from(bits.clamp(1, 16))))
 }
 
-/// A raster of no pixel: the rasteriser leaves it out.
-fn empty() -> Raster {
-    Raster {
-        width: 0,
-        height: 0,
-        layout: Layout::G8,
-        pixels: Vec::new(),
-    }
+/// Whether `space` is a grey or RGB device space, whose samples are
+/// drawn as sRGB's.
+fn device(space: &ColourSpace) -> bool {
+    matches!(space, ColourSpace::Grey | ColourSpace::Rgb)
+}
+
+/// The raster of `size` of eight-bit samples, `pixels` its rows without
+/// padding: of grey or RGB as `colours` is one or three, an opacity after
+/// them, straight, where it is not `opaque`; sRGB's colour where `srgb`,
+/// none of its own otherwise, the image's space governing its samples.
+/// None for other colours, or pixels that do not hold the size.
+fn eight_bits(
+    (width, height): (u32, u32),
+    colours: usize,
+    opaque: bool,
+    srgb: bool,
+    pixels: Vec<u8>,
+) -> Option<Raster<'static>> {
+    // Every caller hands one colour or three; any other is refused here.
+    let grey = [1, 3].contains(&colours).then_some(colours == 1)?;
+    let channels = match (grey, opaque) {
+        (true, true) => Channels::Grey,
+        (true, false) => Channels::GreyAlpha,
+        (false, true) => Channels::Rgb,
+        (false, false) => Channels::Rgba,
+    };
+    let form = Form {
+        width,
+        height,
+        layout: Layout::Interleaved(channels),
+        sample: Sample::U8,
+        alpha: if opaque {
+            atomos_raster::Alpha::None
+        } else {
+            atomos_raster::Alpha::Straight
+        },
+        colour: if srgb {
+            atomos_raster::Colour::SRGB
+        } else {
+            atomos_raster::Colour::Unstated
+        },
+    };
+    Raster::packed(form, pixels).ok()
 }
 
 /// The space a JPEG 2000 image's data names; an ICC profile's identity
@@ -775,20 +812,29 @@ fn coefficients(space: &Space, decode: Option<&[(f32, f32)]>, bits: u8) -> Vec<(
         .collect()
 }
 
-/// A stencil's coverage, a byte a pixel: 255 where it is painted.
-fn coverage(samples: &Unpacked, inverted: bool, budget: &Budget) -> Result<Vec<u8>, Stop> {
-    let (width, height) = (samples.width as usize, samples.height as usize);
-    let _making = budget.reserve(width as u64 * height as u64)?;
-    let mut pixels = Vec::with_capacity(width * height);
+/// A stencil's coverage, a byte a pixel: 255 where it is painted, made
+/// into `rows` -- whole for a stencil mask, whose plane is fitted to its
+/// image's pixels; reduced within a raster's bounds for a stencil image
+/// past them ([`Rows::new`]). Its size, and the pixels.
+fn coverage(
+    samples: &Unpacked,
+    inverted: bool,
+    budget: &Budget,
+    mut rows: Rows,
+) -> Result<((u32, u32), Vec<u8>), Stop> {
+    let width = samples.width as usize;
+    let mut line = Vec::with_capacity(width);
     let painted = u16::from(inverted);
-    for row in 0..height {
+    for row in 0..samples.height {
         budget.check()?;
-        for column in 0..width {
-            let sample = samples.sample(row, column).min(1);
-            pixels.push(if sample == painted { 255 } else { 0 });
-        }
+        line.clear();
+        line.extend((0..width).map(|column| {
+            let sample = samples.sample(row as usize, column).min(1);
+            if sample == painted { 255 } else { 0 }
+        }));
+        rows.push(row, &line);
     }
-    Ok(pixels)
+    Ok(rows.finish())
 }
 
 /// A soft mask's opacity, a byte a pixel, its samples through `decode`.
@@ -989,4 +1035,453 @@ fn unpacked(
         present,
         _held: held,
     }))
+}
+
+/// The size within a raster's bounds an image of `width` by `height`,
+/// past them, is reduced to: its proportions kept, a side of at least one.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "a side times a scale of at most one, floored, within 1 to the longest side by the \
+              clamp; the most pixels over a side of at least one, at most 2^28"
+)]
+fn reduced_size(width: u32, height: u32) -> (u32, u32) {
+    let longest = f64::from(atomos_raster::LONGEST_SIDE);
+    let (across, down) = (f64::from(width), f64::from(height));
+    let scale = (longest / across)
+        .min(longest / down)
+        .min((atomos_raster::MOST_PIXELS as f64 / (across * down)).sqrt());
+    // A millionth added before the floor, so that a side the scale makes
+    // whole, rounded a hair under, is not a pixel short; the clamp and the
+    // rows below hold the bounds exactly.
+    let side = |length: f64| (length * scale + 1e-6).floor().clamp(1.0, longest) as u32;
+    let width = side(across);
+    // The most pixels' rows of that width, whole: no rounding takes the
+    // product over.
+    let rows = (atomos_raster::MOST_PIXELS / u64::from(width)) as u32;
+    (width, side(down).min(rows))
+}
+
+/// An image's pixels made row by row, a byte a channel: its own rows
+/// where a raster's bounds hold it; past them, the image reduced within
+/// them to [`reduced_size`], each reduced pixel the mean of the pixels it
+/// covers, so that no line of a pixel vanishes from a scanned map (the
+/// coordinator's ruling of 2027-01-01 on this block's review) until
+/// M22.402 decodes such an image at the size it is drawn at.
+enum Rows {
+    /// The image's rows, one after another, of `size`, held of the
+    /// drawing's budget.
+    Whole {
+        size: (u32, u32),
+        pixels: Vec<u8>,
+        _held: Reservation,
+    },
+    /// The image reduced, held of the document's budget beside its samples.
+    Reduced {
+        reduction: Reduction,
+        _held: Reservation,
+    },
+}
+
+impl Rows {
+    /// The rows of an image of `size` and `channels` channels, the last an
+    /// opacity where `alpha`: whole where a raster's bounds hold it, held
+    /// of `budget`, the drawing's; reduced where they do not -- the
+    /// interpreter's decode of the image at a size the bounds hold -- its
+    /// bytes held of `document`, the document's budget, beside the image's
+    /// samples, not of the budget a stream's decode is bounded by. None
+    /// where that budget cannot hold them: the image is refused, as one
+    /// whose samples it cannot hold is.
+    fn new(
+        size: (u32, u32),
+        channels: usize,
+        alpha: bool,
+        budget: &Budget,
+        document: &Budget,
+    ) -> Result<Option<Self>, Stop> {
+        if atomos_raster::bounded(size.0, size.1) {
+            return Self::whole(size, channels, budget).map(Some);
+        }
+        let to = reduced_size(size.0, size.1);
+        let Ok(held) = document.reserve(Reduction::bytes(to, channels)) else {
+            return Ok(None);
+        };
+        Ok(Some(Self::Reduced {
+            reduction: Reduction::new(size, to, channels, alpha),
+            _held: held,
+        }))
+    }
+
+    /// The rows of a plane of `size` and `channels` channels made whole,
+    /// whatever its size, held of `budget`: a mask's, fitted to its image.
+    fn whole(size: (u32, u32), channels: usize, budget: &Budget) -> Result<Self, Stop> {
+        let bytes = u64::from(size.0) * u64::from(size.1) * channels as u64;
+        let held = budget.reserve(bytes)?;
+        let pixels = Vec::with_capacity(usize::try_from(bytes).unwrap_or(0));
+        Ok(Self::Whole {
+            size,
+            pixels,
+            _held: held,
+        })
+    }
+
+    /// `line`, the image's row `row`, every row before it given.
+    fn push(&mut self, row: u32, line: &[u8]) {
+        match self {
+            Self::Whole { pixels, .. } => pixels.extend_from_slice(line),
+            Self::Reduced { reduction, .. } => reduction.push(row, line),
+        }
+    }
+
+    /// The size of the pixels made, and the pixels, once every row is
+    /// given.
+    fn finish(self) -> ((u32, u32), Vec<u8>) {
+        match self {
+            Self::Whole { size, pixels, .. } => (size, pixels),
+            Self::Reduced { reduction, .. } => reduction.finish(),
+        }
+    }
+}
+
+/// An image of `from` pixels reduced to `to`, no larger on either side,
+/// row by row: each reduced pixel the mean of the pixels whose column and
+/// row fall in it -- the column `column * to / from`, the same down -- so
+/// that every pixel of the image is in one, and each reduced pixel holds
+/// at least one; its colours weighted by their opacity where its last
+/// channel is one.
+struct Reduction {
+    from: (u32, u32),
+    to: (u32, u32),
+    channels: usize,
+    alpha: bool,
+    /// The image's first column in each reduced column, and its width
+    /// after the last: made once, for every row.
+    columns: Vec<u32>,
+    /// The reduced row being summed.
+    row: u32,
+    /// Its pixels' sums, each channel's, a colour's times its opacity
+    /// where there is one.
+    sums: Vec<u64>,
+    /// The reduced rows made.
+    pixels: Vec<u8>,
+}
+
+impl Reduction {
+    /// The bytes a reduction to `to` of `channels` channels takes: its
+    /// pixels, its sums and its columns.
+    fn bytes((width, height): (u32, u32), channels: usize) -> u64 {
+        let channels = channels as u64;
+        let pixels = u64::from(width) * u64::from(height) * channels;
+        let sums = u64::from(width) * channels * size_of::<u64>() as u64;
+        let columns = (u64::from(width) + 1) * size_of::<u32>() as u64;
+        pixels + sums + columns
+    }
+
+    fn new(from: (u32, u32), to: (u32, u32), channels: usize, alpha: bool) -> Self {
+        let (width, height) = (to.0 as usize, to.1 as usize);
+        Self {
+            from,
+            to,
+            channels,
+            alpha,
+            columns: firsts(to.0, from.0),
+            row: 0,
+            sums: vec![0; width * channels],
+            pixels: Vec::with_capacity(width * height * channels),
+        }
+    }
+
+    /// `line`, the image's row `row`, added to the reduced row it falls in;
+    /// the reduced rows before that made.
+    fn push(&mut self, row: u32, line: &[u8]) {
+        let reduced = narrowed(row, self.to.1, self.from.1);
+        while self.row < reduced {
+            self.flush();
+        }
+        let channels = self.channels;
+        let colours = channels - usize::from(self.alpha);
+        let spans = self.columns.windows(2);
+        for (sums, span) in self.sums.chunks_exact_mut(channels).zip(spans) {
+            let covered = line
+                .get(span[0] as usize * channels..span[1] as usize * channels)
+                .unwrap_or_default();
+            for pixel in covered.chunks_exact(channels) {
+                let weight = if self.alpha {
+                    u64::from(pixel[colours])
+                } else {
+                    1
+                };
+                for (sum, &value) in sums.iter_mut().zip(&pixel[..colours]) {
+                    *sum += u64::from(value) * weight;
+                }
+                if self.alpha {
+                    sums[colours] += weight;
+                }
+            }
+        }
+    }
+
+    /// The reduced row summed made, each pixel its sums' mean, and the next
+    /// begun.
+    fn flush(&mut self) {
+        let down =
+            first(self.row + 1, self.from.1, self.to.1) - first(self.row, self.from.1, self.to.1);
+        let colours = self.channels - usize::from(self.alpha);
+        let spans = self.columns.windows(2);
+        for (sums, span) in self.sums.chunks_exact_mut(self.channels).zip(spans) {
+            let count = u64::from(span[1] - span[0]) * u64::from(down);
+            let weight = if self.alpha { sums[colours] } else { count };
+            self.pixels
+                .extend(sums[..colours].iter().map(|&sum| mean(sum, weight)));
+            if self.alpha {
+                self.pixels.push(mean(sums[colours], count));
+            }
+            sums.fill(0);
+        }
+        self.row += 1;
+    }
+
+    /// The reduced size and pixels, once every row of the image is given.
+    fn finish(mut self) -> ((u32, u32), Vec<u8>) {
+        while self.row < self.to.1 {
+            self.flush();
+        }
+        (self.to, self.pixels)
+    }
+}
+
+/// The first of `from` that falls in `index` of `to`, no more than `from`:
+/// `index * from / to` rounded up.
+fn first(index: u32, from: u32, to: u32) -> u32 {
+    let first = (u64::from(index) * u64::from(from)).div_ceil(u64::from(to.max(1)));
+    u32::try_from(first).unwrap_or(from)
+}
+
+/// The place of `to` that `index` of `from` falls in: `index * to / from`.
+fn narrowed(index: u32, to: u32, from: u32) -> u32 {
+    let place = u64::from(index) * u64::from(to) / u64::from(from.max(1));
+    u32::try_from(place).unwrap_or(to)
+}
+
+/// The first of `from` in each of `to` places, and `from` after the last.
+fn firsts(to: u32, from: u32) -> Vec<u32> {
+    (0..=to).map(|index| first(index, from, to)).collect()
+}
+
+/// `sum` over `weight`, rounded; nought where there is no weight.
+fn mean(sum: u64, weight: u64) -> u8 {
+    u8::try_from((sum + weight / 2) / weight.max(1)).unwrap_or(u8::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_raster::{LONGEST_SIDE, MOST_PIXELS, bounded};
+
+    use super::{Reduction, firsts, reduced_size};
+
+    /// Verifies: REQ-PDF-248. Technique: boundary value analysis (a
+    /// reduction by one column, by about one in nineteen, by half, to one
+    /// column, and none) and equivalence partitioning (the sides of the
+    /// bounds). Oracle: specification (each column of the image falls in
+    /// the reduced column `column * to / from`) and relation: each reduced
+    /// column holds one column or more, as many as the ratio rounded up at
+    /// most, and together they hold every column once.
+    #[test]
+    fn each_reduced_column_holds_the_columns_that_fall_in_it() {
+        for (to, from) in [
+            (LONGEST_SIDE, LONGEST_SIDE + 1),
+            (18_918, 20_000),
+            (3, 6),
+            (1, 9),
+            (5, 5),
+            (LONGEST_SIDE, u32::MAX),
+        ] {
+            let firsts = firsts(to, from);
+            assert_eq!(firsts.len(), to as usize + 1, "{to} of {from}");
+            assert_eq!(
+                (firsts[0], firsts[to as usize]),
+                (0, from),
+                "{to} of {from}"
+            );
+            let widest = u64::from(from).div_ceil(u64::from(to));
+            let falls = |column: u32| u64::from(column) * u64::from(to) / u64::from(from);
+            for (reduced, span) in (0_u64..).zip(firsts.windows(2)) {
+                let width = u64::from(span[1]) - u64::from(span[0]);
+                assert!((1..=widest).contains(&width), "{to} of {from}: {span:?}");
+                // Its first column and its last fall in it.
+                assert_eq!(falls(span[0]), reduced, "{to} of {from}: {span:?}");
+                assert_eq!(falls(span[1] - 1), reduced, "{to} of {from}: {span:?}");
+            }
+        }
+        assert_eq!(firsts(3, 6), [0, 2, 4, 6]);
+        assert_eq!(firsts(2, 3), [0, 2, 3]);
+    }
+
+    /// `rows` of `from` pixels of one channel of grey, reduced to `to`.
+    fn reduced(from: (u32, u32), to: (u32, u32), rows: &[Vec<u8>]) -> Vec<u8> {
+        let mut reduction = Reduction::new(from, to, 1, false);
+        for (row, line) in (0_u32..).zip(rows) {
+            reduction.push(row, line);
+        }
+        let (size, pixels) = reduction.finish();
+        assert_eq!(size, to);
+        pixels
+    }
+
+    /// Verifies: REQ-PDF-248. Technique: exhaustive, every place of the
+    /// map across and down (the coordinator's ruling of 2027-01-01 on this
+    /// block's review). Oracle: specification (a reduced pixel is the
+    /// mean of the pixels it covers) and relation: a black line of a pixel
+    /// on white, down a scanned map of 20,000 by 15,000 one-bit samples at
+    /// any column or across it at any row, leaves a mark where it falls in
+    /// the reduced picture -- the mean of one black pixel and the white
+    /// ones beside it in that reduced pixel -- and none elsewhere. A line
+    /// down the map is the same in every row, so one row stands for the
+    /// map's across; a line across it, one column for its down. Each
+    /// reduced place holds one or two of the map's, so the lines are drawn
+    /// in two turns, the first of each reduced place's and then the
+    /// second, no two in one reduced place.
+    #[test]
+    fn a_line_of_a_pixel_at_every_place_of_a_scanned_map_leaves_a_mark() {
+        let (map, picture) = ((20_000, 15_000), reduced_size(20_000, 15_000));
+        assert_eq!(picture, (18_918, 14_188));
+        for (from, to) in [((map.0, 1), (picture.0, 1)), ((1, map.1), (1, picture.1))] {
+            let (places, reduced_places) = (from.0.max(from.1), to.0.max(to.1));
+            let falls = |place: u32| {
+                usize::try_from(u64::from(place) * u64::from(reduced_places) / u64::from(places))
+                    .expect("a place of the picture")
+            };
+            // Each place's turn: its order among those of its reduced place.
+            let mut turns = Vec::new();
+            let mut held = vec![0_u8; reduced_places as usize];
+            for place in 0..places {
+                turns.push(held[falls(place)]);
+                held[falls(place)] += 1;
+            }
+            assert!(
+                held.iter().all(|&count| (1..=2).contains(&count)),
+                "{from:?}"
+            );
+            let mut marked = 0;
+            for turn in 0..2 {
+                let lined = |place: u32| turns[place as usize] == turn;
+                let pixels = (0..places).map(|place| if lined(place) { 0 } else { 255 });
+                let rows: Vec<Vec<u8>> = if from.1 == 1 {
+                    vec![pixels.collect()]
+                } else {
+                    pixels.map(|pixel| vec![pixel]).collect()
+                };
+                let picture = reduced(from, to, &rows);
+                let mut wanted = vec![255_u8; reduced_places as usize];
+                for place in (0..places).filter(|&place| lined(place)) {
+                    // One black pixel among the reduced place's one or two.
+                    let others = held[falls(place)] - 1;
+                    wanted[falls(place)] = if others == 0 { 0 } else { 128 };
+                    marked += 1;
+                }
+                assert_eq!(picture, wanted, "{from:?}, turn {turn}");
+            }
+            assert_eq!(marked, places, "{from:?}: every place lined once");
+        }
+    }
+
+    /// Verifies: REQ-PDF-248. Technique: boundary value analysis (a
+    /// reduction by one column and one row, of one to four channels, and
+    /// the widest map, 65,535 columns). Oracle: relation: what a reduction
+    /// is held at of the document's budget, `Reduction::bytes`, is what it
+    /// allocates -- its reduced pixels, its row of sums and its map of
+    /// columns -- and no more as every row is pushed.
+    #[test]
+    fn a_reduction_allocates_the_bytes_it_is_held_at() {
+        for (from, to, channels) in [
+            ((65_536, 1), (65_535, 1), 3),
+            ((3, 65_536), (2, 65_535), 1),
+            ((20, 30), (19, 29), 4),
+            ((7, 5), (6, 4), 2),
+        ] {
+            let mut reduction = Reduction::new(from, to, channels, channels == 2);
+            let allocated = |reduction: &Reduction| {
+                reduction.pixels.capacity()
+                    + reduction.sums.capacity() * size_of::<u64>()
+                    + reduction.columns.capacity() * size_of::<u32>()
+            };
+            let held = usize::try_from(Reduction::bytes(to, channels)).expect("a size");
+            assert_eq!(allocated(&reduction), held, "{from:?} to {to:?}");
+            let line = vec![7_u8; from.0 as usize * channels];
+            for row in 0..from.1 {
+                reduction.push(row, &line);
+            }
+            assert_eq!(allocated(&reduction), held, "{from:?} to {to:?}");
+            let (size, pixels) = reduction.finish();
+            assert_eq!(size, to);
+            assert_eq!(pixels.len(), to.0 as usize * to.1 as usize * channels);
+            assert!(pixels.iter().all(|&pixel| pixel == 7));
+        }
+    }
+
+    /// Verifies: REQ-PDF-248. Technique: example (a reduction of three
+    /// columns of grey to two; of two by two pixels with their opacity to
+    /// one; a clear pixel kept). Oracle: specification (the mean of the
+    /// pixels a reduced pixel covers, rounded; an opacity's mean, and the
+    /// colours' weighed by their opacity, as straight colours are).
+    #[test]
+    fn a_reduced_pixel_is_its_pixels_mean_their_colours_weighed_by_their_opacity() {
+        assert_eq!(reduced((3, 1), (2, 1), &[vec![10, 21, 7]]), [16, 7]);
+        assert_eq!(
+            reduced((2, 2), (1, 1), &[vec![0, 255], vec![255, 255]]),
+            [191]
+        );
+        let mut clear = Reduction::new((2, 2), (1, 1), 2, true);
+        clear.push(0, &[255, 255, 0, 0]);
+        clear.push(1, &[100, 255, 50, 0]);
+        // (255 + 100) / 2 of the opaque two, the clear two weigh nothing;
+        // an opacity of two in four.
+        assert_eq!(clear.finish(), ((1, 1), vec![178, 128]));
+        let mut none = Reduction::new((1, 1), (1, 1), 2, true);
+        none.push(0, &[9, 0]);
+        assert_eq!(none.finish(), ((1, 1), vec![0, 0]));
+    }
+
+    /// Verifies: REQ-PDF-248. Technique: boundary value analysis (a side
+    /// one past the longest, across and down; a square one past the most
+    /// pixels; a map of 20,000 by 15,000; the largest sides a dictionary
+    /// states). Oracle: specification (`atomos-raster`'s bounds) and
+    /// relation: the size is within the bounds, keeps the image's
+    /// proportions to a pixel, and is the largest that does -- a pixel
+    /// more on each side would be past them.
+    #[test]
+    fn an_image_past_a_rasters_bounds_is_reduced_to_the_largest_size_within_them() {
+        let past = LONGEST_SIDE + 1;
+        for (width, height) in [
+            (past, 1),
+            (1, past),
+            (16_385, 16_385),
+            (20_000, 15_000),
+            (u32::MAX, 1),
+            (u32::MAX, u32::MAX),
+        ] {
+            let (reduced_width, reduced_height) = reduced_size(width, height);
+            assert!(
+                bounded(reduced_width, reduced_height),
+                "{width} by {height}"
+            );
+            assert!(
+                !bounded(reduced_width + 1, reduced_height + 1),
+                "{width} by {height}: {reduced_width} by {reduced_height}"
+            );
+            let across = f64::from(reduced_width) / f64::from(width);
+            let down = f64::from(reduced_height) / f64::from(height);
+            let pixel = (1.0 / f64::from(width)).max(1.0 / f64::from(height));
+            assert!(
+                (across - down).abs() <= pixel || reduced_width == 1 || reduced_height == 1,
+                "{width} by {height}: {reduced_width} by {reduced_height}"
+            );
+        }
+        assert_eq!(reduced_size(past, 1), (LONGEST_SIDE, 1));
+        assert_eq!(reduced_size(1, past), (1, LONGEST_SIDE));
+        let (width, height) = reduced_size(16_385, 16_385);
+        assert!(u64::from(width) * u64::from(height) <= MOST_PIXELS);
+        assert_eq!(width, height);
+    }
 }

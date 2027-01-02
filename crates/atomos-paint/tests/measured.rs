@@ -24,10 +24,10 @@ use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, DisplayList, FillRule, Item, Kind};
 use atomos_paint::pool::Pool;
 use atomos_paint::raster::{BLOCK, Precision, Rasteriser, Region, Request};
-use atomos_resample::{Layout, Raster};
+use atomos_raster::Channels;
 use atomos_statistics::Sample;
 
-use common::{Boxes, Pixels, filled, group, item, list, onto, rgb};
+use common::{Boxes, Pixels, filled, group, item, list, onto, rgb, srgb_raster};
 
 /// The bytes of one heap glibc reserves for an arena of a thread's own on
 /// a 64-bit machine: twice `DEFAULT_MMAP_THRESHOLD_MAX`, 32 MiB.
@@ -130,15 +130,7 @@ fn page() -> DisplayList {
         .collect();
     items.push(item(
         Kind::Image(Image {
-            source: Pixels::new(
-                201,
-                Raster {
-                    width: 256,
-                    height: 192,
-                    layout: Layout::R8g8b8a8,
-                    pixels,
-                },
-            ),
+            source: Pixels::new(201, srgb_raster((256, 192), Channels::Rgba, pixels)),
             space: ColourSpace::Rgb,
             transform: onto(Rect::new(306.0, 610.0, 558.0, 750.0)),
             interpolate: true,

@@ -26,7 +26,7 @@ use atomos_files_thumbnailer_interface::{
     Answer, MAXIMUM_IMAGE_BYTES, Refusal, Request, Thumbnail, answer_length, read,
 };
 use atomos_metadata::Orientation;
-use atomos_picture::protocol::{self, Colour, Request as PictureRequest};
+use atomos_picture::protocol::{self, Colour, Pixels, Request as PictureRequest};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
@@ -735,8 +735,8 @@ fn named(entries: &[Tagged]) -> u16 {
 /// decode helper's answer (decision 0247), its metadata block read as
 /// `atomos_picture::client` reads it (`protocol::orientation`).
 fn viewer_orientation(image: &[u8]) -> u16 {
-    let answer = atomos_picture_loader::answer(image, PictureRequest::whole(Colour::Native))
-        .expect("the decode helper's answer");
+    let request = PictureRequest::whole(Pixels::Finished(Colour::Native)).expect("a request");
+    let answer = atomos_picture_loader::answer(image, request).expect("the decode helper's answer");
     protocol::orientation(&answer.metadata())
         .expect("the block reads as the client reads it")
         .exif()

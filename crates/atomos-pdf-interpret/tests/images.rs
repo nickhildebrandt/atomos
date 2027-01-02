@@ -16,7 +16,7 @@ use atomos_paint::list::paint::Paint;
 use atomos_paint::list::{Item, Kind};
 use atomos_pdf_interpret::Interpretation;
 use atomos_pdf_syntax::diagnostic::Code;
-use atomos_resample::{Layout, Raster};
+use atomos_raster::{Channels, Colour, Layout, Raster};
 
 use common::{Pdf, interpreted_document, walk};
 
@@ -31,9 +31,10 @@ fn images(interpretation: &Interpretation) -> Vec<&Image> {
         .collect()
 }
 
-/// The page of `pdf`'s one image decoded at its stored size, with the
-/// codes of the interpretation's and the decode's findings.
-fn decoded(pdf: &Pdf) -> (Raster, Vec<Code>) {
+/// The page of `pdf`'s one image decoded at its stored size -- none where
+/// it has nothing to draw -- with the codes of the interpretation's and
+/// the decode's findings.
+fn decoded_if_any(pdf: &Pdf) -> (Option<Raster<'static>>, Vec<Code>) {
     let (_document, interpretation) = interpreted_document(pdf);
     let found = images(&interpretation);
     let [image] = found.as_slice() else {
@@ -52,6 +53,13 @@ fn decoded(pdf: &Pdf) -> (Raster, Vec<Code>) {
         .map(|finding| finding.code)
         .collect();
     (raster, codes)
+}
+
+/// The page of `pdf`'s one image decoded at its stored size, with the
+/// codes of the interpretation's and the decode's findings.
+fn decoded(pdf: &Pdf) -> (Raster<'static>, Vec<Code>) {
+    let (raster, codes) = decoded_if_any(pdf);
+    (raster.expect("the image has pixels to draw"), codes)
 }
 
 /// A page drawing the image `dictionary` with `data` as `/Im` at 10 by 20.
@@ -87,9 +95,11 @@ fn an_rgb_image_is_its_samples_on_the_unit_square_through_the_matrix() {
         * Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, 1.0]);
     assert_eq!(image.transform, expected);
     let (raster, codes) = decoded(&pdf);
-    assert_eq!((raster.width, raster.height), (2, 1));
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(raster.pixels, [255, 0, 0, 0, 128, 255]);
+    assert_eq!((raster.width(), raster.height()), (2, 1));
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(raster.packed_bytes(), [255, 0, 0, 0, 128, 255]);
+    // A device space's samples are drawn as sRGB's.
+    assert_eq!(*raster.colour(), Colour::SRGB);
     assert!(codes.is_empty(), "{codes:?}");
 }
 
@@ -104,26 +114,26 @@ fn samples_of_every_depth_are_taken_through_the_decode_array() {
         "/Width 4 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1 /Decode [1 0]",
         b"\xb0",
     ));
-    assert_eq!(raster.layout, Layout::G8);
-    assert_eq!(raster.pixels, [0, 255, 0, 0]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Grey));
+    assert_eq!(raster.packed_bytes(), [0, 255, 0, 0]);
     // Two bits: 0 1 2 3.
     let (raster, _) = decoded(&page(
         "/Width 4 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 2",
         b"\x1b",
     ));
-    assert_eq!(raster.pixels, [0, 85, 170, 255]);
+    assert_eq!(raster.packed_bytes(), [0, 85, 170, 255]);
     // Four bits, two rows of one pixel each, each row its own byte.
     let (raster, _) = decoded(&page(
         "/Width 1 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 4",
         b"\xf0\x80",
     ));
-    assert_eq!(raster.pixels, [255, 136]);
+    assert_eq!(raster.packed_bytes(), [255, 136]);
     // Sixteen bits, big-endian.
     let (raster, _) = decoded(&page(
         "/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 16",
         b"\x80\x00",
     ));
-    assert_eq!(raster.pixels, [128]);
+    assert_eq!(raster.packed_bytes(), [128]);
 }
 
 /// Verifies: REQ-PDF-57. Technique: equivalence partitioning (spaces the
@@ -136,14 +146,14 @@ fn an_image_of_another_space_is_handed_on_in_srgb() {
         "/Width 2 /Height 1 /ColorSpace /DeviceCMYK /BitsPerComponent 8",
         b"\x00\x00\x00\xff\xff\x00\x00\x00",
     ));
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(raster.pixels, [0, 0, 0, 0, 255, 255]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(raster.packed_bytes(), [0, 0, 0, 0, 255, 255]);
     let (raster, _) = decoded(&page(
         "/Width 3 /Height 1 /ColorSpace [/Indexed /DeviceRGB 2 <ff000000ff000000ff>] \
          /BitsPerComponent 2",
         b"\x18",
     ));
-    assert_eq!(raster.pixels, [255, 0, 0, 0, 255, 0, 0, 0, 255]);
+    assert_eq!(raster.packed_bytes(), [255, 0, 0, 0, 255, 0, 0, 0, 255]);
 }
 
 /// Verifies: REQ-PDF-57. Technique: equivalence partitioning (a stencil
@@ -164,13 +174,13 @@ fn a_stencil_mask_is_its_coverage_painted_with_the_fill() {
     };
     assert_eq!(colour.components.as_ref(), [0.0, 0.0, 1.0]);
     let (raster, _) = decoded(&pdf);
-    assert_eq!(raster.layout, Layout::G8);
-    assert_eq!(raster.pixels, [255, 0, 255, 0]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Grey));
+    assert_eq!(raster.packed_bytes(), [255, 0, 255, 0]);
     let (raster, _) = decoded(&page(
         "/Width 4 /Height 1 /ImageMask true /Decode [1 0]",
         b"\x50",
     ));
-    assert_eq!(raster.pixels, [0, 255, 0, 255]);
+    assert_eq!(raster.packed_bytes(), [0, 255, 0, 255]);
 }
 
 /// Verifies: REQ-PDF-57. Technique: equivalence partitioning (a soft mask
@@ -195,8 +205,8 @@ fn an_images_opacity_comes_from_its_masks() {
     );
     pdf.page = format!("/Resources << /XObject << /Im {image} 0 R >> >>");
     let (raster, _) = decoded(&pdf);
-    assert_eq!(raster.layout, Layout::G8a8);
-    assert_eq!(raster.pixels, [16, 0, 32, 128]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::GreyAlpha));
+    assert_eq!(raster.packed_bytes(), [16, 0, 32, 128]);
 
     // A soft mask of one pixel over an image of two: taken to its size.
     let mut pdf = page("", b"");
@@ -213,7 +223,7 @@ fn an_images_opacity_comes_from_its_masks() {
         b"\x10\x20",
     );
     pdf.page = format!("/Resources << /XObject << /Im {image} 0 R >> >>");
-    assert_eq!(decoded(&pdf).0.pixels, [16, 64, 32, 64]);
+    assert_eq!(decoded(&pdf).0.packed_bytes(), [16, 64, 32, 64]);
 
     // A stencil mask: its first pixel paints, its second does not.
     let mut pdf = page("", b"");
@@ -229,14 +239,14 @@ fn an_images_opacity_comes_from_its_masks() {
         b"\x10\x20",
     );
     pdf.page = format!("/Resources << /XObject << /Im {image} 0 R >> >>");
-    assert_eq!(decoded(&pdf).0.pixels, [16, 255, 32, 0]);
+    assert_eq!(decoded(&pdf).0.packed_bytes(), [16, 255, 32, 0]);
 
     // A colour key: samples 16 to 20 are not painted.
     let (raster, _) = decoded(&page(
         "/Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Mask [16 20]",
         b"\x10\x20",
     ));
-    assert_eq!(raster.pixels, [16, 0, 32, 255]);
+    assert_eq!(raster.packed_bytes(), [16, 0, 32, 255]);
 }
 
 /// Verifies: REQ-PDF-57. Technique: equivalence partitioning (an inline
@@ -249,8 +259,8 @@ fn an_inline_image_is_drawn_as_an_image_object_is() {
         "",
     );
     let (raster, codes) = decoded(&pdf);
-    assert_eq!(raster.layout, Layout::G8);
-    assert_eq!(raster.pixels, [0, 255]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Grey));
+    assert_eq!(raster.packed_bytes(), [0, 255]);
     assert!(codes.is_empty(), "{codes:?}");
 }
 
@@ -293,7 +303,7 @@ fn a_refused_image_is_white_and_so_is_the_rest_of_a_short_one() {
         "/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8",
         b"\x10\x20",
     ));
-    assert_eq!(raster.pixels, [16, 32, 255, 255]);
+    assert_eq!(raster.packed_bytes(), [16, 32, 255, 255]);
     assert_eq!(codes, [Code::ImageIncomplete]);
     // Four and a half of six RGB samples' bytes: the first pixel kept,
     // the second -- of which one component is there -- white.
@@ -301,22 +311,22 @@ fn a_refused_image_is_white_and_so_is_the_rest_of_a_short_one() {
         "/Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8",
         b"\x10\x20\x30\x40",
     ));
-    assert_eq!(raster.pixels, [16, 32, 48, 255, 255, 255]);
+    assert_eq!(raster.packed_bytes(), [16, 32, 48, 255, 255, 255]);
     assert_eq!(codes, [Code::ImageIncomplete]);
     // No sample at all: one white pixel over the image's area.
     let (raster, codes) = decoded(&page(
         "/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8",
         b"",
     ));
-    assert_eq!(raster.pixels, WHITE_PIXEL);
-    assert_eq!((raster.width, raster.height), (1, 1));
+    assert_eq!(raster.packed_bytes(), WHITE_PIXEL);
+    assert_eq!((raster.width(), raster.height()), (1, 1));
     assert_eq!(codes, [Code::ImageRefused]);
     // A depth no image has.
     let (raster, codes) = decoded(&page(
         "/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 3",
         b"\xff",
     ));
-    assert_eq!(raster.pixels, WHITE_PIXEL);
+    assert_eq!(raster.packed_bytes(), WHITE_PIXEL);
     assert_eq!(codes, [Code::ImageRefused]);
     // No colour space, one that cannot be read, no width: refused when
     // the page is interpreted, the image's square white in its stead.
@@ -352,8 +362,8 @@ fn a_finding_of_an_image_is_kept_once_however_often_it_is_decoded() {
 
 /// Verifies: REQ-PDF-57. Technique: state-transition testing (the
 /// document let go before the list is drawn). Oracle: specification
-/// (`Source::decoded`: a source that cannot decode answers a raster of no
-/// pixel).
+/// (`Source::decoded`: a source that cannot decode answers nothing to
+/// draw).
 #[test]
 fn an_image_whose_document_is_gone_has_no_pixel() {
     let pdf = page(
@@ -367,7 +377,7 @@ fn an_image_whose_document_is_gone_has_no_pixel() {
         .source
         .decoded(1, 1, &Budget::new(Limits::UNLIMITED))
         .expect("no budget stops it");
-    assert_eq!(raster.pixels, []);
+    assert_eq!(raster, None);
 }
 
 /// Verifies: REQ-PDF-245, REQ-PDF-243. Technique: boundary value analysis
@@ -444,14 +454,135 @@ fn an_images_identity_tells_objects_and_inline_images_apart() {
 /// said).
 #[test]
 fn a_stencil_refused_or_short_follows_the_image_rule() {
-    let (raster, codes) = decoded(&page("/Width 16 /Height 2 /ImageMask true", b""));
-    assert_eq!(raster.pixels, []);
+    let (raster, codes) = decoded_if_any(&page("/Width 16 /Height 2 /ImageMask true", b""));
+    assert_eq!(raster, None);
     assert_eq!(codes, [Code::ImageRefused]);
     let (raster, codes) = decoded(&page("/Width 16 /Height 2 /ImageMask true", b"\xff"));
     assert_eq!(codes, [Code::ImageIncomplete]);
     let mut wanted = vec![0_u8; 8];
     wanted.resize(32, 255);
-    assert_eq!(raster.pixels, wanted);
+    assert_eq!(raster.packed_bytes(), wanted);
+}
+
+/// Verifies: REQ-PDF-248, REQ-PDF-245. Technique: boundary value analysis
+/// (a side of 65,535 samples, and one of 65,536 across or down, of grey
+/// of one bit, RGB of eight and grey of sixteen, and of a stencil).
+/// Oracle: specification (`atomos-raster`'s bounds, a side of at most
+/// 65,535: an image past them is drawn reduced within them, each pixel
+/// the mean of the pixels it covers -- 65,536 reduced to 65,535, the
+/// first reduced pixel the mean of the first two, each other one pixel;
+/// the samples the data held are the first, the rest white, said
+/// incomplete).
+#[test]
+fn an_image_past_a_rasters_bounds_is_drawn_reduced_within_them() {
+    let (raster, codes) = decoded(&page(
+        "/Width 65535 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1",
+        b"\x00",
+    ));
+    assert_eq!((raster.width(), raster.height()), (65_535, 1));
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    // One byte of data: the first row's eight black samples, the rest
+    // white -- across, eight pixels, the first two in one; down, the first
+    // row's one, with the white second in one grey.
+    for (size, side, first) in [
+        ("/Width 65536 /Height 1", (65_535, 1), [0_u8; 7].as_slice()),
+        ("/Width 1 /Height 65536", (1, 65_535), [128].as_slice()),
+    ] {
+        let (raster, codes) = decoded(&page(
+            &format!("{size} /ColorSpace /DeviceGray /BitsPerComponent 1"),
+            b"\x00",
+        ));
+        assert_eq!((raster.width(), raster.height()), side, "{size}");
+        assert_eq!(codes, [Code::ImageIncomplete], "{size}");
+        let mut wanted = first.to_vec();
+        wanted.resize(65_535, 255);
+        assert_eq!(raster.packed_bytes(), wanted, "{size}");
+    }
+    // Eight bits of RGB, and sixteen of grey: two pixels each, in one.
+    for (dictionary, data, first) in [
+        (
+            "/ColorSpace /DeviceRGB /BitsPerComponent 8",
+            b"\xff\x00\x00\x00\x80\xff".as_slice(),
+            [128, 64, 128].as_slice(),
+        ),
+        (
+            "/ColorSpace /DeviceGray /BitsPerComponent 16",
+            b"\xff\xff\x00\x00".as_slice(),
+            [128].as_slice(),
+        ),
+    ] {
+        let (raster, codes) = decoded(&page(&format!("/Width 65536 /Height 1 {dictionary}"), data));
+        assert_eq!(
+            (raster.width(), raster.height()),
+            (65_535, 1),
+            "{dictionary}"
+        );
+        assert_eq!(codes, [Code::ImageIncomplete], "{dictionary}");
+        let bytes = raster.packed_bytes();
+        assert_eq!(&bytes[..first.len()], first, "{dictionary}");
+        assert!(
+            bytes[first.len()..].iter().all(|&sample| sample == 255),
+            "{dictionary}"
+        );
+    }
+    let (raster, codes) = decoded(&page("/Width 65536 /Height 1 /ImageMask true", b"\x00"));
+    assert_eq!((raster.width(), raster.height()), (65_535, 1));
+    assert_eq!(codes, [Code::ImageIncomplete]);
+}
+
+/// Verifies: REQ-PDF-248. Technique: example (an image of 65,536 by 1
+/// and its mask of the same size, past a raster's bounds: a red pixel
+/// opaque and a blue one clear, the first two, which reduce to one) and
+/// equivalence partitioning (a soft mask, a stencil mask). Oracle:
+/// specification (the crate's image rule: an image past the bounds is
+/// reduced with its opacity, each reduced pixel the mean of its pixels,
+/// their colours weighed by each pixel's own opacity -- the mask made at
+/// its own size and fitted to the image's before the reduction; ISO
+/// 32000-2 section 8.9.6.3: a stencil mask's sample 0 paints): red at half
+/// the opacity, the clear blue not showing through.
+#[test]
+fn a_masked_image_past_the_bounds_weighs_each_colour_by_its_own_opacity() {
+    let mut colours = vec![255_u8; 65_536 * 3];
+    colours[..6].copy_from_slice(&[255, 0, 0, 0, 0, 255]);
+    let mut opacity = vec![255_u8; 65_536];
+    opacity[1] = 0;
+    // A stencil's pixel 0 paints, pixel 1 does not, the rest paint.
+    let mut stencil = vec![0_u8; 65_536 / 8];
+    stencil[0] = 0x40;
+    let masks = [
+        (
+            "/SMask",
+            "/ColorSpace /DeviceGray /BitsPerComponent 8",
+            opacity,
+        ),
+        ("/Mask", "/ImageMask true", stencil),
+    ];
+    for (entry, kind, samples) in masks {
+        let mut pdf = page("", b"");
+        let mask = pdf.stream(
+            &format!("/Type /XObject /Subtype /Image /Width 65536 /Height 1 {kind}"),
+            &samples,
+        );
+        let image = pdf.stream(
+            &format!(
+                "/Type /XObject /Subtype /Image /Width 65536 /Height 1 /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 {entry} {mask} 0 R"
+            ),
+            &colours,
+        );
+        pdf.page = format!("/Resources << /XObject << /Im {image} 0 R >> >>");
+        let (raster, codes) = decoded(&pdf);
+        assert_eq!(codes, [], "{entry}");
+        assert_eq!((raster.width(), raster.height()), (65_535, 1), "{entry}");
+        assert_eq!(
+            raster.layout(),
+            Layout::Interleaved(Channels::Rgba),
+            "{entry}"
+        );
+        let bytes = raster.packed_bytes();
+        assert_eq!(&bytes[..8], [255, 0, 0, 128, 255, 255, 255, 255], "{entry}");
+        assert!(bytes[4..].iter().all(|&sample| sample == 255), "{entry}");
+    }
 }
 
 /// The bytes of this crate's JPEG 2000 fixture `name`.
@@ -488,34 +619,34 @@ fn jpx_page(dictionary: &str, data: &[u8]) -> Pdf {
 fn a_jpeg2000_image_without_a_space_is_in_its_datas_space() {
     let (raster, codes) = decoded(&jpx_page("/Width 16 /Height 8", &jpx("indices.j2k")));
     assert_eq!(codes, []);
-    assert_eq!((raster.width, raster.height), (16, 8));
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(&raster.pixels[..9], [0, 0, 0, 1, 1, 1, 2, 2, 2]);
-    assert_eq!(&raster.pixels[3 * 17..3 * 18], [17, 17, 17]);
+    assert_eq!((raster.width(), raster.height()), (16, 8));
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(&raster.packed_bytes()[..9], [0, 0, 0, 1, 1, 1, 2, 2, 2]);
+    assert_eq!(&raster.packed_bytes()[3 * 17..3 * 18], [17, 17, 17]);
 
     let (raster, codes) = decoded(&jpx_page("/Width 32 /Height 24", &jpx("rgb.jp2")));
     assert_eq!(codes, []);
-    assert_eq!(raster.layout, Layout::R8g8b8);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
     // (8x, 10y, 4(x + y)) at (1, 0) and at (0, 1).
-    assert_eq!(&raster.pixels[3..6], [8, 0, 4]);
-    assert_eq!(&raster.pixels[3 * 32..3 * 32 + 3], [0, 10, 4]);
+    assert_eq!(&raster.packed_bytes()[3..6], [8, 0, 4]);
+    assert_eq!(&raster.packed_bytes()[3 * 32..3 * 32 + 3], [0, 10, 4]);
 
     let (raster, codes) = decoded(&jpx_page("/Width 32 /Height 24", &jpx("rgba.j2k")));
     assert_eq!(codes, []);
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(raster.pixels.len(), 32 * 24 * 3);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(raster.packed_bytes().len(), 32 * 24 * 3);
 
     let (raster, codes) = decoded(&jpx_page("/Width 128 /Height 96", &jpx("cmyk.jp2")));
     assert_eq!(codes, []);
-    assert_eq!((raster.width, raster.height), (128, 96));
-    assert_eq!(raster.layout, Layout::R8g8b8);
+    assert_eq!((raster.width(), raster.height()), (128, 96));
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
 
     // The profiled picture is 128 by 96, as its header box says.
     let (raster, codes) = decoded(&jpx_page("/Width 128 /Height 96", &jpx("icc-grey.jp2")));
     assert_eq!(codes, []);
-    assert_eq!((raster.width, raster.height), (128, 96));
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(raster.pixels.len(), 128 * 96 * 3);
+    assert_eq!((raster.width(), raster.height()), (128, 96));
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(raster.packed_bytes().len(), 128 * 96 * 3);
 }
 
 /// Verifies: REQ-PDF-57, REQ-PDF-245. Technique: equivalence partitioning
@@ -531,13 +662,13 @@ fn a_jpeg2000_images_opacity_is_its_own_under_smask_in_data() {
         &jpx("rgba.jp2"),
     ));
     assert_eq!(codes, []);
-    assert_eq!(raster.layout, Layout::R8g8b8a8);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgba));
     // Pixel (2, 3): (16, 30, 20), its opacity 2 * 3.
     let at = 4 * (3 * 32 + 2);
-    assert_eq!(&raster.pixels[at..at + 4], [16, 30, 20, 6]);
+    assert_eq!(&raster.packed_bytes()[at..at + 4], [16, 30, 20, 6]);
 
     let (raster, _) = decoded(&jpx_page("/Width 32 /Height 24", &jpx("rgba.jp2")));
-    assert_eq!(raster.layout, Layout::R8g8b8);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
 
     let mut broken = jpx("icc-grey.jp2");
     let signature = broken
@@ -546,7 +677,7 @@ fn a_jpeg2000_images_opacity_is_its_own_under_smask_in_data() {
         .expect("the profile's signature");
     broken[signature..signature + 4].copy_from_slice(b"xxxx");
     let (raster, codes) = decoded(&jpx_page("/Width 128 /Height 96", &broken));
-    assert_eq!(raster.pixels, WHITE_PIXEL);
+    assert_eq!(raster.packed_bytes(), WHITE_PIXEL);
     assert_eq!(codes, [Code::ImageRefused]);
 }
 
@@ -584,12 +715,16 @@ fn a_codecs_samples_are_drawn_in_the_space_of_as_many_components() {
     };
     let (raster, codes) = decoded(&dictionary("DeviceGray"));
     assert_eq!(codes, []);
-    assert_eq!(raster.layout, Layout::G8);
-    assert_eq!((raster.width, raster.height), (32, 24));
-    assert!(raster.pixels[0].abs_diff(82) <= 3, "{}", raster.pixels[0]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Grey));
+    assert_eq!((raster.width(), raster.height()), (32, 24));
+    assert!(
+        raster.packed_bytes()[0].abs_diff(82) <= 3,
+        "{}",
+        raster.packed_bytes()[0]
+    );
 
     let (raster, codes) = decoded(&dictionary("DeviceRGB"));
-    assert_eq!(raster.pixels, [u8::MAX; 3]);
+    assert_eq!(raster.packed_bytes(), [u8::MAX; 3]);
     assert_eq!(codes, [Code::ImageRefused]);
 }
 
@@ -625,8 +760,8 @@ fn a_masks_matte_and_decode_shape_the_images_opacity() {
     );
     let (raster, codes) = decoded(&matted);
     assert_eq!(codes, []);
-    assert_eq!(raster.layout, Layout::G8a8);
-    assert_eq!(raster.pixels, [64, 0, 1, 128]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::GreyAlpha));
+    assert_eq!(raster.packed_bytes(), [64, 0, 1, 128]);
 
     let coloured = masked(
         (
@@ -639,20 +774,20 @@ fn a_masks_matte_and_decode_shape_the_images_opacity() {
         ),
     );
     let (raster, _) = decoded(&coloured);
-    assert_eq!(raster.layout, Layout::R8g8b8a8);
-    assert_eq!(raster.pixels, [255, 0, 0, 128]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgba));
+    assert_eq!(raster.packed_bytes(), [255, 0, 0, 128]);
 
     let soft = masked(
         (&format!("{GREY} /Decode [1 0]"), b"\x00\x80"),
         (&format!("{GREY} /SMask 6 0 R"), b"\x10\x20"),
     );
-    assert_eq!(decoded(&soft).0.pixels, [16, 255, 32, 127]);
+    assert_eq!(decoded(&soft).0.packed_bytes(), [16, 255, 32, 127]);
 
     let stencil = masked(
         ("/Width 2 /Height 1 /ImageMask true /Decode [1 0]", b"\x40"),
         (&format!("{GREY} /Mask 6 0 R"), b"\x10\x20"),
     );
-    assert_eq!(decoded(&stencil).0.pixels, [16, 0, 32, 255]);
+    assert_eq!(decoded(&stencil).0.packed_bytes(), [16, 0, 32, 255]);
 }
 
 /// Verifies: REQ-PDF-57. Technique: equivalence partitioning (a soft mask
@@ -666,8 +801,8 @@ fn a_mask_that_cannot_be_decoded_masks_nothing() {
         b"\x10\x20",
     ));
     assert_eq!(codes, []);
-    assert_eq!(raster.layout, Layout::G8);
-    assert_eq!(raster.pixels, [16, 32]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Grey));
+    assert_eq!(raster.packed_bytes(), [16, 32]);
 
     let empty = masked(
         (
@@ -680,8 +815,8 @@ fn a_mask_that_cannot_be_decoded_masks_nothing() {
         ),
     );
     let (raster, _) = decoded(&empty);
-    assert_eq!(raster.layout, Layout::G8);
-    assert_eq!(raster.pixels, [16, 32]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Grey));
+    assert_eq!(raster.packed_bytes(), [16, 32]);
 }
 
 /// Verifies: REQ-PDF-57, REQ-PDF-245. Technique: boundary value analysis
@@ -697,10 +832,10 @@ fn an_index_of_no_range_is_its_one_entry_and_no_depth_is_refused() {
         b"\x00\x05",
     ));
     assert_eq!(codes, []);
-    assert_eq!(raster.pixels, [255, 128, 0, 255, 128, 0]);
+    assert_eq!(raster.packed_bytes(), [255, 128, 0, 255, 128, 0]);
 
     let (raster, codes) = decoded(&page("/Width 1 /Height 1 /ColorSpace /DeviceGray", b"\x10"));
-    assert_eq!(raster.pixels, WHITE_PIXEL);
+    assert_eq!(raster.packed_bytes(), WHITE_PIXEL);
     assert_eq!(codes, [Code::ImageRefused]);
 }
 
@@ -743,16 +878,18 @@ fn an_image_decoded_when_the_documents_budget_is_spent_is_refused() {
         let whole = image
             .source
             .decoded(2, 1, &Budget::new(Limits::UNLIMITED))
-            .expect("a budget of its own");
-        assert_eq!(whole.pixels, [16, 32]);
+            .expect("a budget of its own")
+            .expect("pixels to draw");
+        assert_eq!(whole.packed_bytes(), [16, 32]);
         let _spent = budget
             .reserve(budget.available(Resource::Bytes))
             .expect("what is left");
         let raster = image
             .source
             .decoded(2, 1, &Budget::new(Limits::UNLIMITED))
-            .expect("a budget of its own");
-        assert_eq!(raster.pixels, WHITE_PIXEL);
+            .expect("a budget of its own")
+            .expect("a white pixel to draw");
+        assert_eq!(raster.packed_bytes(), WHITE_PIXEL);
         let codes: Vec<Code> = interpretation
             .decoding
             .findings()
@@ -782,7 +919,7 @@ fn space_kind(space: &ColourSpace) -> &'static str {
 
 /// The page's one image's space, in a word, and its raster decoded at
 /// its stored size with the findings' codes.
-fn drawn_in(pdf: &Pdf) -> (&'static str, Raster, Vec<Code>) {
+fn drawn_in(pdf: &Pdf) -> (&'static str, Raster<'static>, Vec<Code>) {
     let (_document, interpretation) = interpreted_document(pdf);
     let found = images(&interpretation);
     let [image] = found.as_slice() else {
@@ -810,15 +947,17 @@ fn an_image_keeps_its_space_where_a_raster_carries_it() {
         b"\xff\x80\x80\x00\x40\xc0",
     ));
     assert_eq!(kind, "mapped");
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(raster.pixels, [255, 128, 128, 0, 64, 192]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(raster.packed_bytes(), [255, 128, 128, 0, 64, 192]);
+    // Its samples are the space's, which governs them.
+    assert_eq!(*raster.colour(), Colour::Unstated);
     assert_eq!(codes, []);
     // Short: the second pixel the space's white.
     let (_, raster, codes) = drawn_in(&page(
         &format!("/Width 2 /Height 1 {lab}"),
         b"\x00\x40\xc0\x10",
     ));
-    assert_eq!(raster.pixels, [0, 64, 192, 255, 128, 128]);
+    assert_eq!(raster.packed_bytes(), [0, 64, 192, 255, 128, 128]);
     assert_eq!(codes, [Code::ImageIncomplete]);
     // Refused (a depth no image has): one pixel of the space's white.
     let (_, raster, codes) = drawn_in(&page(
@@ -826,8 +965,8 @@ fn an_image_keeps_its_space_where_a_raster_carries_it() {
          /BitsPerComponent 3",
         b"\xff",
     ));
-    assert_eq!(raster.layout, Layout::R8g8b8);
-    assert_eq!(raster.pixels, [255, 128, 128]);
+    assert_eq!(raster.layout(), Layout::Interleaved(Channels::Rgb));
+    assert_eq!(raster.packed_bytes(), [255, 128, 128]);
     assert_eq!(codes, [Code::ImageRefused]);
 
     let (kind, raster, _) = drawn_in(&page(
@@ -835,15 +974,21 @@ fn an_image_keeps_its_space_where_a_raster_carries_it() {
          /BitsPerComponent 8",
         b"\x10\xf0",
     ));
-    assert_eq!((kind, raster.layout), ("mapped", Layout::G8));
-    assert_eq!(raster.pixels, [16, 240]);
+    assert_eq!(
+        (kind, raster.layout()),
+        ("mapped", Layout::Interleaved(Channels::Grey))
+    );
+    assert_eq!(raster.packed_bytes(), [16, 240]);
     let (kind, raster, _) = drawn_in(&page(
         "/Width 1 /Height 1 /ColorSpace [/CalRGB << /WhitePoint [0.9505 1 1.089] >>] \
          /BitsPerComponent 8",
         b"\x10\x20\x30",
     ));
-    assert_eq!((kind, raster.layout), ("mapped", Layout::R8g8b8));
-    assert_eq!(raster.pixels, [16, 32, 48]);
+    assert_eq!(
+        (kind, raster.layout()),
+        ("mapped", Layout::Interleaved(Channels::Rgb))
+    );
+    assert_eq!(raster.packed_bytes(), [16, 32, 48]);
 
     let mut pdf = Pdf::page(b"q 10 0 0 20 30 40 cm /Im Do Q", "");
     let profile = pdf.stream("/N 3", PROPHOTO_PROFILE);
@@ -856,8 +1001,11 @@ fn an_image_keeps_its_space_where_a_raster_carries_it() {
     );
     pdf.page = format!("/Resources << /XObject << /Im {image} 0 R >> >>");
     let (kind, raster, _) = drawn_in(&pdf);
-    assert_eq!((kind, raster.layout), ("icc", Layout::R8g8b8));
-    assert_eq!(raster.pixels, [16, 32, 48]);
+    assert_eq!(
+        (kind, raster.layout()),
+        ("icc", Layout::Interleaved(Channels::Rgb))
+    );
+    assert_eq!(raster.packed_bytes(), [16, 32, 48]);
 
     // A space of inks: its white its mapping's alone, so converted.
     let (kind, raster, _) = drawn_in(&page(
@@ -865,6 +1013,10 @@ fn an_image_keeps_its_space_where_a_raster_carries_it() {
          << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>] /BitsPerComponent 8",
         b"\xff",
     ));
-    assert_eq!((kind, raster.layout), ("rgb", Layout::R8g8b8));
-    assert_eq!(raster.pixels, [0, 0, 0]);
+    assert_eq!(
+        (kind, raster.layout()),
+        ("rgb", Layout::Interleaved(Channels::Rgb))
+    );
+    assert_eq!(raster.packed_bytes(), [0, 0, 0]);
+    assert_eq!(*raster.colour(), Colour::SRGB);
 }

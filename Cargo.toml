@@ -312,6 +312,7 @@ members = [
     "crates/atomos-bluetooth",
     "crates/atomos-budget",
     "crates/atomos-pdf-syntax",
+    "crates/atomos-raster",
     "crates/atomos-resample",
     "crates/atomos-paint",
     "crates/atomos-pdf-font",
@@ -948,6 +949,7 @@ atomos-metadata = { path = "crates/atomos-metadata", version = "0.1.0" }
 atomos-picture = { path = "crates/atomos-picture", version = "0.1.0" }
 atomos-picture-loader = { path = "crates/atomos-picture-loader", version = "0.1.0" }
 atomos-colour = { path = "crates/atomos-colour", version = "0.1.0" }
+atomos-raster = { path = "crates/atomos-raster", version = "0.1.0" }
 atomos-resample = { path = "crates/atomos-resample", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }

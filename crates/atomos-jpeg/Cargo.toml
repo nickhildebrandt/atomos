@@ -34,6 +34,9 @@ name = "heap"
 # Every decode's bytes reserved and its work spent before they are
 # (decision 0254).
 atomos-budget = { workspace = true }
+# Adobe's YCCK made CMYK by the one conversion of Y'CbCr (ITU-T H.273's
+# BT.601 in full range, as T.871 clause 7 converts).
+atomos-colour = { workspace = true }
 thiserror = { workspace = true }
 # The decoder glycin and hayro use, in safe Rust but for its SIMD paths
 # (decisions 0235, 0247 and 0254), a library of this crate alone

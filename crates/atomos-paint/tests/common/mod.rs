@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the crate's integration tests share: a document's rasteriser, a
-//! request, the items a test draws, a font whose glyphs are boxes, an
-//! image source of given pixels, and the pixels of a tile.
+//! request, the items a test draws, a font whose glyphs are boxes, a
+//! raster of given samples and an image source of it, and the pixels of a
+//! tile.
 
 #![allow(
     dead_code,
@@ -22,7 +23,7 @@ use atomos_paint::list::paint::Paint;
 use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, DisplayList, FillRule, Group, Item, Kind, Provenance};
 use atomos_paint::raster::{Precision, Rasteriser, Region, Request};
-use atomos_resample::Raster;
+use atomos_raster::{Alpha, Channels, Form, Layout, Raster, Sample};
 
 /// A rasteriser of a document whose budget has `bytes` bytes and ample
 /// work, with its store.
@@ -165,14 +166,55 @@ impl Font for Boxes {
     }
 }
 
+/// The raster of `width` by `height` pixels of interleaved `channels`,
+/// each sample `sample`, its alpha straight where the channels have one,
+/// of `colour`, `bytes` its rows without padding.
+pub(crate) fn raster(
+    (width, height): (u32, u32),
+    channels: Channels,
+    sample: Sample,
+    colour: atomos_raster::Colour,
+    bytes: Vec<u8>,
+) -> Raster<'static> {
+    let form = Form {
+        width,
+        height,
+        layout: Layout::Interleaved(channels),
+        sample,
+        alpha: if channels.alpha().is_some() {
+            Alpha::Straight
+        } else {
+            Alpha::None
+        },
+        colour,
+    };
+    Raster::packed(form, bytes).expect("the bytes hold the raster")
+}
+
+/// The raster of `width` by `height` pixels of interleaved `channels` of
+/// eight bits in sRGB, as [`raster`] makes it.
+pub(crate) fn srgb_raster(
+    (width, height): (u32, u32),
+    channels: Channels,
+    bytes: Vec<u8>,
+) -> Raster<'static> {
+    raster(
+        (width, height),
+        channels,
+        Sample::U8,
+        atomos_raster::Colour::SRGB,
+        bytes,
+    )
+}
+
 /// An image source of given pixels, which decodes at its stored size
 /// whatever it is asked, and counts its decodes.
 #[derive(Debug)]
 pub(crate) struct Pixels {
     /// Its identity in its document.
     pub(crate) identity: u64,
-    /// The raster it decodes to.
-    pub(crate) raster: Raster,
+    /// The raster it decodes to: none for a source with nothing to draw.
+    pub(crate) raster: Option<Raster<'static>>,
     /// The size it says it has, which a broken source may say wrongly.
     pub(crate) size: (u32, u32),
     /// How many decodes it was asked for.
@@ -181,11 +223,11 @@ pub(crate) struct Pixels {
 
 impl Pixels {
     /// A source of `raster`, saying its size.
-    pub(crate) fn new(identity: u64, raster: Raster) -> Arc<Self> {
+    pub(crate) fn new(identity: u64, raster: Raster<'static>) -> Arc<Self> {
         Arc::new(Self {
             identity,
-            size: (raster.width, raster.height),
-            raster,
+            size: (raster.width(), raster.height()),
+            raster: Some(raster),
             decodes: AtomicUsize::new(0),
         })
     }
@@ -200,7 +242,12 @@ impl Source for Pixels {
         self.size
     }
 
-    fn decoded(&self, _width: u32, _height: u32, budget: &Budget) -> Result<Raster, Stop> {
+    fn decoded(
+        &self,
+        _width: u32,
+        _height: u32,
+        budget: &Budget,
+    ) -> Result<Option<Raster<'static>>, Stop> {
         self.decodes.fetch_add(1, Ordering::SeqCst);
         budget.check()?;
         Ok(self.raster.clone())

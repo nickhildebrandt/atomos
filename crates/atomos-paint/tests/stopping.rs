@@ -19,7 +19,7 @@ use atomos_paint::list::paint::{Paint, Shading};
 use atomos_paint::list::{FillRule, Kind};
 use atomos_paint::pool::Pool;
 use atomos_paint::raster::{BLOCK, Rasteriser};
-use atomos_resample::Raster;
+use atomos_raster::Raster;
 
 use common::{filled, item, list, rasteriser, request, rgb};
 
@@ -194,7 +194,12 @@ impl Source for Panicking {
         (4, 4)
     }
 
-    fn decoded(&self, _width: u32, _height: u32, _budget: &Budget) -> Result<Raster, Stop> {
+    fn decoded(
+        &self,
+        _width: u32,
+        _height: u32,
+        _budget: &Budget,
+    ) -> Result<Option<Raster<'static>>, Stop> {
         panic!("the codec broke");
     }
 }

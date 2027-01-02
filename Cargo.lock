@@ -1097,6 +1097,7 @@ dependencies = [
 name = "atomos-colour"
 version = "0.1.0"
 dependencies = [
+ "atomos-raster",
  "atomos-testkit",
  "moxcms",
  "proptest",
@@ -2869,8 +2870,8 @@ dependencies = [
  "atomos-error",
  "atomos-matching",
  "atomos-metadata",
- "atomos-picture",
  "atomos-png",
+ "atomos-raster",
  "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -3177,6 +3178,7 @@ name = "atomos-jpeg"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-colour",
  "atomos-error",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -3191,6 +3193,7 @@ name = "atomos-jpeg2000"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-colour",
  "atomos-error",
  "atomos-testkit",
  "png",
@@ -4306,6 +4309,7 @@ dependencies = [
  "atomos-budget",
  "atomos-colour",
  "atomos-error",
+ "atomos-raster",
  "atomos-resample",
  "atomos-statistics",
  "atomos-syscall-process",
@@ -4415,7 +4419,7 @@ dependencies = [
  "atomos-pdf-image",
  "atomos-pdf-lab",
  "atomos-pdf-syntax",
- "atomos-resample",
+ "atomos-raster",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -4439,6 +4443,7 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-picture-loader",
+ "atomos-raster",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-uri",
@@ -4535,11 +4540,11 @@ dependencies = [
  "atomos-confinement",
  "atomos-metadata",
  "atomos-programs",
+ "atomos-raster",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4557,7 +4562,7 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-png",
- "atomos-resample",
+ "atomos-raster",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -5082,6 +5087,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-raster"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-reactor"
 version = "0.1.0"
 dependencies = [
@@ -5294,6 +5308,7 @@ dependencies = [
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
+ "atomos-raster",
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
@@ -6239,6 +6254,7 @@ dependencies = [
  "atomos-power",
  "atomos-pulseaudio",
  "atomos-quantity-notation",
+ "atomos-raster",
  "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",

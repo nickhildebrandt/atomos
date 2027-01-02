@@ -9,7 +9,8 @@
 //! and a render the lab makes is at 96 dots an inch, a tenth of that).
 
 use atomos_picture::protocol::{Format, Refusal};
-use atomos_picture_loader::decode;
+use atomos_picture_loader::decode::{self, Wanted};
+use atomos_raster::{Channels, Layout};
 
 /// A page drawn: its width and height in pixels and its pixels, three
 /// bytes each.
@@ -102,32 +103,39 @@ impl Raster {
     pub fn from_png(bytes: &[u8]) -> Result<Self, Error> {
         // Expanded, a palette is red, green and blue: what is left is grey
         // or colour, each with or without alpha -- one to four samples a
-        // pixel, of eight bits or of sixteen, little-endian.
+        // pixel, of eight bits or of sixteen, little-endian, interleaved.
+        let whole = Wanted {
+            region: None,
+            within: None,
+            planes: false,
+        };
         let decoded =
-            decode::decode(Format::Png, bytes, None).map_err(|refusal| match refusal {
+            decode::decode(Format::Png, bytes, whole).map_err(|refusal| match refusal {
                 Refusal::TooManyPixels => Error::Large,
                 other => Error::Decoding(other),
             })?;
         let raster = decoded.raster;
-        let channels = raster.memory.channels();
-        let sample = if raster.memory.sixteen_bits() { 2 } else { 1 };
-        let alpha = raster.memory.has_alpha();
+        // Interleaved grey or colour, the one layout a whole PNG decodes
+        // to without planes; any other is no page the lab reads.
+        let channels = Channels::ORDERS
+            .into_iter()
+            .find(|&channels| raster.layout() == Layout::Interleaved(channels))
+            .ok_or(Error::Decoding(Refusal::Corrupt))?;
+        let sample = raster.sample().bytes();
         // A sixteen-bit sample's high byte is the second of its pair.
         let high = sample - 1;
+        let colour = channels.colour();
+        let alpha = channels.alpha();
         let pixels = raster
-            .pixels
-            .chunks_exact(channels * sample)
+            .packed_bytes()
+            .chunks_exact(channels.count() * sample)
             .map(|pixel| {
                 let at = |channel: usize| pixel[channel * sample + high];
-                let colour = if channels >= 3 {
-                    [at(0), at(1), at(2)]
-                } else {
-                    [at(0); 3]
-                };
-                over_white(colour, if alpha { at(channels - 1) } else { u8::MAX })
+                let shown = colour.map_or([at(0); 3], |order| order.map(at));
+                over_white(shown, alpha.map_or(u8::MAX, at))
             })
             .collect();
-        Self::new(raster.width, raster.height, pixels)
+        Self::new(raster.width(), raster.height(), pixels)
     }
 
     /// Its width in pixels.

@@ -1,29 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The protocol a program speaks with the decode helper (decision 0247):
-//! fixed binary messages on the one framed channel of the desktop's
-//! helpers (`atomos_confinement::channel`, decision 0350), each one
-//! message of at most [`LONGEST_MESSAGE`] bytes, every number
-//! little-endian, each side reading the other's by its kind of message:
-//! [`Requests`], [`Answers`].
+//! The protocol a program speaks with the decode helper (decision 0247 as
+//! decision 0421 amends it): fixed binary messages on the one framed
+//! channel of the desktop's helpers (`atomos_confinement::channel`,
+//! decision 0350), each one message of at most [`LONGEST_MESSAGE`] bytes,
+//! every number little-endian, each side reading the other's by its kind
+//! of message: [`Requests`], [`Answers`].
 //!
 //! - **The request**, the parent's, [`REQUEST_LENGTH`] bytes: [`MAGIC`], the
-//!   size asked for -- a box the frame is fitted into ([`Size::Fitted`]),
-//!   or the picture whole ([`Size::Whole`]) -- and the colour space wanted
-//!   ([`Colour`]). The box is the screen's: in the orientation the picture
-//!   is shown in, which the helper, knowing the picture's metadata, turns
-//!   back to the stored pixels' before it fits them. Beside it comes one
-//!   descriptor, the frame's memory: a memory file the parent made, empty
-//!   and open to sealing, which the helper writes the frame's pixels into.
+//!   size asked for -- a box the frame is to fill ([`Size::Fitted`]), or the
+//!   picture whole ([`Size::Whole`]) --, the region of the picture asked
+//!   for, in the orientation it is stored in, or all of it, and the pixels
+//!   asked for ([`Pixels`]): finished -- grey or RGB, converted into the
+//!   colour space asked for -- or the planes as the decoder made them, with
+//!   their colour, for a program that finishes them on the graphics card.
+//!   The box is the screen's: in the orientation the picture is shown in,
+//!   which the helper, knowing the picture's metadata, turns back to the
+//!   stored pixels'. Beside it comes one descriptor, the frame's memory: a
+//!   memory file the parent made, empty and open to sealing, which the
+//!   helper writes the frame's pixels into.
 //! - **The answer**, the helper's: either a [`Message::Refused`] with why,
 //!   or a [`Message::Metadata`] -- the orientation the picture is shown
 //!   in, as the one metadata engine reads it in the helper
 //!   (`atomos_metadata::Record::orientation`, decisions 0233 and 0315), in
 //!   a block of at most one byte ([`metadata`]) -- followed by a
-//!   [`Message::Frame`], whose [`Header`] says the
-//!   frame's size, memory format and colour space once its pixels are in
-//!   the memory. The parent then seals the memory against every change and
-//!   holds its length to the header ([`crate::client`]).
+//!   [`Message::Frame`], whose [`Header`] says the picture's stored size,
+//!   the region and the codec's reduction the frame is of, and the frame's
+//!   `atomos-raster` form -- its size, layout, samples, alpha and H.273
+//!   code points -- once its pixels are in the memory, its planes one after
+//!   another without padding. The parent then seals the memory against
+//!   every change and holds its length to the header ([`crate::client`]).
+//!
+//! The helper never resizes (decision 0421 point 7): a frame is its region
+//! of the picture at the codec's nearest reduced scale at or above the box
+//! -- a JPEG's scaled inverse DCT, a half, a quarter or an eighth of each
+//! side --, the picture's own scale where the codec has none, and scaling
+//! it to the box is drawing, the program's, on the graphics card.
 //!
 //! The helper hands over no descriptor, only messages. A descriptor's send
 //! is refused (`ETOOMANYREFS`) while its sender's user has more
@@ -35,22 +47,24 @@
 //!
 //! A frame's pixels are as the file stores them: never turned by the
 //! orientation the metadata names, which the program applies as it shows
-//! them (the Image Viewer model's `pipeline::Source` does). Its samples are
-//! eight bits, or sixteen bits little-endian, its alpha straight, not
-//! premultiplied -- GDK's memory formats of the same names.
+//! them (the Image Viewer model's `pipeline::Source` does).
 //!
 //! The reader of every message, [`read`], and of the request,
 //! [`Request::read`], are total and pure: every input is a value that holds
 //! to the bounds below or a [`Malformed`] that says why, never a panic
 //! (both fuzzed in `read_picture_message`), and so is the reader of a
 //! metadata block, [`orientation`], which takes none but the blocks
-//! [`metadata`] writes. What a
-//! message is checked against beyond itself -- the frame's size against
-//! the request, its memory against its header -- is the client's
-//! ([`crate::client`]).
+//! [`metadata`] writes. What a message is checked against beyond itself --
+//! the frame against the request, its memory against its header -- is the
+//! client's ([`crate::client`]).
 
 use atomos_confinement::channel::Messages;
 use atomos_metadata::Orientation;
+use atomos_raster::{
+    Alpha, Channels, ChromaLocation, CodePoints, Colour as RasterColour, ColourPrimaries, Form,
+    LONGEST_SIDE, Layout, MatrixCoefficients, Planar, Refused, Region, Reserved, Sample,
+    SampleRange, Significant, Subsampling, TransferCharacteristics, bounded,
+};
 use atomos_syscall::fs::FileType;
 
 /// The program's requests, as the helper reads them from its channel: one
@@ -92,25 +106,14 @@ impl Messages for Answers {
     }
 }
 
-/// The longest side of a picture the helper decodes, in pixels: a JPEG's
-/// limit, and the research's (`image-editor.md` §4.2); it keeps every index
-/// in a `usize`. A picture longer is refused before a pixel is allocated.
-pub const LONGEST_SIDE: u32 = 65_535;
-
-/// The most pixels of a picture the helper decodes: 2^28, a 268-megapixel
-/// panorama, a gibibyte of eight-bit pixels. The helper's address space is
-/// sized from it (decision 0247 §9), so it is the helper's bound, whichever
-/// program asks.
-pub const MOST_PIXELS: u64 = 1 << 28;
-
 /// The bytes every message begins with.
 pub const MAGIC: [u8; 4] = *b"ATPI";
 
 /// The bytes of a request.
-pub const REQUEST_LENGTH: usize = 16;
+pub const REQUEST_LENGTH: usize = 32;
 
 /// The bytes of a frame's message.
-pub const FRAME_LENGTH: usize = 29;
+pub const FRAME_LENGTH: usize = 51;
 
 /// The bytes of a refusal.
 pub const REFUSED_LENGTH: usize = 6;
@@ -137,6 +140,10 @@ pub const LONGEST_MESSAGE: usize = METADATA_HEADER_LENGTH + LONGEST_METADATA;
 /// memory.
 pub const MAXIMUM_IMAGE_BYTES: u64 = 256 << 20;
 
+/// The reductions a codec decodes at: the denominators of a side's scale,
+/// a JPEG's scaled inverse DCT's and the whole picture's one.
+pub const REDUCTIONS: [u8; 4] = [1, 2, 4, 8];
+
 /// The message kinds, as their tag byte says them.
 const METADATA: u8 = 1;
 /// A frame.
@@ -147,121 +154,132 @@ const REFUSED: u8 = 3;
 /// The size of the frame asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Size {
-    /// The picture fitted into a box of this width and height, each 1 to
-    /// `LONGEST_SIDE`, in the orientation it is shown in: as large as fits,
-    /// its proportions kept, never larger than it is stored.
+    /// The region at the smallest scale the codec has that fills a box of
+    /// this width and height, each 1 to `LONGEST_SIDE`, in the orientation
+    /// it is shown in: the box the region fits into with its proportions
+    /// kept ([`fitted`]) lies within the frame.
     Fitted {
         /// The box's width.
         width: u32,
         /// The box's height.
         height: u32,
     },
-    /// The picture as large as it is stored.
+    /// The region as large as it is stored.
     Whole,
 }
 
-/// A colour space a frame is in, each with the sRGB transfer function, as
-/// the image editor's colour policy names them (the research's §7.4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Space {
-    /// sRGB (IEC 61966-2-1): its primaries and its transfer.
-    Srgb,
-    /// Display P3: the primaries of DCI-P3 with the white of D65, and
-    /// sRGB's transfer.
-    DisplayP3,
-    /// The primaries of ITU-R BT.2020 with sRGB's transfer: the space a
-    /// picture of any other profile is converted into, wide enough for
-    /// every camera's and printer's, in sixteen bits.
-    Rec2020,
-}
-
-impl Space {
-    /// Every space, in the order of its code.
-    pub const ALL: [Self; 3] = [Self::Srgb, Self::DisplayP3, Self::Rec2020];
-
-    /// Its code in a message: 1 and up.
-    #[must_use]
-    pub fn code(self) -> u8 {
-        match self {
-            Self::Srgb => 1,
-            Self::DisplayP3 => 2,
-            Self::Rec2020 => 3,
-        }
-    }
-
-    /// The space of a code, where it is one.
-    #[must_use]
-    pub fn of_code(code: u8) -> Option<Self> {
-        Self::ALL.into_iter().find(|space| space.code() == code)
-    }
-}
-
-/// The colour space a request asks for.
+/// The colour space finished pixels are asked in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Colour {
     /// The picture's own where it is sRGB or Display P3, its pixels as they
-    /// are; [`Space::Rec2020`] for any other profile, its pixels converted:
-    /// the space of a document's first layer (the research's §7.4).
+    /// are; BT.2020's primaries with sRGB's transfer for any other, its
+    /// pixels converted: the space of a document's first layer (the
+    /// research's §7.4).
     Native,
-    /// This space, the pixels converted into it where the picture's is
-    /// another: a layer added to a document of that space.
-    Into(Space),
+    /// The space of these code points, the pixels converted into it where
+    /// the picture's is another: a layer added to a document of that space.
+    /// Its matrix the identity and its range full -- finished pixels are
+    /// R'G'B' or grey --, its primaries and transfer specified.
+    Into(CodePoints),
 }
 
 impl Colour {
-    /// Its code in a request: nought for [`Colour::Native`], the space's
-    /// code for [`Colour::Into`].
-    #[must_use]
-    pub fn code(self) -> u8 {
+    /// Whether it is one a request may ask for.
+    fn askable(self) -> bool {
         match self {
-            Self::Native => 0,
-            Self::Into(space) => space.code(),
-        }
-    }
-
-    /// The colour of a code, where it is one.
-    #[must_use]
-    pub fn of_code(code: u8) -> Option<Self> {
-        if code == 0 {
-            Some(Self::Native)
-        } else {
-            Space::of_code(code).map(Self::Into)
+            Self::Native => true,
+            Self::Into(points) => {
+                points.matrix == MatrixCoefficients::Identity
+                    && points.range == SampleRange::Full
+                    && points.primaries != ColourPrimaries::Unspecified
+                    && points.transfer != TransferCharacteristics::Unspecified
+            }
         }
     }
 }
 
-/// A request: the size and the colour space of the frame asked for.
+/// The pixels asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Pixels {
+    /// Grey or RGB, an alpha after them where the picture has one, straight,
+    /// of eight bits or sixteen, in the colour asked for: pixels a program
+    /// shows as they are.
+    Finished(Colour),
+    /// The planes as the decoder made them -- its Y'CbCr where it hands
+    /// them, or its grey or RGB -- with their colour as H.273's code points,
+    /// for a program that finishes them on the graphics card. A picture
+    /// whose colour only an ICC profile describes is converted into
+    /// BT.2020's primaries with sRGB's transfer first, as a finished one
+    /// of [`Colour::Native`] is.
+    Planes,
+}
+
+/// A request: the size, the region and the pixels asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Request {
     size: Size,
-    colour: Colour,
+    region: Option<Region>,
+    pixels: Pixels,
 }
 
 impl Request {
-    /// The request for a frame fitted into a box of `width` by `height`,
-    /// in `colour`.
+    /// The request for the picture's frame that fills a box of `width` by
+    /// `height`, of `pixels`.
     ///
     /// # Errors
     ///
-    /// [`Malformed::Box`] for a side outside 1 to `LONGEST_SIDE`.
-    pub fn fitted(width: u32, height: u32, colour: Colour) -> Result<Self, Malformed> {
-        if side(width) && side(height) {
-            Ok(Self {
-                size: Size::Fitted { width, height },
-                colour,
-            })
-        } else {
-            Err(Malformed::Box { width, height })
+    /// [`Malformed::Box`] for a side outside 1 to `LONGEST_SIDE`;
+    /// [`Malformed::Colour`] for a colour no request may ask for.
+    pub fn fitted(width: u32, height: u32, pixels: Pixels) -> Result<Self, Malformed> {
+        if !(side(width) && side(height)) {
+            return Err(Malformed::Box { width, height });
         }
+        Self::of(Size::Fitted { width, height }, None, pixels)
     }
 
-    /// The request for the whole picture, in `colour`.
-    #[must_use]
-    pub fn whole(colour: Colour) -> Self {
-        Self {
-            size: Size::Whole,
-            colour,
+    /// The request for the whole picture, of `pixels`.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Colour`] for a colour no request may ask for.
+    pub fn whole(pixels: Pixels) -> Result<Self, Malformed> {
+        Self::of(Size::Whole, None, pixels)
+    }
+
+    /// The request for `region` of the picture, in the orientation it is
+    /// stored in, instead of all of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Region`] for a region without a pixel or reaching past
+    /// `LONGEST_SIDE`.
+    pub fn of_region(self, region: Region) -> Result<Self, Malformed> {
+        Self::of(self.size, Some(region), self.pixels)
+    }
+
+    /// The request of `size`, `region` and `pixels`, each held to the
+    /// protocol's bounds.
+    fn of(size: Size, region: Option<Region>, pixels: Pixels) -> Result<Self, Malformed> {
+        if let Some(region) = region
+            && !region.within(LONGEST_SIDE, LONGEST_SIDE)
+        {
+            return Err(Malformed::Region {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+            });
         }
+        if let Pixels::Finished(colour) = pixels
+            && !colour.askable()
+        {
+            return Err(Malformed::Colour);
+        }
+        Ok(Self {
+            size,
+            region,
+            pixels,
+        })
     }
 
     /// The size asked for.
@@ -270,15 +288,24 @@ impl Request {
         self.size
     }
 
-    /// The colour space asked for.
+    /// The region asked for; none for the whole picture.
     #[must_use]
-    pub fn colour(self) -> Colour {
-        self.colour
+    pub fn region(self) -> Option<Region> {
+        self.region
     }
 
-    /// The request as the parent writes it: the magic, the kind -- 1 a box,
-    /// 2 whole --, the colour's code, two bytes of nought, and the box's
-    /// width and height, nought for the whole picture.
+    /// The pixels asked for.
+    #[must_use]
+    pub fn pixels(self) -> Pixels {
+        self.pixels
+    }
+
+    /// The request as the parent writes it: the magic; the kind -- 1 a
+    /// box, 2 whole --; the pixels -- 1 finished in the picture's own
+    /// space, 2 finished into a space, 3 planes --; the space's primaries
+    /// and transfer, nought where none is asked; the box's width and
+    /// height, nought for the whole picture; and the region's left, top,
+    /// width and height, all nought for the whole picture.
     #[must_use]
     pub fn bytes(self) -> [u8; REQUEST_LENGTH] {
         let mut bytes = [0; REQUEST_LENGTH];
@@ -288,9 +315,35 @@ impl Request {
             Size::Whole => (2, 0, 0),
         };
         bytes[4] = kind;
-        bytes[5] = self.colour.code();
-        bytes[8..12].copy_from_slice(&width.to_le_bytes());
-        bytes[12..].copy_from_slice(&height.to_le_bytes());
+        let (pixels, primaries, transfer) = match self.pixels {
+            Pixels::Finished(Colour::Native) => (1, 0, 0),
+            Pixels::Finished(Colour::Into(points)) => {
+                (2, points.primaries.code(), points.transfer.code())
+            }
+            Pixels::Planes => (3, 0, 0),
+        };
+        bytes[5] = pixels;
+        bytes[6] = primaries;
+        bytes[7] = transfer;
+        let region = self.region.unwrap_or(Region {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        });
+        for (at, word) in [
+            width,
+            height,
+            region.x,
+            region.y,
+            region.width,
+            region.height,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            bytes[8 + 4 * at..12 + 4 * at].copy_from_slice(&word.to_le_bytes());
+        }
         bytes
     }
 
@@ -299,10 +352,11 @@ impl Request {
     /// # Errors
     ///
     /// [`Malformed::Length`] for other than [`REQUEST_LENGTH`] bytes,
-    /// [`Malformed::Magic`], [`Malformed::Kind`], [`Malformed::Colour`],
-    /// [`Malformed::Reserved`] for a reserved byte not nought, and
-    /// [`Malformed::Box`] for a box outside the bounds, or one given with
-    /// the whole picture.
+    /// [`Malformed::Magic`], [`Malformed::Kind`], [`Malformed::Pixels`],
+    /// [`Malformed::Colour`] for a space no request may ask for or one
+    /// beside other pixels than finished ones, [`Malformed::Box`] for a
+    /// box outside the bounds or one given with the whole picture, and
+    /// [`Malformed::Region`].
     pub fn read(input: &[u8]) -> Result<Self, Malformed> {
         let bytes: &[u8; REQUEST_LENGTH] = input.try_into().map_err(|_| Malformed::Length {
             expected: REQUEST_LENGTH,
@@ -311,17 +365,41 @@ impl Request {
         if bytes[..4] != MAGIC {
             return Err(Malformed::Magic);
         }
-        let colour = Colour::of_code(bytes[5]).ok_or(Malformed::Colour { code: bytes[5] })?;
-        if bytes[6..8] != [0, 0] {
-            return Err(Malformed::Reserved);
-        }
-        let width = word(bytes, 8);
-        let height = word(bytes, 12);
-        match bytes[4] {
-            1 => Self::fitted(width, height, colour),
-            2 if width == 0 && height == 0 => Ok(Self::whole(colour)),
-            2 => Err(Malformed::Box { width, height }),
-            kind => Err(Malformed::Kind { kind }),
+        let pixels = match (bytes[5], bytes[6], bytes[7]) {
+            (1, 0, 0) => Pixels::Finished(Colour::Native),
+            (2, primaries, transfer) => {
+                let points = CodePoints {
+                    primaries: ColourPrimaries::from_code(primaries)
+                        .map_err(|_| Malformed::Colour)?,
+                    transfer: TransferCharacteristics::from_code(transfer)
+                        .map_err(|_| Malformed::Colour)?,
+                    matrix: MatrixCoefficients::Identity,
+                    range: SampleRange::Full,
+                };
+                Pixels::Finished(Colour::Into(points))
+            }
+            (3, 0, 0) => Pixels::Planes,
+            (1 | 3, _, _) => return Err(Malformed::Colour),
+            (pixels, _, _) => return Err(Malformed::Pixels { pixels }),
+        };
+        let [width, height, x, y, region_width, region_height] =
+            [8, 12, 16, 20, 24, 28].map(|at| word(bytes, at));
+        let region = (region_width, region_height) != (0, 0) || (x, y) != (0, 0);
+        let request = match bytes[4] {
+            1 => Self::fitted(width, height, pixels)?,
+            2 if width == 0 && height == 0 => Self::whole(pixels)?,
+            2 => return Err(Malformed::Box { width, height }),
+            kind => return Err(Malformed::Kind { kind }),
+        };
+        if region {
+            request.of_region(Region {
+                x,
+                y,
+                width: region_width,
+                height: region_height,
+            })
+        } else {
+            Ok(request)
         }
     }
 }
@@ -369,113 +447,9 @@ impl Format {
     }
 }
 
-/// How a frame's pixels lie in its memory: GDK's memory formats of the same
-/// names, the alpha straight, sixteen-bit samples little-endian.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum MemoryFormat {
-    /// Grey, eight bits.
-    G8,
-    /// Grey and alpha, eight bits each.
-    G8a8,
-    /// Red, green and blue, eight bits each.
-    R8g8b8,
-    /// Red, green, blue and alpha, eight bits each.
-    R8g8b8a8,
-    /// Grey, sixteen bits.
-    G16,
-    /// Grey and alpha, sixteen bits each.
-    G16a16,
-    /// Red, green and blue, sixteen bits each.
-    R16g16b16,
-    /// Red, green, blue and alpha, sixteen bits each.
-    R16g16b16a16,
-}
-
-impl MemoryFormat {
-    /// Every format, in the order of its code.
-    pub const ALL: [Self; 8] = [
-        Self::G8,
-        Self::G8a8,
-        Self::R8g8b8,
-        Self::R8g8b8a8,
-        Self::G16,
-        Self::G16a16,
-        Self::R16g16b16,
-        Self::R16g16b16a16,
-    ];
-
-    /// The format of `channels` samples of `sixteen` bits or eight.
-    #[must_use]
-    pub fn of(channels: usize, sixteen: bool) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|format| format.channels() == channels && format.sixteen_bits() == sixteen)
-    }
-
-    /// Its code in a message: 1 and up.
-    #[must_use]
-    pub fn code(self) -> u8 {
-        match self {
-            Self::G8 => 1,
-            Self::G8a8 => 2,
-            Self::R8g8b8 => 3,
-            Self::R8g8b8a8 => 4,
-            Self::G16 => 5,
-            Self::G16a16 => 6,
-            Self::R16g16b16 => 7,
-            Self::R16g16b16a16 => 8,
-        }
-    }
-
-    /// The format of a code, where it is one.
-    #[must_use]
-    pub fn of_code(code: u8) -> Option<Self> {
-        Self::ALL.into_iter().find(|format| format.code() == code)
-    }
-
-    /// The samples of a pixel: one for grey, two with alpha, three for
-    /// colour, four with alpha.
-    #[must_use]
-    pub fn channels(self) -> usize {
-        match self {
-            Self::G8 | Self::G16 => 1,
-            Self::G8a8 | Self::G16a16 => 2,
-            Self::R8g8b8 | Self::R16g16b16 => 3,
-            Self::R8g8b8a8 | Self::R16g16b16a16 => 4,
-        }
-    }
-
-    /// Whether a sample is sixteen bits, not eight.
-    #[must_use]
-    pub fn sixteen_bits(self) -> bool {
-        matches!(
-            self,
-            Self::G16 | Self::G16a16 | Self::R16g16b16 | Self::R16g16b16a16
-        )
-    }
-
-    /// Whether a pixel has alpha.
-    #[must_use]
-    pub fn has_alpha(self) -> bool {
-        self.channels().is_multiple_of(2)
-    }
-
-    /// Whether a pixel is grey.
-    #[must_use]
-    pub fn grey(self) -> bool {
-        self.channels() <= 2
-    }
-
-    /// The bytes of a pixel.
-    #[must_use]
-    pub fn pixel_bytes(self) -> usize {
-        self.channels() * if self.sixteen_bits() { 2 } else { 1 }
-    }
-}
-
-/// A frame's header: the picture as stored, and the frame's size, memory
-/// format and colour space. A record: what [`read`] checks it by holds for
-/// every header read.
+/// A frame's header: the picture as stored, the region of it and the
+/// codec's reduction the frame is of, and the frame's form. A record: what
+/// [`read`] checks it by holds for every header read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Header {
     /// The picture's format.
@@ -485,16 +459,23 @@ pub struct Header {
     /// The height it is stored at, 1 to `LONGEST_SIDE`; the two at most
     /// `MOST_PIXELS` together.
     pub stored_height: u32,
-    /// The frame's width, 1 to the stored width.
+    /// The region of the stored picture the frame is of, within it.
+    pub region: Region,
+    /// The denominator of the codec's scale the frame was decoded at, one
+    /// of [`REDUCTIONS`].
+    pub reduction: u8,
+    /// The frame's width: the region's at the reduction ([`reduced`]).
     pub width: u32,
-    /// The frame's height, 1 to the stored height.
+    /// The frame's height, as its width.
     pub height: u32,
-    /// The bytes from one row of the frame to the next: exactly a row's.
-    pub stride: u32,
-    /// How its pixels lie in its memory.
-    pub memory: MemoryFormat,
-    /// Its colour space.
-    pub space: Space,
+    /// How its samples lie in its planes.
+    pub layout: Layout,
+    /// What a sample is.
+    pub sample: Sample,
+    /// What its alpha is.
+    pub alpha: Alpha,
+    /// Its colour.
+    pub colour: CodePoints,
     /// Whether the file holds images beside the one decoded -- a JPEG's
     /// further pictures, which the metadata engine finds (a Multi-Picture
     /// index or data after its end), a PNG's animation, which its decoder
@@ -503,10 +484,27 @@ pub struct Header {
 }
 
 impl Header {
-    /// The bytes of the frame's pixels: its stride times its height.
+    /// The frame's form, as `atomos-raster` describes pixels in memory.
+    #[must_use]
+    pub fn form(&self) -> Form {
+        Form {
+            width: self.width,
+            height: self.height,
+            layout: self.layout,
+            sample: self.sample,
+            alpha: self.alpha,
+            colour: RasterColour::CodePoints(self.colour),
+        }
+    }
+
+    /// The bytes of the frame's pixels: its planes one after another
+    /// without padding.
     #[must_use]
     pub fn length(&self) -> u64 {
-        u64::from(self.stride) * u64::from(self.height)
+        self.form()
+            .packed_length()
+            .and_then(|length| u64::try_from(length).ok())
+            .unwrap_or(u64::MAX)
     }
 }
 
@@ -537,6 +535,9 @@ pub enum Refusal {
     /// brought.
     #[error("the frame could not be written into its memory")]
     Memory,
+    /// The region asked for lies outside the picture.
+    #[error("the region asked for lies outside the picture")]
+    Region,
 }
 
 impl Refusal {
@@ -544,7 +545,7 @@ impl Refusal {
     /// that does not read ends the helper's work unanswered (decision
     /// 0350), so the refusal that said it is gone, and a code 1 does not
     /// read.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Unreadable,
         Self::TooLarge,
         Self::Unsupported,
@@ -552,6 +553,7 @@ impl Refusal {
         Self::Corrupt,
         Self::Colour,
         Self::Memory,
+        Self::Region,
     ];
 
     /// Its code in a refusal: 2 and up.
@@ -565,6 +567,7 @@ impl Refusal {
             Self::Corrupt => 6,
             Self::Colour => 7,
             Self::Memory => 8,
+            Self::Region => 9,
         }
     }
 
@@ -588,7 +591,17 @@ pub enum Message {
 }
 
 impl Message {
-    /// The message as the helper writes it.
+    /// The message as the helper writes it. A frame's: the format; the
+    /// layout in four bytes -- 1 and the channels' code (1 grey, 2 grey and
+    /// alpha, 3 RGB, 4 BGR, 5 RGBA, 6 BGRA, 7 ARGB, 8 ABGR), or 2, the
+    /// subsampling's code (1 4:4:4, 2 4:2:2, 3 4:2:0, 4 4:1:1, 5 4:4:0), the
+    /// chroma sample location type and the alpha plane's flag --; the
+    /// sample in two -- 1 eight bits, 2 sixteen with its significant bits,
+    /// 3 and 4 floats of 16 and 32 bits --; the alpha (0 none, 1 straight,
+    /// 2 premultiplied); the four code points in `cICP`'s order; the flag
+    /// of more images; the stored width and height, the region's left,
+    /// top, width and height, the reduction, and the frame's width and
+    /// height.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         let mut bytes = MAGIC.to_vec();
@@ -598,20 +611,24 @@ impl Message {
                 bytes.extend_from_slice(block);
             }
             Self::Frame(header) => {
-                bytes.extend([
-                    FRAME,
-                    header.format.code(),
-                    header.memory.code(),
-                    header.space.code(),
-                    u8::from(header.more_images),
-                ]);
+                bytes.extend([FRAME, header.format.code()]);
+                bytes.extend(layout_bytes(header.layout));
+                bytes.extend(sample_bytes(header.sample));
+                bytes.push(alpha_code(header.alpha));
+                bytes.extend(header.colour.codes());
+                bytes.push(u8::from(header.more_images));
                 for word in [
                     header.stored_width,
                     header.stored_height,
-                    header.width,
-                    header.height,
-                    header.stride,
+                    header.region.x,
+                    header.region.y,
+                    header.region.width,
+                    header.region.height,
                 ] {
+                    bytes.extend_from_slice(&word.to_le_bytes());
+                }
+                bytes.push(header.reduction);
+                for word in [header.width, header.height] {
                     bytes.extend_from_slice(&word.to_le_bytes());
                 }
             }
@@ -622,7 +639,7 @@ impl Message {
 }
 
 /// A request or a message that does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 pub enum Malformed {
     /// It does not begin with [`MAGIC`].
     #[error("it does not begin with the decode helper's magic")]
@@ -647,15 +664,16 @@ pub enum Malformed {
         /// The kind.
         kind: u8,
     },
-    /// A request's colour names no space.
-    #[error("the request's colour {code} names no space")]
-    Colour {
-        /// The code.
-        code: u8,
+    /// A request's pixels are neither finished nor planes.
+    #[error("the request's pixels {pixels} are neither finished nor planes")]
+    Pixels {
+        /// Their code.
+        pixels: u8,
     },
-    /// A reserved byte is not nought.
-    #[error("a reserved byte of the request is not nought")]
-    Reserved,
+    /// A request's colour space is none a request may ask for, or one is
+    /// given beside other pixels than finished ones.
+    #[error("the request's colour space is none it may ask for")]
+    Colour,
     /// A box outside 1 to `LONGEST_SIDE` a side, or one beside the whole
     /// picture.
     #[error("a box of {width} by {height} pixels is outside the bounds of its request")]
@@ -665,10 +683,23 @@ pub enum Malformed {
         /// Its height.
         height: u32,
     },
-    /// A frame's format, memory format or space names none.
+    /// A region without a pixel, or one reaching past its picture or past
+    /// `LONGEST_SIDE`.
+    #[error("a region of {width} by {height} at {x}, {y} is outside its picture")]
+    Region {
+        /// Its left.
+        x: u32,
+        /// Its top.
+        y: u32,
+        /// Its width.
+        width: u32,
+        /// Its height.
+        height: u32,
+    },
+    /// A frame's format, layout, sample, alpha or code point names none.
     #[error("the frame's {field} {code} names none")]
     Code {
-        /// Which: format, memory format or space.
+        /// Which: format, layout, sample, alpha or a code point.
         field: &'static str,
         /// The code.
         code: u8,
@@ -688,28 +719,24 @@ pub enum Malformed {
         /// Its height.
         height: u32,
     },
-    /// A frame with a side of nought or larger than the picture's.
-    #[error("a frame of {width} by {height} pixels does not fit its picture")]
+    /// A reduction that is none of [`REDUCTIONS`].
+    #[error("a reduction of 1 in {reduction} is none a codec decodes at")]
+    Reduction {
+        /// The reduction.
+        reduction: u8,
+    },
+    /// A frame of another size than its region at its reduction.
+    #[error("a frame of {width} by {height} pixels is not its region at its reduction")]
     Frame {
         /// Its width.
         width: u32,
         /// Its height.
         height: u32,
     },
-    /// A stride other than a row's bytes.
-    #[error("a stride of {stride} bytes is not a row of {width} pixels")]
-    Stride {
-        /// The stride.
-        stride: u32,
-        /// The width.
-        width: u32,
-    },
-    /// A refusal's code names none.
-    #[error("the refusal's code {code} names none")]
-    Refusal {
-        /// The code.
-        code: u8,
-    },
+    /// A frame's form that no raster has: its alpha against its layout's,
+    /// or its colour against its samples.
+    #[error("the frame's form is no raster's")]
+    Form(#[source] Refused),
 }
 
 /// Whether `length` is a side a picture or a box may have.
@@ -723,6 +750,123 @@ fn word(bytes: &[u8], at: usize) -> u32 {
     let mut four = [0; 4];
     four.copy_from_slice(&bytes[at..at + 4]);
     u32::from_le_bytes(four)
+}
+
+/// The channels of an interleaved frame, in the order of their codes.
+const CHANNELS: [Channels; 8] = Channels::ORDERS;
+
+/// The subsamplings of a planar frame, in the order of their codes.
+const SUBSAMPLINGS: [Subsampling; 5] = Subsampling::ALL;
+
+/// The four bytes of `layout`.
+fn layout_bytes(layout: Layout) -> [u8; 4] {
+    let code = |at: Option<usize>| at.and_then(|at| u8::try_from(at + 1).ok()).unwrap_or(0);
+    match layout {
+        Layout::Interleaved(channels) => [
+            1,
+            code(CHANNELS.iter().position(|&known| known == channels)),
+            0,
+            0,
+        ],
+        Layout::Planar(planar) => [
+            2,
+            code(
+                SUBSAMPLINGS
+                    .iter()
+                    .position(|&known| known == planar.subsampling),
+            ),
+            planar.siting.code(),
+            u8::from(planar.alpha),
+        ],
+    }
+}
+
+/// The layout of `bytes`.
+fn read_layout(bytes: [u8; 4]) -> Result<Layout, Malformed> {
+    let code = |code: u8| Malformed::Code {
+        field: "layout",
+        code,
+    };
+    let nth = |code: u8| usize::from(code).checked_sub(1);
+    match bytes {
+        [1, channels, 0, 0] => nth(channels)
+            .and_then(|at| CHANNELS.get(at))
+            .map(|&channels| Layout::Interleaved(channels))
+            .ok_or(code(channels)),
+        [2, subsampling, siting, alpha] => {
+            let subsampling = nth(subsampling)
+                .and_then(|at| SUBSAMPLINGS.get(at))
+                .copied()
+                .ok_or(code(subsampling))?;
+            let siting = ChromaLocation::from_code(siting).map_err(|_| code(siting))?;
+            let alpha = flag(alpha)?;
+            Ok(Layout::Planar(Planar {
+                subsampling,
+                siting,
+                alpha,
+            }))
+        }
+        [kind, ..] => Err(code(kind)),
+    }
+}
+
+/// The two bytes of `sample`.
+fn sample_bytes(sample: Sample) -> [u8; 2] {
+    match sample {
+        Sample::U8 => [1, 0],
+        Sample::U16(significant) => [2, significant.bits()],
+        Sample::F16 => [3, 0],
+        Sample::F32 => [4, 0],
+    }
+}
+
+/// The sample of `bytes`.
+fn read_sample(bytes: [u8; 2]) -> Result<Sample, Malformed> {
+    let code = |code: u8| Malformed::Code {
+        field: "sample",
+        code,
+    };
+    match bytes {
+        [1, 0] => Ok(Sample::U8),
+        [2, bits] => Significant::new(bits)
+            .map(Sample::U16)
+            .map_err(|_| code(bits)),
+        [3, 0] => Ok(Sample::F16),
+        [4, 0] => Ok(Sample::F32),
+        [1 | 3 | 4, other] => Err(code(other)),
+        [kind, _] => Err(code(kind)),
+    }
+}
+
+/// The code of `alpha`.
+fn alpha_code(alpha: Alpha) -> u8 {
+    match alpha {
+        Alpha::None => 0,
+        Alpha::Straight => 1,
+        Alpha::Premultiplied => 2,
+    }
+}
+
+/// The alpha of `code`.
+fn read_alpha(code: u8) -> Result<Alpha, Malformed> {
+    match code {
+        0 => Ok(Alpha::None),
+        1 => Ok(Alpha::Straight),
+        2 => Ok(Alpha::Premultiplied),
+        code => Err(Malformed::Code {
+            field: "alpha",
+            code,
+        }),
+    }
+}
+
+/// The flag `byte`.
+fn flag(byte: u8) -> Result<bool, Malformed> {
+    match byte {
+        0 => Ok(false),
+        1 => Ok(true),
+        flag => Err(Malformed::Flag { flag }),
+    }
 }
 
 /// The metadata block of a picture shown in `orientation`: empty where it
@@ -759,8 +903,9 @@ pub fn orientation(block: &[u8]) -> Option<Orientation> {
 /// [`Malformed::Magic`], [`Malformed::Tag`], [`Malformed::Length`] for
 /// other than its kind's length or a metadata block longer than
 /// [`LONGEST_METADATA`]; for a frame, [`Malformed::Code`],
-/// [`Malformed::Flag`], [`Malformed::Stored`], [`Malformed::Frame`] and
-/// [`Malformed::Stride`]; for a refusal, [`Malformed::Refusal`].
+/// [`Malformed::Flag`], [`Malformed::Stored`], [`Malformed::Region`],
+/// [`Malformed::Reduction`], [`Malformed::Frame`] and [`Malformed::Form`];
+/// for a refusal, [`Malformed::Code`].
 pub fn read(input: &[u8]) -> Result<Message, Malformed> {
     if input.get(..4).is_none_or(|magic| magic != MAGIC) {
         return Err(Malformed::Magic);
@@ -797,7 +942,10 @@ pub fn read(input: &[u8]) -> Result<Message, Malformed> {
             exactly(REFUSED_LENGTH)?;
             Refusal::of_code(input[5])
                 .map(Message::Refused)
-                .ok_or(Malformed::Refusal { code: input[5] })
+                .ok_or(Malformed::Code {
+                    field: "refusal",
+                    code: input[5],
+                })
         }
         tag => Err(Malformed::Tag { tag }),
     }
@@ -805,54 +953,103 @@ pub fn read(input: &[u8]) -> Result<Message, Malformed> {
 
 /// A frame's header from its message's [`FRAME_LENGTH`] bytes.
 fn frame(input: &[u8]) -> Result<Header, Malformed> {
-    let code = |field: &'static str, code: u8| Malformed::Code { field, code };
-    let format = Format::of_code(input[5]).ok_or(code("format", input[5]))?;
-    let memory = MemoryFormat::of_code(input[6]).ok_or(code("memory format", input[6]))?;
-    let space = Space::of_code(input[7]).ok_or(code("space", input[7]))?;
-    let more_images = match input[8] {
-        0 => false,
-        1 => true,
-        flag => return Err(Malformed::Flag { flag }),
-    };
-    let [stored_width, stored_height, width, height, stride] =
-        [9, 13, 17, 21, 25].map(|at| word(input, at));
-    if !side(stored_width)
-        || !side(stored_height)
-        || u64::from(stored_width) * u64::from(stored_height) > MOST_PIXELS
-    {
+    let format = Format::of_code(input[5]).ok_or(Malformed::Code {
+        field: "format",
+        code: input[5],
+    })?;
+    let layout = read_layout([input[6], input[7], input[8], input[9]])?;
+    let sample = read_sample([input[10], input[11]])?;
+    let alpha = read_alpha(input[12])?;
+    let colour = CodePoints::from_codes([input[13], input[14], input[15], input[16]]).map_err(
+        |Reserved { code, .. }| Malformed::Code {
+            field: "code point",
+            code,
+        },
+    )?;
+    let more_images = flag(input[17])?;
+    let [
+        stored_width,
+        stored_height,
+        x,
+        y,
+        region_width,
+        region_height,
+    ] = [18, 22, 26, 30, 34, 38].map(|at| word(input, at));
+    let reduction = input[42];
+    let [width, height] = [43, 47].map(|at| word(input, at));
+    if !bounded(stored_width, stored_height) {
         return Err(Malformed::Stored {
             width: stored_width,
             height: stored_height,
         });
     }
-    if !(1..=stored_width).contains(&width) || !(1..=stored_height).contains(&height) {
+    let region = Region {
+        x,
+        y,
+        width: region_width,
+        height: region_height,
+    };
+    if !region.within(stored_width, stored_height) {
+        return Err(Malformed::Region {
+            x,
+            y,
+            width: region_width,
+            height: region_height,
+        });
+    }
+    if !REDUCTIONS.contains(&reduction) {
+        return Err(Malformed::Reduction { reduction });
+    }
+    if (width, height) != reduced(region, reduction) {
         return Err(Malformed::Frame { width, height });
     }
-    // Both bounded now: a row of the longest side at eight bytes a pixel
-    // is far inside a u64, and inside a u32.
-    let row = u64::from(width) * memory.pixel_bytes() as u64;
-    if u64::from(stride) != row {
-        return Err(Malformed::Stride { stride, width });
-    }
-    Ok(Header {
+    let header = Header {
         format,
         stored_width,
         stored_height,
+        region,
+        reduction,
         width,
         height,
-        stride,
-        memory,
-        space,
+        layout,
+        sample,
+        alpha,
+        colour,
         more_images,
-    })
+    };
+    header.form().checked().map_err(Malformed::Form)?;
+    Ok(header)
+}
+
+/// The size of `region` of a picture decoded at one in `reduction` of each
+/// side: from its first pixel's reduced column and row, rounded down, to
+/// its end's, rounded up -- the reduced picture's pixels it touches. The
+/// helper makes a frame of this size and the parent holds it to it, both
+/// by this one function.
+#[must_use]
+pub fn reduced(region: Region, reduction: u8) -> (u32, u32) {
+    let scale = u64::from(reduction.max(1));
+    let side = |start: u32, length: u32| {
+        let first = u64::from(start) / scale;
+        let end = (u64::from(start) + u64::from(length)).div_ceil(scale);
+        u32::try_from(end - first).unwrap_or(u32::MAX)
+    };
+    (side(region.x, region.width), side(region.y, region.height))
+}
+
+/// The left and top of `region` of a picture decoded at one in `reduction`
+/// of each side: its first pixel's reduced column and row.
+#[must_use]
+pub fn reduced_origin(region: Region, reduction: u8) -> (u32, u32) {
+    let scale = u32::from(reduction.max(1));
+    (region.x / scale, region.y / scale)
 }
 
 /// The size a picture stored at `width` by `height` is fitted to in a box
 /// of `box_width` by `box_height`: its own where it fits, else as large as
 /// fits with its proportions kept -- the side the box limits exactly the
-/// box's, the other rounded to the nearest pixel and at least one. The
-/// helper makes this size and the parent holds a frame to it, both by this
-/// one function.
+/// box's, the other rounded to the nearest pixel and at least one. A frame
+/// of its region holds this size of it.
 #[must_use]
 pub fn fitted(width: u32, height: u32, box_width: u32, box_height: u32) -> (u32, u32) {
     let (wide, high) = (u64::from(width), u64::from(height));
@@ -871,6 +1068,19 @@ pub fn fitted(width: u32, height: u32, box_width: u32, box_height: u32) -> (u32,
     } else {
         (other(wide, box_high, high), box_height)
     }
+}
+
+/// The least size a frame of a region of `width` by `height` stored
+/// pixels must have to fill a box of `box_width` by `box_height` shown
+/// either way round: the larger of its fit into the box and into the box
+/// turned, side by side -- the helper decodes before it knows the
+/// orientation, and the parent holds a frame to the box as the
+/// orientation turns it.
+#[must_use]
+pub fn least(width: u32, height: u32, box_width: u32, box_height: u32) -> (u32, u32) {
+    let along = fitted(width, height, box_width, box_height);
+    let across = fitted(width, height, box_height, box_width);
+    (along.0.max(across.0), along.1.max(across.1))
 }
 
 #[cfg(test)]

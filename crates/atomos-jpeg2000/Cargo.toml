@@ -27,6 +27,9 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 # Every plane's bytes reserved and every code-block's work spent before they
 # are (decision 0254).
 atomos-budget = { workspace = true }
+# sYCC and YCCK made RGB and CMYK, and the irreversible component transform's
+# weights, by the one conversion of Y'CbCr (coretech-r57 T-1, norms-r25-3).
+atomos-colour = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

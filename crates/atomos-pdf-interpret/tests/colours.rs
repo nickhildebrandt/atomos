@@ -1112,7 +1112,7 @@ fn embedded_profile(file: &[u8]) -> &[u8] {
 
 /// The raster of the page's one image decoded at its stored size, and
 /// the codes of the interpretation's and the decode's findings.
-fn decoded_raster(pdf: &Pdf) -> (atomos_resample::Raster, Vec<Code>) {
+fn decoded_raster(pdf: &Pdf) -> (atomos_raster::Raster<'static>, Vec<Code>) {
     let (_document, interpretation) = common::interpreted_document(pdf);
     let images: Vec<&atomos_paint::list::image::Image> = walk(&interpretation.list.items)
         .into_iter()
@@ -1128,7 +1128,8 @@ fn decoded_raster(pdf: &Pdf) -> (atomos_resample::Raster, Vec<Code>) {
     let raster = image
         .source
         .decoded(width, height, &Budget::new(BudgetLimits::UNLIMITED))
-        .expect("an unlimited budget decodes");
+        .expect("an unlimited budget decodes")
+        .expect("the image has pixels to draw");
     let found = interpretation
         .findings
         .kept()
@@ -1164,20 +1165,20 @@ fn a_jpeg_2000_image_is_in_its_embedded_profile() {
     };
     let (embedded, found) = image("");
     assert_eq!(found, []);
-    assert_eq!((embedded.width, embedded.height), (128, 96));
+    assert_eq!((embedded.width(), embedded.height()), (128, 96));
     // Given as its space, the image keeps the profile's components and
     // is converted at the item (REQ-PDF-89): converted so, it is the
     // embedded image, which the producer converts, to a level of 255.
     let (given, found) = image("/ColorSpace [/ICCBased PROFILE 0 R]");
     assert_eq!(found, []);
-    assert_eq!(given.layout, embedded.layout);
+    assert_eq!(given.layout(), embedded.layout());
     let store = Store::new(&Budget::new(BudgetLimits::UNLIMITED));
     let space = ColourSpace::Icc(Arc::new(
         atomos_paint::list::colour::IccSpace::new(7, Arc::from(embedded_profile(file)), &store)
             .expect("the profile reads"),
     ));
     let components: Vec<f32> = given
-        .pixels
+        .packed_bytes()
         .iter()
         .map(|sample| f32::from(*sample) / 255.0)
         .collect();
@@ -1187,7 +1188,7 @@ fn a_jpeg_2000_image_is_in_its_embedded_profile() {
         .expect("an unlimited budget converts");
     let worst = converted
         .iter()
-        .zip(&embedded.pixels)
+        .zip(&embedded.packed_bytes())
         .map(|(converted, embedded)| ((converted * 255.0).round() - f32::from(*embedded)).abs())
         .fold(0.0_f32, f32::max);
     assert!(worst <= 2.0, "{worst} levels apart");

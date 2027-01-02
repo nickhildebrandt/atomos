@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	6407608c70e3f101
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -282,6 +282,7 @@ workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
 workspace	atomos-quantity-notation 0.1.0	-
 workspace	atomos-quic 0.1.0	-
+workspace	atomos-raster 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
@@ -1002,6 +1003,7 @@ workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
 workspace-tests	atomos-quantity-notation 0.1.0	-
 workspace-tests	atomos-quic 0.1.0	-
+workspace-tests	atomos-raster 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
@@ -1654,6 +1656,7 @@ release	atomos-publicsuffix 0.1.0	-
 release	atomos-pulseaudio 0.1.0	-
 release	atomos-qemu 0.1.0	-
 release	atomos-quantity-notation 0.1.0	-
+release	atomos-raster 0.1.0	-
 release	atomos-realtime 0.1.0	-
 release	atomos-recipe 0.1.0	-
 release	atomos-recipe-runner 0.1.0	-
@@ -1662,7 +1665,6 @@ release	atomos-reflect 0.1.0	-
 release	atomos-register 0.1.0	-
 release	atomos-removal 0.1.0	-
 release	atomos-replication 0.1.0	-
-release	atomos-resample 0.1.0	-
 release	atomos-resident 0.1.0	-
 release	atomos-resident-interface 0.1.0	-
 release	atomos-resolver-tls 0.1.0	-
@@ -2141,6 +2143,7 @@ atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
 atomos-cli	atomos-quantity-notation 0.1.0	-
+atomos-cli	atomos-raster 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
 atomos-cli	atomos-recipe-runner 0.1.0	-
@@ -2438,6 +2441,7 @@ atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
 atomos-manual-build	atomos-quantity-notation 0.1.0	-
+atomos-manual-build	atomos-raster 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
 atomos-manual-build	atomos-recipe-runner 0.1.0	-
@@ -2446,7 +2450,6 @@ atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-register 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-replication 0.1.0	-
-atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-resident-interface 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
 atomos-manual-build	atomos-revocation 0.1.0	-

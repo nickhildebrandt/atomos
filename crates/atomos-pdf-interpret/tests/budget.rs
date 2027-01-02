@@ -120,11 +120,97 @@ fn an_image_whose_decode_the_budget_refuses_is_refused_and_said() {
     let samples: Vec<u8> = (0..64 * 64 * 3_u32)
         .map(|index| u8::try_from(index % 251).expect("below 251"))
         .collect();
+    let refused = refused_as_the_budget_grows(
+        "/Width 64 /Height 64 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
+         /Filter /RunLengthDecode",
+        &run_length(&samples),
+        (64, 64),
+        false,
+        (0, 1),
+    );
+    assert!(refused > 0);
+}
+
+/// Verifies: REQ-PDF-248, REQ-PDF-246. Technique: boundary value analysis
+/// (the document's budget, by 4,096 bytes, from none to what an image of
+/// 65,536 by 1 samples takes: its decode, and its reduction within a
+/// raster's bounds beside it). Oracle: specification (the crate's image
+/// rule: an image past a raster's bounds is reduced within them as the
+/// interpreter decodes it, the reduction held of the document's budget
+/// beside its samples -- its reduced pixels, a row of sums and its map of
+/// columns -- and an image whose reduction the budget cannot hold is not
+/// drawn, said `pdf-image-refused`; with the bytes, it is drawn reduced
+/// to 65,535 by 1).
+#[test]
+fn an_image_whose_reduction_the_budget_refuses_is_refused_and_said() {
+    let refused = refused_as_the_budget_grows(
+        "/Width 65536 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 1",
+        &vec![0x55; 65_536 * 3 / 8],
+        (65_535, 1),
+        false,
+        (0, 4096),
+    );
+    // Refused until the decode's 24,576 bytes are held and the reduction's
+    // beside them, and no more: 65,535 pixels of three bytes, a row of
+    // their sums of eight bytes a channel, and the first column of each of
+    // 65,535 and the width after them, four bytes each. The budget grows
+    // by steps of 4,096 bytes: the count is that sum's steps, one more as
+    // it is rounded up, and one more for what the image's stream read
+    // from the file holds beside it while it is decoded (its dictionary),
+    // less than a step. A reduction held twice, or of more than it takes,
+    // is refused past them.
+    let reduction = 65_535 * 3 + 65_535 * 3 * 8 + 65_536 * 4;
+    let steps = (24_576 + reduction) / 4096;
+    assert!((steps..=steps + 2).contains(&refused), "{refused}");
+}
+
+/// Verifies: REQ-PDF-248, REQ-PDF-246. Technique: boundary value analysis
+/// (the document's budget, by 4,096 bytes, from what a stencil mask of
+/// 65,536 by 1 decodes in to what its reduction within a raster's bounds
+/// takes beside it). Oracle: specification (the crate's image rule: a
+/// stencil past a raster's bounds is reduced as an image of colours is,
+/// its reduction held of the document's budget; one whose reduction the
+/// budget cannot hold draws nothing, said `pdf-image-refused`; with the
+/// bytes, its coverage of 65,535 by 1).
+#[test]
+fn a_stencil_whose_reduction_the_budget_refuses_draws_nothing_and_is_said() {
+    // From four steps on, the decode's 8,192 bytes are held: every refusal
+    // of the sweep, and what it says, is the reduction's.
+    let skipped: u64 = 4;
+    let refused = refused_as_the_budget_grows(
+        "/Width 65536 /Height 1 /ImageMask true",
+        &vec![0x55; 65_536 / 8],
+        (65_535, 1),
+        true,
+        (skipped * 4096, 4096),
+    );
+    // Refused until the reduction is held beside the decode: 65,535
+    // coverages of a byte, a row of their sums of eight bytes, and the map
+    // of 65,536 entries of four bytes; one step more as the sum is rounded
+    // up, and one for what the image's stream read from the file holds
+    // beside it while it is decoded (its dictionary), less than a step.
+    let reduction = 65_535 + 65_535 * 8 + 65_536 * 4;
+    let steps = (8_192 + reduction) / 4096 - skipped;
+    let refused = u64::try_from(refused).expect("a count");
+    assert!((steps..=steps + 2).contains(&refused), "{refused}");
+}
+
+/// The refusals of the one image `dictionary` with `data` draws, decoded
+/// at its stored size, as the document's budget leaves from `from` bytes
+/// by `step` to what it takes, each a white pixel of RGB, or nothing where
+/// the image is a `stencil`; then its pixels, `drawn`'s, every one of
+/// them, of RGB or a stencil's coverage. Every refusal is said.
+fn refused_as_the_budget_grows(
+    dictionary: &str,
+    data: &[u8],
+    drawn: (u32, u32),
+    stencil: bool,
+    (from, step): (u64, u64),
+) -> usize {
     let mut pdf = Pdf::page(b"q 10 0 0 10 0 0 cm /Im Do Q", "");
     let image = pdf.stream(
-        "/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB \
-         /BitsPerComponent 8 /Filter /RunLengthDecode",
-        &run_length(&samples),
+        &format!("/Type /XObject /Subtype /Image {dictionary}"),
+        data,
     );
     pdf.page = format!("/Resources << /XObject << /Im {image} 0 R >> >>");
     let budget = Budget::new(BudgetLimits {
@@ -143,26 +229,40 @@ fn an_image_whose_decode_the_budget_refuses_is_refused_and_said() {
             _ => None,
         })
         .expect("the image is drawn");
+    let (width, height) = source.size();
     let own = Budget::new(BudgetLimits::UNLIMITED);
     let mut refused = 0;
-    for left in 0_u64.. {
-        assert!(left < 1 << 20, "the image never decodes");
+    for left in (from..).step_by(usize::try_from(step).expect("a small step")) {
+        assert!(left < 1 << 22, "the image never decodes");
         let held = budget
             .reserve(budget.available(Resource::Bytes) - left)
             .expect("all but what is left held");
         let raster = source
-            .decoded(64, 64, &own)
+            .decoded(width, height, &own)
             .expect("the budget is not cancelled");
         drop(held);
-        if raster.width > 1 {
-            assert_eq!(raster.pixels.len(), 64 * 64 * 3, "{left}");
-            break;
+        match raster {
+            Some(raster) if raster.width() > 1 => {
+                assert_eq!((raster.width(), raster.height()), drawn, "{left}");
+                let pixels = u64::from(drawn.0) * u64::from(drawn.1);
+                let channels = if stencil { 1 } else { 3 };
+                assert_eq!(
+                    raster.packed_bytes().len() as u64,
+                    pixels * channels,
+                    "{left}"
+                );
+                break;
+            }
+            // Refused: one white pixel of RGB over the image's area; a
+            // stencil, whose pixels paint the fill, draws nothing.
+            Some(raster) => {
+                assert!(!stencil, "{left}");
+                assert_eq!(raster.packed_bytes(), [u8::MAX; 3], "{left}");
+            }
+            None => assert!(stencil, "{left}"),
         }
-        // Refused: one white pixel of RGB over the image's area.
-        assert_eq!(raster.pixels, [u8::MAX; 3], "{left}");
         refused += 1;
     }
-    assert!(refused > 0);
     let codes: Vec<Code> = interpretation
         .decoding
         .findings()
@@ -171,4 +271,5 @@ fn an_image_whose_decode_the_budget_refuses_is_refused_and_said() {
         .map(|finding| finding.code)
         .collect();
     assert_eq!(codes, [Code::ImageRefused]);
+    refused
 }

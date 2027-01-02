@@ -11,7 +11,8 @@
 //!   them; grey ones too; and EXIF and ICC segments put into them;
 //! - PNGs of eight and sixteen bits, grey, grey and alpha, RGB and RGBA,
 //!   their rows stored in uncompressed deflate blocks, and `iCCP`, `cICP`
-//!   and `eXIf` chunks put into them;
+//!   and `eXIf` chunks put into them; and black ones of any size, their
+//!   rows deflated as one run of noughts;
 //! - the broken forms of each.
 
 use atomos_syscall_process::random::Seeded;
@@ -536,6 +537,101 @@ pub(crate) fn png(
         chunk(&mut png, *kind, data);
     }
     chunk(&mut png, *b"IDAT", &zlib(&raw));
+    chunk(&mut png, *b"IEND", &[]);
+    png
+}
+
+/// Deflate's bits, the lowest of each byte first (RFC 1951 §3.1.1).
+#[derive(Default)]
+struct Deflated {
+    bytes: Vec<u8>,
+    byte: u8,
+    used: u8,
+}
+
+impl Deflated {
+    /// The lowest bit of `bit`.
+    fn bit(&mut self, bit: u32) {
+        if bit & 1 == 1 {
+            self.byte |= 1 << self.used;
+        }
+        self.used += 1;
+        if self.used == 8 {
+            self.bytes.push(self.byte);
+            (self.byte, self.used) = (0, 0);
+        }
+    }
+
+    /// The `count` lowest bits of `value`, its lowest first: a block's
+    /// header, as a number is packed.
+    fn number(&mut self, value: u32, count: u32) {
+        for at in 0..count {
+            self.bit(value >> at);
+        }
+    }
+
+    /// The Huffman code `code` of `count` bits, its highest first, as a
+    /// code is packed.
+    fn code(&mut self, code: u32, count: u32) {
+        for at in (0..count).rev() {
+            self.bit(code >> at);
+        }
+    }
+
+    /// The bytes, the last filled with noughts.
+    fn finished(mut self) -> Vec<u8> {
+        if self.used > 0 {
+            self.bytes.push(self.byte);
+        }
+        self.bytes
+    }
+}
+
+/// `length` noughts as a zlib stream of one deflate block of the fixed
+/// codes (RFC 1951 §3.2.6): a literal nought, then copies of 258 bytes at
+/// a distance of one -- the length's code 285 of eight bits, 0xc5, without
+/// extra bits, and the distance's code nought of five -- then the rest as
+/// literals, each 0x30 of eight bits, and the block's end, nought of seven.
+/// Some thirteen bits for 258 bytes: 2^28 noughts take under 2 MB.
+pub(crate) fn zlib_of_noughts(length: u64) -> Vec<u8> {
+    let mut bits = Deflated::default();
+    // The last block, of the fixed codes.
+    bits.number(1, 1);
+    bits.number(1, 2);
+    if length > 0 {
+        bits.code(0x30, 8);
+        let rest = length - 1;
+        for _ in 0..rest / 258 {
+            bits.code(0xc5, 8);
+            bits.code(0, 5);
+        }
+        for _ in 0..rest % 258 {
+            bits.code(0x30, 8);
+        }
+    }
+    bits.code(0, 7);
+    let mut stream = vec![0x78, 0x01];
+    stream.extend(bits.finished());
+    // Adler-32 of noughts (RFC 1950 §8.2): the first sum stays one, the
+    // second gains one a byte.
+    let second = u32::try_from(length % 65_521).expect("below the modulus");
+    stream.extend(((second << 16) | 1).to_be_bytes());
+    stream
+}
+
+/// A grey PNG of `width` by `height` at eight bits, every pixel black: its
+/// rows -- each the filter byte nought and its samples -- all noughts, and
+/// deflated as one run ([`zlib_of_noughts`]), so that a picture of the most
+/// pixels a picture may have is a file of under 2 MB.
+pub(crate) fn black_png(width: u32, height: u32) -> Vec<u8> {
+    let mut header = Vec::new();
+    header.extend_from_slice(&width.to_be_bytes());
+    header.extend_from_slice(&height.to_be_bytes());
+    header.extend_from_slice(&[8, GREY, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut png, *b"IHDR", &header);
+    let rows = (u64::from(width) + 1) * u64::from(height);
+    chunk(&mut png, *b"IDAT", &zlib_of_noughts(rows));
     chunk(&mut png, *b"IEND", &[]);
     png
 }

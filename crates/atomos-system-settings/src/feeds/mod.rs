@@ -132,6 +132,13 @@ pub enum Error {
     /// (decision 0247).
     #[error("the picture could not be decoded")]
     Picture(#[source] atomos_picture::client::Error),
+    /// A picture's frame, of these bytes, larger than the avatar takes.
+    #[error("the picture's frame of {0} bytes is larger than an avatar takes")]
+    Frame(u64),
+    /// A picture's finished frame of a layout and sample the display has
+    /// no format of, which the client let through.
+    #[error("the picture's frame of {0} of {1} has no format the display takes")]
+    Format(atomos_raster::Layout, atomos_raster::Sample),
     /// A picture's side the decode helper is never asked for.
     #[error("the picture cannot be asked for at that size")]
     Side(#[source] atomos_picture::protocol::Malformed),
@@ -155,6 +162,8 @@ impl Error {
             | Self::TooLong(_)
             | Self::Irregular
             | Self::Picture(_)
+            | Self::Frame(_)
+            | Self::Format(..)
             | Self::Side(_)
             | Self::Panicked => false,
         }
@@ -851,6 +860,11 @@ mod tests {
                 width: 0,
                 height: 0,
             }),
+            Error::Frame(1 << 30),
+            Error::Format(
+                atomos_raster::Layout::Interleaved(atomos_raster::Channels::Bgr),
+                atomos_raster::Sample::U8,
+            ),
             Error::Panicked,
             Error::Bus(failed()),
         ] {

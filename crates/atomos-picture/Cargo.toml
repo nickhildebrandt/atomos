@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read"
+description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started on a sealed copy, asked for a region finished or as its planes at the scale that holds the size it is shown at, and its answer held to the protocol before a pixel is read"
 
 [package.metadata.atomos]
 # GPL: the Image Viewer's side of the decode helper (decision 0247), which
@@ -32,6 +32,9 @@ atomos-metadata = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The one description of pixels in memory (decision 0421 point 1): a
+# frame's form, its region and its colour's code points.
+atomos-raster = { workspace = true }
 # A frame's memory made, sent beside the request and sealed, its size
 # checked, the helper's messages received, and the wait on both.
 atomos-syscall = { workspace = true }
@@ -43,7 +46,6 @@ thiserror = { workspace = true }
 atomos-syscall-process = { workspace = true }
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

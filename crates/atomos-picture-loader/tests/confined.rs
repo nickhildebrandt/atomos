@@ -3,11 +3,15 @@
 //! The decode helper confined: its list of system calls, the trace of its
 //! reference work; what its confinement refuses (decision 0139, rules
 //! R22.52); a JPEG opened through the program's side under the helper's own
-//! confinement, end to end, also while the person's other processes hold
-//! more descriptors in flight than the helper may open, and why it hands
-//! over none (decision 0247 §3); the helpers it finds by descent exactly
-//! those it started; and the first frame's processor time against its
-//! budget (rule R22.7, measurement 0173).
+//! confinement, end to end -- whole, fitted and a region of it --, also
+//! while the person's other processes hold more descriptors in flight than
+//! the helper may open, and why it hands over none (decision 0247 §3); its
+//! descriptor 0, the sealed copy of the picture the program read and never
+//! the person's file; a picture of the most pixels decoded within its
+//! limits and one a pixel past refused before its pixels are allocated;
+//! the helpers it finds by descent exactly those it started; and the first
+//! frame's processor time against its budget (rule R22.7, measurement
+//! 0173).
 //!
 //! The helper of the trace, the breakers and the budget is this binary
 //! itself, started as the probe: its `main` takes its descriptors as the
@@ -18,8 +22,11 @@
 //! helper's program does; or it makes an attack, says what came of it on
 //! its channel and waits there until the test ends it. Each breaker runs
 //! its attack under the layer that refuses it and, as its control, without
-//! that layer, where it succeeds. The end-to-end tests start the helper as
-//! Cargo built it.
+//! that layer, where it succeeds. Started under the name [`SEALED_PROBE`],
+//! by the loader itself, it says by its exit status what its descriptor 0
+//! is. Every probe and helper is handed the picture as the loader hands it
+//! (`Loader::start_copied`): a copy in a memory file sealed against every
+//! change. The end-to-end tests start the helper as Cargo built it.
 //!
 //! The list is `data/system-calls`, compiled into the helper:
 //! `ATOMOS_BLESS=1` writes it again from the trace of the reference work,
@@ -50,14 +57,14 @@ use atomos_confinement::trace;
 use atomos_metadata::{Orientation, Record};
 use atomos_picture::client::{Error, Loader};
 use atomos_picture::protocol::{
-    self, Colour, Format, LONGEST_MESSAGE, Malformed, MemoryFormat, Message, Refusal, Request,
-    Space,
+    self, Colour, Format, LONGEST_MESSAGE, Malformed, Message, Pixels, Refusal, Request,
 };
-use atomos_picture_loader::decode;
-use atomos_picture_loader::{LIMITS, answer, memory, resized, system_calls, work};
+use atomos_picture_loader::decode::{self, Wanted};
+use atomos_picture_loader::{LIMITS, answer, memory, system_calls, work};
+use atomos_raster::{Channels, CodePoints, Layout, MOST_PIXELS, Region, Sample as RasterSample};
 use atomos_statistics::{BudgetSequence, Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::fcntl_getfl;
+use atomos_syscall::fs::{SEALS, fcntl_get_seals, fcntl_getfl, memfd_sealed};
 use atomos_syscall::io::fcntl_getfd;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg, shutdown_reading};
 use atomos_syscall::process::ChildStatus;
@@ -86,18 +93,20 @@ const HELPER: &str = env!("CARGO_BIN_EXE_atomos-picture-loader");
 
 /// The first frame's budget of processor time, in nanoseconds, from a
 /// 24-megapixel JPEG to the frame a screen of 2560 by 1600 shows -- the
-/// helper's start, confinement, reading, metadata, decoding, resizing and
-/// handing over together (measurement 0173). Built as an image ships it,
-/// the research's 100 ms. A test build is held to 140 ms: its metadata
-/// reader is unoptimised (14 ms against 2) and its decoders are optimised
-/// without link-time optimisation. The time is the helper's first
-/// thread's: it decodes, and filters the first of the resize's even bands
-/// while the others run, so that it is the time from the request to the
-/// frame on an idle machine (all its threads together take about half as
-/// much again). In linear
-/// light, decoded at a half and filtered on eight threads, the helper
-/// took 88 to 93 ms as shipped and 100 to 111 in a test build (measurement
-/// 0173, its second addendum).
+/// helper's start, confinement, reading, metadata, decoding and handing
+/// over together (measurement 0173). Built as an image ships it, the
+/// research's 100 ms. A test build is held to 140 ms: its metadata reader
+/// is unoptimised (14 ms against 2) and its decoders are optimised without
+/// link-time optimisation. The time is the helper's first thread's, the
+/// one that decodes, so that it is the time from the request to the frame
+/// on an idle machine.
+///
+/// The figures were measured with the helper's old resize: decoded at a
+/// half, then filtered to 2400 by 1600 in linear light on eight threads,
+/// it took 88 to 93 ms as shipped and 100 to 111 in a test build
+/// (measurement 0173, its second addendum). The helper resizes no more
+/// (decision 0421 point 7): its frame is the half itself, 3000 by 2000,
+/// which these budgets, kept as they were, now hold without the resize.
 const BUDGET_NANOSECONDS: u64 = if cfg!(debug_assertions) {
     140_000_000
 } else {
@@ -118,22 +127,59 @@ const FIRST_FRAME: Absolute = Absolute {
 };
 
 /// The most the helper's first frame may take, in hundredths of the
-/// processor time the same decode and resize take in the test's own
-/// process beside it: what the helper adds -- its start, confinement,
-/// metadata and handing over -- held in every run, as a busy machine slows
-/// both alike. Measured at 114 to 117 built as an image ships it and 114
-/// in a test build, quiet; the reference is its first thread's alike.
+/// processor time the same decode takes in the test's own process beside
+/// it: what the helper adds -- its start, confinement, metadata and
+/// handing over -- held in every run, as a busy machine slows both alike.
+/// Measured at 114 to 117 built as an image ships it and 114 in a test
+/// build, quiet, when both sides also resized; kept as it was now that
+/// neither does, the reference the decode at the frame's reduction alone.
 const OVERHEAD_PERCENT: u64 = 160;
 
 /// The screen a first frame is made for.
 const SCREEN: (u32, u32) = (2560, 1600);
 
+/// The name this binary is started under, by a link to it, to be the
+/// sealed probe ([`sealed_probe`]): the loader starts a helper with no
+/// arguments, so the probe it starts is told by its name alone.
+const SEALED_PROBE: &str = "sealed-probe";
+
+/// The sealed probe's exit status where its descriptor 0 is a memory file
+/// sealed against writing, growing, shrinking and further seals.
+const SEALED_COPY: i32 = 80;
+
+/// The sealed probe's exit status where its descriptor 0 is no memory file.
+const NOT_A_MEMORY_FILE: i32 = 81;
+
+/// The sealed probe's exit status where its descriptor 0 is a memory file
+/// without every one of those seals.
+const UNSEALED: i32 = 82;
+
+/// The sealed probe's exit status where its descriptor 0's seals could not
+/// be read.
+const SEALS_UNREAD: i32 = 83;
+
+/// Finished pixels in the picture's own space.
+const NATIVE: Pixels = Pixels::Finished(Colour::Native);
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    let name = arguments
+        .first()
+        .and_then(|program| Path::new(program).file_name());
+    if name == Some(OsStr::new(SEALED_PROBE)) {
+        sealed_probe();
+    }
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
     }
-    let tests = vec![
+    // One test at a time: the budget is processor time, which a test
+    // tracing or starting helpers beside it would inflate.
+    atomos_test_harness::main(Threads::Main, |_| trials())
+}
+
+/// The tests, in the order they run.
+fn trials() -> Vec<Trial> {
+    vec![
         Trial::test(
             "the_list_is_the_trace_of_the_work",
             the_list_is_the_trace_of_the_work,
@@ -159,8 +205,28 @@ fn main() -> ExitCode {
             a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement,
         ),
         Trial::test(
-            "a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives",
-            a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives,
+            "a_picture_handed_as_a_sealed_copy_is_the_frame_the_work_makes_of_its_bytes",
+            a_picture_handed_as_a_sealed_copy_is_the_frame_the_work_makes_of_its_bytes,
+        ),
+        Trial::test(
+            "the_helpers_descriptor_0_is_a_memory_file_sealed_against_every_change",
+            the_helpers_descriptor_0_is_a_memory_file_sealed_against_every_change,
+        ),
+        Trial::test(
+            "a_region_is_opened_through_the_loader_as_the_cut_of_the_whole_decode",
+            a_region_is_opened_through_the_loader_as_the_cut_of_the_whole_decode,
+        ),
+        Trial::test(
+            "a_region_outside_the_picture_is_refused_and_the_helper_goes_on",
+            a_region_outside_the_picture_is_refused_and_the_helper_goes_on,
+        ),
+        Trial::test(
+            "a_picture_of_the_most_pixels_is_decoded_within_the_helpers_limits",
+            a_picture_of_the_most_pixels_is_decoded_within_the_helpers_limits,
+        ),
+        Trial::test(
+            "a_picture_a_pixel_past_the_most_is_refused_before_its_pixels_are_allocated",
+            a_picture_a_pixel_past_the_most_is_refused_before_its_pixels_are_allocated,
         ),
         Trial::test(
             "the_helpers_found_are_exactly_those_started",
@@ -175,8 +241,8 @@ fn main() -> ExitCode {
             the_helper_hands_over_no_descriptor_whose_send_depends_on_the_persons_other_processes,
         ),
         Trial::test(
-            "the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over",
-            the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over,
+            "the_loader_says_a_refusal_and_goes_on_and_refuses_a_helper_by_a_relative_path",
+            the_loader_says_a_refusal_and_goes_on_and_refuses_a_helper_by_a_relative_path,
         ),
         Trial::test(
             "the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags",
@@ -207,10 +273,7 @@ fn main() -> ExitCode {
             Ok(())
         })
         .with_ignored_flag(true),
-    ];
-    // One test at a time: the budget is processor time, which a test
-    // tracing or starting helpers beside it would inflate.
-    atomos_test_harness::main(Threads::Main, |_| tests)
+    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -297,6 +360,33 @@ fn probe(arguments: &[String]) -> ! {
     }
 }
 
+/// The sealed probe: this binary started under the name [`SEALED_PROBE`]
+/// -- by the loader itself, as it starts the helper, without arguments --
+/// says by its exit status what its descriptor 0 is, before it lays any
+/// layer or reads a byte: [`SEALED_COPY`] for a memory file -- its link in
+/// `/proc/self/fd` names `/memfd:` (`proc(5)`) -- holding the seals against
+/// writing, growing, shrinking and further seals (`fcntl(2)`'s
+/// `F_GET_SEALS`); [`NOT_A_MEMORY_FILE`], [`UNSEALED`] or [`SEALS_UNREAD`]
+/// otherwise. It answers no request: its exit is its answer.
+fn sealed_probe() -> ! {
+    let standard_input = std::io::stdin();
+    let named = std::fs::read_link("/proc/self/fd/0").ok();
+    let memory_file = named
+        .as_deref()
+        .and_then(Path::to_str)
+        .is_some_and(|name| name.starts_with("/memfd:"));
+    let status = if memory_file {
+        match fcntl_get_seals(standard_input.as_fd()) {
+            Ok(seals) if seals.contains(SEALS) => SEALED_COPY,
+            Ok(_) => UNSEALED,
+            Err(_) => SEALS_UNREAD,
+        }
+    } else {
+        NOT_A_MEMORY_FILE
+    };
+    std::process::exit(status)
+}
+
 /// The layers named, laid in their order.
 fn lay(layers: &str) -> Result<(), layers::Error> {
     match layers {
@@ -341,9 +431,19 @@ fn this_binary() -> PathBuf {
         .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_error::said(&error)))
 }
 
+/// `bytes` as the program hands a picture to its helper: copied into a
+/// memory file sealed against every change, by the one maker of such a
+/// copy, as `Loader::start_copied` makes it. Each helper is handed a copy
+/// of its own: one shared with an earlier helper would begin where that
+/// one's reading ended.
+fn copied(bytes: &[u8]) -> std::fs::File {
+    memfd_sealed("picture", bytes)
+        .unwrap_or_else(|error| panic!("the sealed copy: {}", atomos_error::said(&error)))
+}
+
 /// A probe started with `arguments` -- its channel the test's, and
-/// `picture` as its descriptor 0 where there is one -- or traced where
-/// `traced`.
+/// `picture`, a sealed copy ([`copied`]), as its descriptor 0 where there
+/// is one -- or traced where `traced`.
 struct Probe {
     helper: Helper,
     channel: Channel,
@@ -494,8 +594,8 @@ enum Short {
 /// What came first: something to read on `channel`, or the end of `helper`,
 /// within `bound` of the helper's own time (CONTRIBUTING.md §5d rule 35):
 /// the clock less what any of its threads waited for a processor, so that
-/// the work helper's first thread asleep on the bands of its resize counts
-/// none of their wait. Its end is taken, and its processor time read before
+/// a helper a busy machine kept from a processor counts none of that
+/// wait. Its end is taken, and its processor time read before
 /// it is reaped.
 #[expect(
     clippy::disallowed_methods,
@@ -643,22 +743,29 @@ fn directory() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
 }
 
-/// `bytes` written into `directory` as `name`, and opened.
+/// `bytes` written into `directory` as `name`, and opened: a file of the
+/// test's, never a picture handed to a helper.
 fn written(directory: &Path, name: &str, bytes: &[u8]) -> (PathBuf, std::fs::File) {
     let path = directory.join(name);
-    std::fs::write(&path, bytes).expect("the picture written");
-    let file = std::fs::File::open(&path).expect("the picture opened");
+    std::fs::write(&path, bytes).expect("the file written");
+    let file = std::fs::File::open(&path).expect("the file opened");
     (path, file)
 }
+
+/// The bytes of a GIF, which the helper refuses.
+const GIF: &[u8] = b"GIF89a\x01\x00\x01\x00";
+
+/// The bytes of a PNG's signature alone.
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// A picture of the reference work: what it is, its bytes and the requests
 /// asked of it.
 type Reference = (&'static str, Vec<u8>, Vec<Vec<u8>>);
 
 /// The pictures of the reference work and the requests asked of each: a
-/// JPEG with EXIF and a Display P3 profile, fitted and whole; a JPEG turned
-/// by its XMP; a grey JPEG; a sixteen-bit PNG of another profile,
-/// converted; a GIF and a request that is none, refused.
+/// JPEG with EXIF and a Display P3 profile, fitted, whole in sRGB, as
+/// planes and a region of it; a JPEG turned by its XMP; a grey JPEG; a
+/// sixteen-bit PNG of another profile, converted; a GIF, refused.
 fn reference() -> Vec<Reference> {
     let profile = |profile: &ColorProfile| profile.encode().expect("a profile");
     let jpeg = images::with_profile(
@@ -681,10 +788,16 @@ fn reference() -> Vec<Reference> {
         )],
     );
     let fitted = |width, height| {
-        Request::fitted(width, height, Colour::Native)
+        Request::fitted(width, height, NATIVE)
             .expect("a box")
             .bytes()
             .to_vec()
+    };
+    let region = Region {
+        x: 100,
+        y: 100,
+        width: 800,
+        height: 600,
     };
     vec![
         (
@@ -692,7 +805,19 @@ fn reference() -> Vec<Reference> {
             jpeg,
             vec![
                 fitted(400, 400),
-                Request::whole(Colour::Into(Space::Srgb)).bytes().to_vec(),
+                Request::whole(Pixels::Finished(Colour::Into(CodePoints::SRGB)))
+                    .expect("whole")
+                    .bytes()
+                    .to_vec(),
+                Request::fitted(400, 400, Pixels::Planes)
+                    .expect("a box")
+                    .bytes()
+                    .to_vec(),
+                Request::fitted(400, 400, NATIVE)
+                    .and_then(|request| request.of_region(region))
+                    .expect("a region")
+                    .bytes()
+                    .to_vec(),
             ],
         ),
         (
@@ -706,19 +831,19 @@ fn reference() -> Vec<Reference> {
             vec![fitted(100, 100)],
         ),
         ("a PNG", png, vec![fitted(32, 32)]),
-        (
-            "a GIF",
-            b"GIF89a\x01\x00\x01\x00".to_vec(),
-            vec![fitted(32, 32)],
-        ),
+        ("a GIF", GIF.to_vec(), vec![fitted(32, 32)]),
     ]
 }
 
+/// Verifies: REQ-PERM-124. Technique: trace -- the reference work under a
+/// list of every call, each picture handed as a sealed copy. Oracle: the
+/// list compiled into the helper, `data/system-calls`, holds exactly the
+/// calls the work makes after its confinement (`ATOMOS_BLESS=1` writes it
+/// again).
 fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
-    let directory = directory();
     let mut made = BTreeSet::new();
     for (what, bytes, requests) in reference() {
-        let (_, picture) = written(directory.path(), "picture", &bytes);
+        let picture = copied(&bytes);
         let (traced, channel) = started(
             &["traced", "work"],
             Some(&picture),
@@ -879,15 +1004,17 @@ impl std::fmt::Display for Discrepancy {
     }
 }
 
+/// Verifies: REQ-PERM-122. Technique: breakers with controls -- a helper
+/// running unnamed, one named that runs no longer. Oracle: the helpers
+/// found by descent ([`helpers_statuses`]) are exactly those started, each
+/// confined.
 fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
-    let directory = directory();
-    let (gif, _) = written(directory.path(), "picture.gif", b"GIF89a\x01\x00\x01\x00");
-    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+    let request = Request::fitted(32, 32, NATIVE).expect("a box");
     // A helper past its start: its refusal of the GIF is said by the
     // helper's program.
     let refusing = || -> Result<Loader, Failed> {
-        let mut loader =
-            Loader::start(Path::new(HELPER), &gif).map_err(|error| atomos_error::said(&error))?;
+        let mut loader = Loader::start_copied(Path::new(HELPER), GIF)
+            .map_err(|error| atomos_error::said(&error))?;
         match loader.frame(request, Timeout::Answer.duration()) {
             Err(Error::Refused {
                 refusal: Refusal::Unsupported,
@@ -929,24 +1056,29 @@ fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
     Ok(())
 }
 
+/// Verifies: REQ-FORMAT-45, REQ-FORMAT-52, REQ-PERM-122. Technique: end to
+/// end -- a turned photo through the loader, its box and then whole.
+/// Oracle: decision 0247 as decision 0421 amends it: the box turned by the
+/// orientation, 400 by 300 stored, is the quarter's exactly; the
+/// orientation block read by the client; the helper confined (`/proc`'s status: no new
+/// privileges, a seccomp filter); the whole picture at its own scale.
 fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Result<(), Failed> {
-    let directory = directory();
     // Its orientation in XMP alone, which the metadata engine reads under
     // the helper's own list as it reads EXIF.
     let jpeg = images::with_xmp(&images::photo_jpeg(1600, 1200), &images::xmp(6));
-    let (path, _) = written(directory.path(), "photo.jpg", &jpeg);
-    let mut loader =
-        Loader::start(Path::new(HELPER), &path).map_err(|error| atomos_error::said(&error))?;
+    let mut loader = Loader::start_copied(Path::new(HELPER), &jpeg)
+        .map_err(|error| atomos_error::said(&error))?;
     // The screen's box in the orientation the photo is shown in: portrait.
-    let request = Request::fitted(300, 400, Colour::Native).expect("a box");
+    let request = Request::fitted(300, 400, NATIVE).expect("a box");
     let frame = loader
         .frame(request, Timeout::Answer.duration())
         .map_err(|error| atomos_error::said(&error))?;
     let header = *frame.header();
-    if (header.width, header.height) != (400, 300)
+    if (header.width, header.height, header.reduction) != (400, 300, 4)
         || header.format != Format::Jpeg
-        || header.memory != MemoryFormat::R8g8b8
-        || header.space != Space::Srgb
+        || header.layout != Layout::Interleaved(Channels::Rgb)
+        || header.sample != RasterSample::U8
+        || header.colour != CodePoints::SRGB
     {
         return Err(format!("the first frame: {header:?}").into());
     }
@@ -963,10 +1095,11 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
     confined(&helpers_statuses(&BTreeSet::from([helper]))?)?;
     // The whole photo follows on the same helper.
     let whole = loader
-        .frame(Request::whole(Colour::Native), Timeout::Answer.duration())
+        .frame(the_whole(), Timeout::Answer.duration())
         .map_err(|error| atomos_error::said(&error))?;
-    if (whole.header().width, whole.header().height) != (1600, 1200) {
-        return Err(format!("the whole frame: {:?}", whole.header()).into());
+    let header = whole.header();
+    if (header.width, header.height, header.reduction) != (1600, 1200, 1) {
+        return Err(format!("the whole frame: {header:?}").into());
     }
     match loader.end() {
         Ok(Some(ChildStatus::Killed(Signal::KILL))) => Ok(()),
@@ -974,12 +1107,19 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
     }
 }
 
-/// The same bytes give the same frame whether the helper is handed the
-/// file or a sealed copy of what the program read of it (decision 0247,
-/// "The person's file in the helper"): a metamorphic relation, a PNG and
-/// a JPEG each, fitted and whole.
-fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(), Failed> {
-    let directory = directory();
+/// A request for the whole picture, finished in its own space.
+fn the_whole() -> Request {
+    Request::whole(NATIVE).expect("whole")
+}
+
+/// Verifies: REQ-SEC-85, REQ-FORMAT-45. Technique: differential -- the
+/// frame the confined helper hands over of a sealed copy against the work
+/// done on the same bytes in this process, a PNG and a JPEG each, fitted
+/// in sRGB, whole and as planes. Oracle: decision 0247, "The person's file
+/// in the helper": the helper decodes exactly the bytes the program read,
+/// so its confinement and the copy change no header and no pixel.
+fn a_picture_handed_as_a_sealed_copy_is_the_frame_the_work_makes_of_its_bytes() -> Result<(), Failed>
+{
     let pictures = [
         ("photo.jpg", images::photo_jpeg(640, 480)),
         (
@@ -1000,27 +1140,26 @@ fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(),
         ),
     ];
     for (name, bytes) in pictures {
-        let (path, _) = written(directory.path(), name, &bytes);
+        let mut loader = Loader::start_copied(Path::new(HELPER), &bytes)
+            .map_err(|error| atomos_error::said(&error))?;
         for request in [
-            Request::fitted(32, 32, Colour::Into(Space::Srgb)).expect("a box"),
-            Request::whole(Colour::Native),
+            Request::fitted(32, 32, Pixels::Finished(Colour::Into(CodePoints::SRGB)))
+                .expect("a box"),
+            the_whole(),
+            Request::fitted(32, 32, Pixels::Planes).expect("a box"),
         ] {
-            let mut frames = Vec::new();
-            for loader in [
-                Loader::start(Path::new(HELPER), &path),
-                Loader::start_copied(Path::new(HELPER), &bytes),
-            ] {
-                let mut loader = loader.map_err(|error| atomos_error::said(&error))?;
-                let frame = loader
-                    .frame(request, Timeout::Answer.duration())
-                    .map_err(|error| atomos_error::said(&error))?;
-                let pixels = frame.pixels().map_err(|error| atomos_error::said(&error))?;
-                frames.push((*frame.header(), pixels));
-            }
-            if frames[0] != frames[1] {
+            let frame = loader
+                .frame(request, Timeout::Answer.duration())
+                .map_err(|error| atomos_error::said(&error))?;
+            let pixels = frame.pixels().map_err(|error| atomos_error::said(&error))?;
+            let worked = answer(&bytes, request).map_err(|refusal| {
+                format!("{name}, {request:?}: {}", atomos_error::said(&refusal))
+            })?;
+            if (*frame.header(), &pixels) != (worked.header, &worked.pixels) {
                 return Err(format!(
-                    "{name}, {request:?}: the file's {:?}, the copy's {:?}",
-                    frames[0].0, frames[1].0
+                    "{name}, {request:?}: the helper's {:?}, the work's {:?}",
+                    frame.header(),
+                    worked.header
                 )
                 .into());
             }
@@ -1029,6 +1168,270 @@ fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(),
     Ok(())
 }
 
+/// Verifies: REQ-SEC-85. Technique: probe with controls -- this binary
+/// started by the loader as its helper, under the name that makes it the
+/// sealed probe ([`sealed_probe`]); and, as the controls that the probe
+/// tells a copy from what is not one, the same probe handed a file of the
+/// test's and a memory file open to every change. Oracle: decision 0247,
+/// "The person's file in the helper" (closed 2026-12-31): descriptor 0 is
+/// a memory file (`proc(5)`: its link names `/memfd:`) sealed against
+/// writing, growing, shrinking and further seals (`fcntl(2)`,
+/// `F_GET_SEALS`) -- never the person's file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts its probe by the launcher itself, handed a file and an unsealed memory as descriptor 0, which the one start of a helper never hands (decision 0350)"
+)]
+fn the_helpers_descriptor_0_is_a_memory_file_sealed_against_every_change() -> Result<(), Failed> {
+    let directory = directory();
+    let probe = directory.path().join(SEALED_PROBE);
+    std::os::unix::fs::symlink(this_binary(), &probe)
+        .map_err(|error| format!("the probe's link: {}", atomos_error::said(&error)))?;
+    let mut loader =
+        Loader::start_copied(&probe, PNG_SIGNATURE).map_err(|error| atomos_error::said(&error))?;
+    match loader.frame(the_whole(), Timeout::Answer.duration()) {
+        Err(Error::Helper(Failure::Ended {
+            ending: launch::Ending(ChildStatus::Exited(SEALED_COPY)),
+            ..
+        })) => {}
+        other => return Err(format!("the probe the loader started: {other:?}").into()),
+    }
+    let (_, file) = written(directory.path(), "picture.png", PNG_SIGNATURE);
+    let open = frames::memory();
+    let environment = launch::environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    for (what, given, expected) in [
+        ("a file", &file, NOT_A_MEMORY_FILE),
+        ("a memory file open to every change", &open, UNSEALED),
+    ] {
+        let mut helper = Helper::start(&Program {
+            path: &probe,
+            arguments: &[],
+            descriptors: &[(given.as_fd(), 0)],
+            environment: &environment,
+        })
+        .map_err(|error| atomos_error::said(&error))?;
+        match helper.wait_within(Timeout::Answer.duration()) {
+            Ok(Some(ChildStatus::Exited(status))) if status == expected => {}
+            other => {
+                let _ = helper.end();
+                return Err(format!("the probe handed {what}: {other:?}").into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The region of the photo the region tests ask for, of 1600 by 1200: its
+/// box's fit, 300 by 214, held by the half, whose frame of it is 351 by
+/// 251 from the half's column 50 and row 101.
+const REGION: Region = Region {
+    x: 101,
+    y: 203,
+    width: 700,
+    height: 500,
+};
+
+/// Verifies: REQ-FORMAT-45, REQ-FORMAT-52. Technique: differential, end to
+/// end -- a region through the loader against the whole photo decoded at
+/// the same reduction in this process, and cut. Oracle: decision 0421
+/// point 7 and `protocol::reduced`: the region's frame is the reduced
+/// picture's pixels it touches, from its first pixel's reduced column and
+/// row, rounded down, to its end's, rounded up.
+fn a_region_is_opened_through_the_loader_as_the_cut_of_the_whole_decode() -> Result<(), Failed> {
+    let jpeg = images::photo_jpeg(1600, 1200);
+    let mut loader = Loader::start_copied(Path::new(HELPER), &jpeg)
+        .map_err(|error| atomos_error::said(&error))?;
+    let request = Request::fitted(300, 300, NATIVE)
+        .and_then(|request| request.of_region(REGION))
+        .expect("a region");
+    let frame = loader
+        .frame(request, Timeout::Answer.duration())
+        .map_err(|error| atomos_error::said(&error))?;
+    let header = *frame.header();
+    if header.region != REGION || (header.width, header.height, header.reduction) != (351, 251, 2) {
+        return Err(format!("the region's frame: {header:?}").into());
+    }
+    let whole = decode::decode(
+        Format::Jpeg,
+        &jpeg,
+        Wanted {
+            region: None,
+            within: Some((800, 600)),
+            planes: false,
+        },
+    )
+    .map_err(|refusal| format!("the whole decode: {}", atomos_error::said(&refusal)))?;
+    let cut = whole
+        .raster
+        .region(Region {
+            x: 50,
+            y: 101,
+            width: 351,
+            height: 251,
+        })
+        .map_err(|error| format!("the cut: {}", atomos_error::said(&error)))?;
+    let raster = frame.raster().map_err(|error| atomos_error::said(&error))?;
+    if whole.reduction != 2 || raster.packed_bytes() != cut.packed_bytes() {
+        return Err(format!(
+            "the region's pixels differ from the whole decode's at 1 in {}, cut",
+            whole.reduction
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-FORMAT-47. Technique: boundary value -- a region a column
+/// past the picture's right edge, then the same region moved within it.
+/// Oracle: the protocol (`Refusal::Region`): a region outside the picture
+/// is refused, and a refused request leaves the helper for the next.
+fn a_region_outside_the_picture_is_refused_and_the_helper_goes_on() -> Result<(), Failed> {
+    let jpeg = images::photo_jpeg(64, 48);
+    let mut loader = Loader::start_copied(Path::new(HELPER), &jpeg)
+        .map_err(|error| atomos_error::said(&error))?;
+    let asked = |x: u32| {
+        Request::fitted(16, 16, NATIVE)
+            .and_then(|request| {
+                request.of_region(Region {
+                    x,
+                    y: 0,
+                    width: 8,
+                    height: 8,
+                })
+            })
+            .expect("a region")
+    };
+    match loader.frame(asked(57), Timeout::Answer.duration()) {
+        Err(Error::Refused {
+            refusal: Refusal::Region,
+        }) => {}
+        other => return Err(format!("a region past the edge: {other:?}").into()),
+    }
+    let frame = loader
+        .frame(asked(56), Timeout::Answer.duration())
+        .map_err(|error| atomos_error::said(&error))?;
+    if frame.header().region.x != 56 {
+        return Err(format!("the region at the edge: {:?}", frame.header()).into());
+    }
+    match loader.end() {
+        Ok(Some(ChildStatus::Killed(Signal::KILL))) => Ok(()),
+        other => Err(format!("the helper ended: {other:?}").into()),
+    }
+}
+
+/// The side of a square picture of exactly `MOST_PIXELS`, 2^28.
+const MOST_SIDE: u32 = 16_384;
+
+/// Verifies: REQ-SEC-84. Technique: boundary value -- a black PNG of
+/// exactly `MOST_PIXELS` (16384 by 16384), decoded whole by the helper as
+/// Cargo built it, under its own confinement and limits. Oracle:
+/// REQ-SEC-84's limits, sized for two of the largest frame and a
+/// gibibyte: the picture decodes -- the helper has no refusal for a
+/// decode its address space would not hold, and this one fits -- into a
+/// frame of 16384 by 16384 grey samples, and the helper answers, never
+/// ended by a limit: its frame comes, and it waits for the next request
+/// until the test ends it. Its peak address space (`VmPeak`) lies within
+/// its limit, and holds the frame's 256 MiB, which shows the peak sees the
+/// pixels' allocation that the test a pixel past says is never made.
+///
+/// Its processor time: the helper inflates 256 MiB of noughts and writes
+/// them into the frame's memory, the decoders optimised in a test build
+/// as in an image; within the helper's limit of thirty seconds and the
+/// answer's timeout by far, unmeasured. It runs on the main thread, one
+/// test at a time, as all of this file's do.
+fn a_picture_of_the_most_pixels_is_decoded_within_the_helpers_limits() -> Result<(), Failed> {
+    if u64::from(MOST_SIDE) * u64::from(MOST_SIDE) != MOST_PIXELS {
+        return Err("the picture is not of the most pixels".into());
+    }
+    let png = images::black_png(MOST_SIDE, MOST_SIDE);
+    let mut loader = Loader::start_copied(Path::new(HELPER), &png)
+        .map_err(|error| atomos_error::said(&error))?;
+    let frame = loader
+        .frame(the_whole(), Timeout::Answer.duration())
+        .map_err(|error| {
+            format!(
+                "the picture of the most pixels: {}",
+                atomos_error::said(&error)
+            )
+        })?;
+    let peak = peak_address_space(loader.pidfd().ok_or("no helper kept")?);
+    let header = *frame.header();
+    if (header.width, header.height, header.reduction) != (MOST_SIDE, MOST_SIDE, 1)
+        || header.layout != Layout::Interleaved(Channels::Grey)
+        || header.sample != RasterSample::U8
+        || header.length() != MOST_PIXELS
+    {
+        return Err(format!("the frame of the most pixels: {header:?}").into());
+    }
+    // Its last row, black.
+    let row = usize::try_from(MOST_SIDE).map_err(|error| atomos_error::said(&error))?;
+    let mut last = vec![0xff; row];
+    std::os::unix::fs::FileExt::read_exact_at(
+        frame.memory(),
+        &mut last,
+        MOST_PIXELS - u64::from(MOST_SIDE),
+    )
+    .map_err(|error| atomos_error::said(&error))?;
+    if last.iter().any(|&sample| sample != 0) {
+        return Err("the last row of the frame is not black".into());
+    }
+    if !(MOST_PIXELS..=LIMITS.address_space).contains(&peak) {
+        return Err(format!(
+            "the helper's peak address space, {peak} bytes, against its limit of {} and the \
+             frame's {MOST_PIXELS}",
+            LIMITS.address_space
+        )
+        .into());
+    }
+    drop(frame);
+    match loader.end() {
+        Ok(Some(ChildStatus::Killed(Signal::KILL))) => Ok(()),
+        other => Err(format!("the helper ended: {other:?}").into()),
+    }
+}
+
+/// Verifies: REQ-SEC-84. Technique: boundary value -- a black PNG of one
+/// column more than the most pixels (16385 by 16384), decoded whole under
+/// the helper's own confinement. Oracle: `atomos_raster::bounded`: a
+/// picture past `MOST_PIXELS` is refused as too many pixels from its
+/// header, before its pixels are allocated. Its peak address space
+/// (`VmPeak`) stays below the pixels' bytes at one byte a pixel -- the
+/// least any frame of it takes, some 256 MiB --: had they been allocated
+/// the peak would hold them on top of the helper's own mapping, which is
+/// tens of MiB -- its program, libraries, the metadata reader's thread's
+/// stack, its one arena and the 2 MB file: 76 MiB with a whole
+/// 24-megapixel decode in it (measurement 0362) --, so a peak below them
+/// is a helper that never reserved them.
+fn a_picture_a_pixel_past_the_most_is_refused_before_its_pixels_are_allocated() -> Result<(), Failed>
+{
+    let (width, height) = (MOST_SIDE + 1, MOST_SIDE);
+    let png = images::black_png(width, height);
+    let mut loader = Loader::start_copied(Path::new(HELPER), &png)
+        .map_err(|error| atomos_error::said(&error))?;
+    match loader.frame(the_whole(), Timeout::Answer.duration()) {
+        Err(Error::Refused {
+            refusal: Refusal::TooManyPixels,
+        }) => {}
+        other => return Err(format!("a picture a pixel past the most: {other:?}").into()),
+    }
+    let peak = peak_address_space(loader.pidfd().ok_or("no helper kept")?);
+    let pixels = u64::from(width) * u64::from(height);
+    if peak >= pixels {
+        return Err(format!(
+            "the helper's peak address space, {peak} bytes, reached the {pixels} of the pixels \
+             it refused"
+        )
+        .into());
+    }
+    match loader.end() {
+        Ok(Some(ChildStatus::Killed(Signal::KILL))) => Ok(()),
+        other => Err(format!("the helper ended: {other:?}").into()),
+    }
+}
+
+/// Verifies: REQ-PAINT-10. Technique: regression, end to end. Oracle: the
+/// frame comes whole and then the whole picture.
+///
 /// The red of 2026-12-23 made on purpose (archreview-r37 R37-2): while the
 /// person's other processes hold more descriptors in flight than the
 /// helper may open -- a stage of tests passing hundreds at once did -- the
@@ -1038,21 +1441,20 @@ fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(),
 /// under its own limit, so the frame comes.
 fn a_frame_is_handed_over_while_the_person_has_more_descriptors_in_flight_than_the_helper_may_open()
 -> Result<(), Failed> {
-    let directory = directory();
     let jpeg = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(6, "Camera"));
-    let (path, _) = written(directory.path(), "photo.jpg", &jpeg);
     let held = in_flight(descriptors_allowed() + 1);
-    let mut loader =
-        Loader::start(Path::new(HELPER), &path).map_err(|error| atomos_error::said(&error))?;
-    let request = Request::fitted(300, 400, Colour::Native).expect("a box");
+    let mut loader = Loader::start_copied(Path::new(HELPER), &jpeg)
+        .map_err(|error| atomos_error::said(&error))?;
+    let request = Request::fitted(300, 400, NATIVE).expect("a box");
     let frame = loader
         .frame(request, Timeout::Answer.duration())
         .map_err(|error| atomos_error::said(&error))?;
+    // The box turned, 400 by 300 stored: the quarter exactly.
     if (frame.header().width, frame.header().height) != (400, 300) {
         return Err(format!("the first frame: {:?}", frame.header()).into());
     }
     let whole = loader
-        .frame(Request::whole(Colour::Native), Timeout::Answer.duration())
+        .frame(the_whole(), Timeout::Answer.duration())
         .map_err(|error| atomos_error::said(&error))?;
     if (whole.header().width, whole.header().height) != (1600, 1200) {
         return Err(format!("the whole frame: {:?}", whole.header()).into());
@@ -1138,13 +1540,15 @@ fn the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel
     Ok(())
 }
 
-fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() -> Result<(), Failed>
-{
-    let directory = directory();
-    let (gif, _) = written(directory.path(), "picture.gif", b"GIF89a\x01\x00\x01\x00");
+/// Verifies: REQ-FORMAT-47, REQ-PERM-125. Technique: state transition --
+/// a GIF asked for twice -- and a fault: a helper by a relative path.
+/// Oracle: the client's contract: a refusal is said and the helper kept
+/// for the next request; a helper is started only from an absolute path.
+fn the_loader_says_a_refusal_and_goes_on_and_refuses_a_helper_by_a_relative_path()
+-> Result<(), Failed> {
     let mut loader =
-        Loader::start(Path::new(HELPER), &gif).map_err(|error| atomos_error::said(&error))?;
-    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+        Loader::start_copied(Path::new(HELPER), GIF).map_err(|error| atomos_error::said(&error))?;
+    let request = Request::fitted(32, 32, NATIVE).expect("a box");
     for _ in 0..2 {
         match loader.frame(request, Timeout::Answer.duration()) {
             Err(Error::Refused {
@@ -1154,21 +1558,15 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
         }
     }
     drop(loader);
-    let failures = [
-        Loader::start(Path::new(HELPER), directory.path()).map(drop),
-        Loader::start(Path::new(HELPER), &directory.path().join("absent")).map(drop),
-        Loader::start(Path::new("relative"), &gif).map(drop),
-    ];
-    match failures {
-        [
-            Err(Error::File(launch::Input::Special { .. })),
-            Err(Error::File(launch::Input::Open { .. })),
-            Err(Error::Helper(Failure::Start { .. })),
-        ] => Ok(()),
-        other => Err(format!("the starts: {other:?}").into()),
+    match Loader::start_copied(Path::new("relative"), GIF) {
+        Err(Error::Helper(Failure::Start { .. })) => Ok(()),
+        other => Err(format!("a helper by a relative path: {other:?}").into()),
     }
 }
 
+/// Verifies: REQ-PERM-124. Technique: fault injection, its picture a
+/// sealed copy. Oracle: below.
+///
 /// The probe's work ends as the helper's program ends it: its answer
 /// cannot be sent -- the test's end of the channel takes nothing more --
 /// so its work ends, it says why on its standard error, and its filter
@@ -1178,8 +1576,7 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
 /// hangs, the strictest timeout later and without a cause (picturehang,
 /// 2026-12-24).
 fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> {
-    let directory = directory();
-    let (_, picture) = written(directory.path(), "photo.jpg", &images::photo_jpeg(64, 48));
+    let picture = copied(&images::photo_jpeg(64, 48));
     let (mut said, standard_error) = std::io::pipe().expect("a pipe");
     let mut probe = Probe::start_saying(
         &["helper", "work"],
@@ -1190,7 +1587,7 @@ fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> 
     // Shut for reading before the request is sent: the helper's first
     // answer is refused (`EPIPE`), whenever it comes.
     shutdown_reading(&probe.channel).map_err(|error| atomos_error::said(&error))?;
-    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+    let request = Request::fitted(32, 32, NATIVE).expect("a box");
     let _memory = requested(&probe.channel, &request.bytes());
     let ended = probe.helper.wait_within(at_once());
     if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
@@ -1225,13 +1622,17 @@ fn at_once() -> Duration {
     Timeout::Answer.duration() / 10
 }
 
+/// Verifies: REQ-PERM-124. Technique: fault injection -- the helper's
+/// channel a file, its picture a sealed copy. Oracle: `layers::ended`: its
+/// work ends, it says why on its standard error, and its filter ends it at
+/// its exit (`SIGSYS`).
 #[expect(
     clippy::disallowed_methods,
     reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
 )]
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
     let directory = directory();
-    let (_, picture) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
+    let picture = copied(PNG_SIGNATURE);
     // Its channel a file, not a socket: it is refused as the helper takes
     // what it was handed, before any request is read; the helper says why
     // on its standard error -- a pipe of the test's -- and its exit is a
@@ -1270,9 +1671,12 @@ fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Re
     }
 }
 
+/// Verifies: REQ-FORMAT-46. Technique: fault injection -- a helper that
+/// sleeps, and one that exits at once, each handed a sealed copy. Oracle:
+/// the client's contract: a deadline kept and said, an end said with its
+/// status.
 fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), Failed> {
     let directory = directory();
-    let (picture, _) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
     let script = |name: &str, body: &str| {
         let path = directory.path().join(name);
         atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
@@ -1280,9 +1684,9 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
     };
     let silent = script("silent", "exec sleep 60");
     let ending = script("ending", "exit 3");
-    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+    let request = Request::fitted(32, 32, NATIVE).expect("a box");
     let mut loader =
-        Loader::start(&silent, &picture).map_err(|error| atomos_error::said(&error))?;
+        Loader::start_copied(&silent, PNG_SIGNATURE).map_err(|error| atomos_error::said(&error))?;
     let started = Instant::now();
     match loader.frame(request, Duration::from_millis(200)) {
         Err(Error::Helper(Failure::Deadline { within, .. }))
@@ -1293,7 +1697,7 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
         return Err("the deadline was not kept".into());
     }
     let mut loader =
-        Loader::start(&ending, &picture).map_err(|error| atomos_error::said(&error))?;
+        Loader::start_copied(&ending, PNG_SIGNATURE).map_err(|error| atomos_error::said(&error))?;
     match loader.frame(request, Timeout::Answer.duration()) {
         Err(Error::Helper(Failure::Ended {
             ending: launch::Ending(ChildStatus::Exited(3)),
@@ -1303,9 +1707,14 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
     }
 }
 
+/// Verifies: REQ-FORMAT-46. Technique: fault injection -- a probe under the
+/// helper's layers that takes the request and says nothing, and one its
+/// filter ends. Oracle: CONTRIBUTING.md §5d rule 35: a wait ends at the
+/// strictest timeout of the helper's own time, and an end is said at once
+/// with its status.
 fn a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one()
 -> Result<(), Failed> {
-    let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
+    let request = Request::fitted(SCREEN.0, SCREEN.1, NATIVE).expect("a box");
     // A helper that takes the request and says nothing: its own time grows
     // with the clock as it waits, and the wait ends once it reaches the
     // strictest timeout -- however long a busy machine kept it from a
@@ -1346,9 +1755,9 @@ fn photo() -> &'static [u8] {
 /// its process ID read from the pidfd's own entry in this process's
 /// `fdinfo`.
 ///
-/// The entry is the process's first thread's, the one that decodes and
-/// filters the first band of the frame's rows; the threads of the other
-/// bands are counted in [`all_threads_nanoseconds`].
+/// The entry is the process's first thread's, the one that decodes; the
+/// metadata reader's thread beside it is counted in
+/// [`all_threads_nanoseconds`].
 fn processor_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
     let stat = std::fs::read_to_string(format!("/proc/{}/schedstat", process_id(pidfd)))
         .expect("its schedstat");
@@ -1383,31 +1792,46 @@ fn all_threads_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
     u64::try_from(processor.as_nanos()).expect("nanoseconds of a test's run")
 }
 
-/// One first frame of the 24-megapixel photo for a screen, by a helper of
-/// this binary under the helper's own confinement: its processor time in
-/// nanoseconds, from its start to its frame handed over, the time until
-/// the frame's header was read here, and the processor time of all its
-/// threads.
-fn first_frame(path: &Path) -> (u64, Duration, u64) {
-    let (nanoseconds, took, all, _) = first_frame_in(path, &launch::environment());
+/// The frame of the 24-megapixel photo a screen is shown: the half the
+/// transform makes, the largest reduction that holds the screen's fit of
+/// 2400 by 1600 either way round, never resized (decision 0421 point 7).
+const FIRST_FRAME_SIZE: (u32, u32) = (3000, 2000);
+
+/// What the first frame's decode is asked for: the whole photo, to fill
+/// the screen.
+fn on_the_screen() -> Wanted {
+    Wanted {
+        region: None,
+        within: Some(SCREEN),
+        planes: false,
+    }
+}
+
+/// One first frame of `picture`, the 24-megapixel photo, for a screen, by
+/// a helper of this binary under the helper's own confinement: its
+/// processor time in nanoseconds, from its start to its frame handed over,
+/// the time until the frame's header was read here, and the processor time
+/// of all its threads.
+fn first_frame(picture: &[u8]) -> (u64, Duration, u64) {
+    let (nanoseconds, took, all, _) = first_frame_in(picture, &launch::environment());
     (nanoseconds, took, all)
 }
 
 /// [`first_frame`] of a helper started in `environment`, and the most
 /// address space the helper had mapped (`VmPeak`), in bytes.
-fn first_frame_in(path: &Path, environment: &[OsString]) -> (u64, Duration, u64, u64) {
-    // Its own opening of the file: a descriptor shared with an earlier
-    // helper would begin where that one's reading ended.
-    let picture = std::fs::File::open(path).expect("the photo");
+fn first_frame_in(picture: &[u8], environment: &[OsString]) -> (u64, Duration, u64, u64) {
+    // Its own copy, made before the clock starts: one shared with an
+    // earlier helper would begin where that one's reading ended.
+    let picture = copied(picture);
     let started = Instant::now();
     let mut probe = Probe::start_in(&["helper", "work"], Some(&picture), environment);
-    let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
+    let request = Request::fitted(SCREEN.0, SCREEN.1, NATIVE).expect("a box");
     let _memory = requested(&probe.channel, &request.bytes());
     let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
     let took = started.elapsed();
     assert!(
         matches!(answer.as_slice(), [(Message::Metadata(_), 0), (Message::Frame(header), 0)]
-            if (header.width, header.height) == (2400, 1600)),
+            if (header.width, header.height) == FIRST_FRAME_SIZE && header.reduction == 2),
         "the first frame: {answer:?}, after {took:?}; {}",
         said_short(short.as_ref())
     );
@@ -1431,6 +1855,12 @@ fn peak_address_space(pidfd: BorrowedFd<'_>) -> u64 {
         .expect("its peak")
 }
 
+/// Verifies: REQ-FORMAT-58. Technique: performance budget -- the least of
+/// nine runs alone on their core, and the overhead against the same decode
+/// in this process at the median of every run. Oracle: the budget of
+/// `ci/budgets.tsv` (`absolute-picture-first-frame`), measured with the
+/// helper's old resize and held now without it ([`BUDGET_NANOSECONDS`]),
+/// and [`OVERHEAD_PERCENT`].
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -1443,15 +1873,7 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
     // counted, they only use up the helper's processor time, which its
     // limit holds in every build.
     let since = held::counts();
-    let runs = FIRST_FRAME.runs(
-        since,
-        || {
-            let directory = directory();
-            let (picture, _) = written(directory.path(), "photo.jpg", photo());
-            (directory, picture)
-        },
-        |(_, picture)| budget_run(picture),
-    );
+    let runs = FIRST_FRAME.runs(since, photo, |picture| budget_run(picture));
     let note = judged(&runs, budget::reserved_machine())
         .map_err(|why| format!("{why}: {}", said_runs(&runs)))?;
     println!("{note}: {}", said_runs(&runs));
@@ -1459,13 +1881,13 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
 }
 
 /// One run of the budget: the processor time of the helper's first frame,
-/// in nanoseconds, and that of the same decode and resize in this process
-/// beside it.
+/// in nanoseconds, and that of the same decode in this process beside it
+/// -- at the frame's reduction, without any resize, as the helper's.
 #[derive(Debug, Clone, Copy)]
 struct Run {
     /// The helper's first thread's processor time.
     helper: u64,
-    /// The decode and resize's, in the thread that measured the run.
+    /// The decode's, in the thread that measured the run.
     reference: u64,
 }
 
@@ -1483,7 +1905,7 @@ impl Measure for Run {
 /// One run, in a process of its own held to one processor
 /// (`atomos_testkit::budget::held`): the helper's first frame of `picture`
 /// -- the helper inherits the hold, its threads with it -- and the same
-/// decode and resize in this thread.
+/// decode at the frame's reduction in this thread, without any resize.
 ///
 /// What the machine's other work does to a run alone on its core -- the
 /// cache and memory all processors share -- still slows it, the helper more
@@ -1494,11 +1916,14 @@ impl Measure for Run {
 /// shows; the machines expose no counter of instructions. So the absolute
 /// budget is judged by the least time of the runs alone, and strictly only
 /// on a machine reserved for it.
-fn budget_run(picture: &Path) -> Run {
+fn budget_run(picture: &[u8]) -> Run {
     let helper = first_frame(picture).0;
     let started = thread_nanoseconds();
-    let decoded = decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
-    resized(decoded.raster, 2400, 1600).expect("resized");
+    let decoded = decode::decode(Format::Jpeg, picture, on_the_screen()).expect("decoded");
+    assert_eq!(
+        (decoded.raster.width(), decoded.raster.height()),
+        FIRST_FRAME_SIZE
+    );
     Run {
         helper,
         reference: thread_nanoseconds() - started,
@@ -1529,8 +1954,8 @@ fn overhead(run: &Run) -> u64 {
 
 /// The budget's verdict on `runs`, on a machine reserved for the budgets
 /// where `reserved` says so: what was judged, or why it fails. The
-/// overhead -- the helper's time in hundredths of the decode and resize
-/// beside it, which a busy machine slows alike -- is judged at the median
+/// overhead -- the helper's time in hundredths of the decode beside it,
+/// which a busy machine slows alike -- is judged at the median
 /// of every run, on any machine, and says whether the median's confidence
 /// sequence over them decided it or it is "undecided, judged by its point"
 /// (§5d rule 45, decision 0343 as amended 2026-12-28). The absolute budget is judged as every
@@ -1557,8 +1982,8 @@ fn judged(runs: &[Held<Run>], reserved: bool) -> Result<String, String> {
     .said();
     if overhead > f64::from(u32::try_from(OVERHEAD_PERCENT).expect("a bound within u32")) {
         return Err(format!(
-            "the first frame took {overhead} hundredths of the decode and resize beside it at the \
-             median of {} runs, over the bound of {OVERHEAD_PERCENT}, {how}",
+            "the first frame took {overhead} hundredths of the decode beside it at the median of \
+             {} runs, over the bound of {OVERHEAD_PERCENT}, {how}",
             runs.len()
         ));
     }
@@ -1663,15 +2088,13 @@ fn load_per_processor() -> f64 {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_first_frame_measured() {
-    let directory = directory();
-    let (picture, _) = written(directory.path(), "photo.jpg", photo());
     println!("photo: 6000 by 4000, {} bytes", photo().len());
     let runs = 31;
     let mut processor = Vec::new();
     let mut wall = Vec::new();
     let mut all = Vec::new();
     for _ in 0..runs {
-        let (nanoseconds, took, threads) = first_frame(&picture);
+        let (nanoseconds, took, threads) = first_frame(photo());
         processor.push(nanoseconds);
         wall.push(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX));
         all.push(threads);
@@ -1706,8 +2129,6 @@ fn the_first_frame_measured() {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_arenas_measured() {
-    let directory = directory();
-    let (picture, _) = written(directory.path(), "photo.jpg", photo());
     let bounded = launch::environment();
     let unbounded: Vec<OsString> = bounded
         .iter()
@@ -1718,7 +2139,7 @@ fn the_arenas_measured() {
         let mut peaks = Vec::new();
         let mut processor = Vec::new();
         for _ in 0..11 {
-            let (nanoseconds, _, _, peak) = first_frame_in(&picture, environment);
+            let (nanoseconds, _, _, peak) = first_frame_in(photo(), environment);
             peaks.push(peak);
             processor.push(nanoseconds);
         }
@@ -1761,50 +2182,55 @@ fn of_integers(values: &[u64]) -> Sample {
 }
 
 /// The helper's work in parts, in this process: the decode at the scale
-/// the frame takes -- a half of the photo -- and whole; the linear resize
-/// to the frame from each; the metadata read; the whole answer, in the
-/// photo's own space and in Display P3; and the frame written into its
-/// memory. The medians of fifteen.
+/// the frame takes -- a half of the photo -- and whole; the metadata read;
+/// the whole answer, in the photo's own space and in Display P3; and the
+/// frame written into its memory. The medians of fifteen.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_parts_measured() {
-    let scaled = decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
-    assert_eq!((scaled.raster.width, scaled.raster.height), (3000, 2000));
-    let whole = decode::decode(Format::Jpeg, photo(), None).expect("decoded");
+    let scaled = decode::decode(Format::Jpeg, photo(), on_the_screen()).expect("decoded");
+    assert_eq!(
+        (scaled.raster.width(), scaled.raster.height()),
+        FIRST_FRAME_SIZE
+    );
+    let whole_picture = Wanted {
+        region: None,
+        within: None,
+        planes: false,
+    };
     let nothing = || ();
     let decode_scaled = median_of_fifteen(&nothing, &|()| {
-        decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
+        decode::decode(Format::Jpeg, photo(), on_the_screen()).expect("decoded");
     });
     let decode_whole = median_of_fifteen(&nothing, &|()| {
-        decode::decode(Format::Jpeg, photo(), None).expect("decoded");
+        decode::decode(Format::Jpeg, photo(), whole_picture).expect("decoded");
     });
-    let resize_scaled = median_of_fifteen(&|| scaled.raster.clone(), &|raster| {
-        resized(raster, 2400, 1600).expect("resized");
-    });
-    let resize_whole = median_of_fifteen(&|| whole.raster.clone(), &|raster| {
-        resized(raster, 2400, 1600).expect("resized");
-    });
-    println!(
-        "decode at a half: {decode_scaled} ns; whole: {decode_whole} ns; linear resize from the \
-         half: {resize_scaled} ns; from the whole: {resize_whole} ns"
-    );
-    let native = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
-    let wide = Request::fitted(SCREEN.0, SCREEN.1, Colour::Into(Space::DisplayP3)).expect("a box");
+    println!("decode at a half: {decode_scaled} ns; whole: {decode_whole} ns");
+    let native = Request::fitted(SCREEN.0, SCREEN.1, NATIVE).expect("a box");
+    let wide = Request::fitted(
+        SCREEN.0,
+        SCREEN.1,
+        Pixels::Finished(Colour::Into(CodePoints::DISPLAY_P3)),
+    )
+    .expect("a box");
     let read = median_of_fifteen(&nothing, &|()| {
         assert!(Record::read(photo()).is_ok());
     });
     let answered = median_of_fifteen(&nothing, &|()| {
         assert_eq!(
             answer(photo(), native).expect("answered").header.width,
-            2400
+            FIRST_FRAME_SIZE.0
         );
     });
     let answered_wide = median_of_fifteen(&nothing, &|()| {
-        assert_eq!(answer(photo(), wide).expect("answered").header.width, 2400);
+        assert_eq!(
+            answer(photo(), wide).expect("answered").header.width,
+            FIRST_FRAME_SIZE.0
+        );
     });
-    let frame = vec![0x55; 2400 * 1600 * 3];
+    let frame = vec![0x55; 3000 * 2000 * 3];
     let written = median_of_fifteen(&frames::memory, &|memory| {
         memory::written(&memory, &frame).expect("written");
     });
@@ -1815,9 +2241,12 @@ fn the_parts_measured() {
 }
 
 /// How far the frame the helper makes lies from the reference -- the
-/// picture decoded whole and resized in linear light alone -- in CIEDE2000:
-/// for the photo, and for its worst case, columns of black and white one
-/// pixel wide, whose light the reduced inverse DCT averages as code values.
+/// picture decoded whole and averaged in linear light over each block its
+/// reduction takes to a pixel -- in CIEDE2000: for the photo, and for its
+/// worst case, columns of black and white one pixel wide, whose light the
+/// reduced inverse DCT averages as code values. Until decision 0421 the
+/// reference was the whole decode resized to the screen's fit, which the
+/// helper then made too.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -1830,16 +2259,27 @@ fn the_frame_s_accuracy_measured() {
         }
     }
     let columns = images::jpeg(4800, 3200, &columns, false, 90);
-    let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
+    let request = Request::fitted(SCREEN.0, SCREEN.1, NATIVE).expect("a box");
+    let whole_picture = Wanted {
+        region: None,
+        within: None,
+        planes: false,
+    };
     for (name, picture) in [("the photo", photo()), ("the columns", columns.as_slice())] {
         let made = answer(picture, request).expect("answered");
-        let (width, height) = (made.header.width, made.header.height);
-        let whole = decode::decode(Format::Jpeg, picture, None).expect("decoded");
-        let reference = resized(whole.raster, width, height).expect("resized");
-        let (mean, largest) = difference::differences(&reference.pixels, &made.pixels);
+        let header = made.header;
+        let (width, height, reduction) = (header.width, header.height, header.reduction);
+        let whole = decode::decode(Format::Jpeg, picture, whole_picture).expect("decoded");
+        let reference = difference::averaged_in_linear_light(
+            &whole.raster.packed_bytes(),
+            whole.raster.width(),
+            whole.raster.height(),
+            u32::from(reduction),
+        );
+        let (mean, largest) = difference::differences(&reference, &made.pixels);
         println!(
-            "{name}, {width} by {height}: CIEDE2000 from the whole decode resized in linear \
-             light, mean {mean:.3}, largest {largest:.3}"
+            "{name}, {width} by {height}, 1 in {reduction}: CIEDE2000 from the whole decode \
+             averaged in linear light, mean {mean:.3}, largest {largest:.3}"
         );
     }
 }

@@ -7,7 +7,8 @@
 //! without a panic. The profiles are written by the engine itself, the
 //! reference the crate wraps.
 
-use atomos_colour::{Kind, Layout, MOST_PROFILE_BYTES, Profile, Transform, Unusable};
+use atomos_colour::{Kind, MOST_PROFILE_BYTES, Profile, Transform, Unusable};
+use atomos_raster::{Channels, ColourPrimaries, Colourants, TransferCharacteristics};
 use proptest::collection::vec;
 use proptest::prelude::{any, prop_assert, proptest};
 
@@ -24,9 +25,9 @@ fn srgb_bytes() -> Vec<u8> {
 }
 
 /// The transform of `profile`'s colours into sRGB, its samples floats.
-fn into_srgb(profile: &Profile, from: Layout) -> Transform<f32> {
+fn into_srgb(profile: &Profile, from: Channels) -> Transform<f32> {
     profile
-        .transform_f32(from, &Profile::srgb(), Layout::Rgb)
+        .transform_f32(from, &Profile::srgb(), Channels::Rgb)
         .expect("a transform into sRGB")
 }
 
@@ -86,43 +87,73 @@ fn a_profile_has_the_kind_of_its_space() {
     assert_eq!(press.kind(), Some(Kind::Cmyk));
     let channels = [Kind::Grey, Kind::Rgb, Kind::Cmyk].map(Kind::components);
     assert_eq!(channels, [1, 3, 4]);
-    let layouts = [Kind::Grey, Kind::Rgb, Kind::Cmyk].map(|kind| kind.layout().channels());
+    let layouts = [Kind::Grey, Kind::Rgb, Kind::Cmyk].map(|kind| kind.channels().count());
     assert_eq!(layouts, channels);
+    assert_eq!(
+        [Kind::Grey, Kind::Rgb, Kind::Cmyk].map(Kind::channels),
+        [Channels::Grey, Channels::Rgb, Channels::Cmyk]
+    );
     let every = [
-        Layout::Grey,
-        Layout::GreyAlpha,
-        Layout::Rgb,
-        Layout::Rgba,
-        Layout::Cmyk,
+        Channels::Grey,
+        Channels::GreyAlpha,
+        Channels::Rgb,
+        Channels::Rgba,
+        Channels::Cmyk,
     ];
-    assert_eq!(every.map(Layout::channels), [1, 2, 3, 4, 4]);
+    assert_eq!(every.map(Channels::count), [1, 2, 3, 4, 4]);
     assert_eq!(format!("{srgb:?}"), "Profile { kind: Some(Rgb), .. }");
     assert_eq!(format!("{lab:?}"), "Profile { kind: None, .. }");
 }
 
 /// Verifies: a transform that cannot be made is refused (decision 0254
 /// §3). Technique: decision-table. Oracle: specification: a CMYK header
-/// over RGB's tables reads, but no transform is made of it.
+/// over RGB's tables reads, but no transform is made of it; channels in
+/// an order the engine does not take -- BGR, ARGB, colourants -- are
+/// refused by name, taken or given, at every sample type.
 #[test]
 fn a_profile_no_transform_is_made_of_is_refused() {
     let mut hollow = moxcms::ColorProfile::new_srgb();
     hollow.color_space = moxcms::DataColorSpace::Cmyk;
     let hollow = Profile::read(&written(&hollow)).expect("the header reads");
-    let refused = hollow.transform_f32(Layout::Cmyk, &Profile::srgb(), Layout::Rgb);
+    let refused = hollow.transform_f32(Channels::Cmyk, &Profile::srgb(), Channels::Rgb);
     assert!(
         matches!(refused, Err(Unusable::Transform(_))),
         "{refused:?}"
     );
-    let refused = hollow.transform_16bit(Layout::Cmyk, &Profile::srgb(), Layout::Rgb);
+    let refused = hollow.transform_16bit(Channels::Cmyk, &Profile::srgb(), Channels::Rgb);
     assert!(
         matches!(refused, Err(Unusable::Transform(_))),
         "{refused:?}"
     );
-    let refused = hollow.transform_8bit(Layout::Cmyk, &Profile::srgb(), Layout::Rgb);
+    let refused = hollow.transform_8bit(Channels::Cmyk, &Profile::srgb(), Channels::Rgb);
     assert!(
         matches!(refused, Err(Unusable::Transform(_))),
         "{refused:?}"
     );
+    let srgb = Profile::srgb();
+    let five = Channels::Colourants(Colourants::new(5).expect("five colourants"));
+    for other in [
+        Channels::Bgr,
+        Channels::Bgra,
+        Channels::Argb,
+        Channels::Abgr,
+        five,
+    ] {
+        let named = |refused: Option<Unusable>| matches!(refused, Some(Unusable::Channels { channels }) if channels == other);
+        assert!(named(
+            srgb.transform_8bit(other, &srgb, Channels::Rgb).err()
+        ));
+        assert!(named(
+            srgb.transform_16bit(Channels::Rgb, &srgb, other).err()
+        ));
+        assert!(named(
+            srgb.transform_f32(other, &srgb, Channels::Rgba).err()
+        ));
+    }
+    let refused = srgb
+        .transform_8bit(Channels::Bgr, &srgb, Channels::Rgb)
+        .expect_err("BGR");
+    assert_eq!(refused.to_string(), "the engine takes no pixels of BGR");
 }
 
 /// Verifies: a PNG's code points describe its colours (decision 0247 §7).
@@ -130,21 +161,24 @@ fn a_profile_no_transform_is_made_of_is_refused() {
 /// points give their profile; reserved, unspecified and unknown ones none.
 #[test]
 fn code_points_give_a_profile_only_where_they_are_known() {
-    let srgb = Profile::coded(1, 13, true).expect("BT.709 with sRGB's transfer");
+    let srgb = Profile::coded(ColourPrimaries::Bt709, TransferCharacteristics::Srgb)
+        .expect("BT.709 with sRGB's transfer");
     assert_eq!(srgb.kind(), Some(Kind::Rgb));
-    assert!(Profile::coded(12, 13, true).is_some(), "Display P3");
+    assert!(
+        Profile::coded(ColourPrimaries::Smpte432, TransferCharacteristics::Srgb).is_some(),
+        "Display P3"
+    );
     for (primaries, transfer) in [
-        (0, 13),
-        (2, 13),
-        (1, 0),
-        (1, 2),
-        (1, 3),
-        (200, 13),
-        (1, 200),
+        (ColourPrimaries::Unspecified, TransferCharacteristics::Srgb),
+        (ColourPrimaries::Bt709, TransferCharacteristics::Unspecified),
+        (
+            ColourPrimaries::Unspecified,
+            TransferCharacteristics::Unspecified,
+        ),
     ] {
         assert!(
-            Profile::coded(primaries, transfer, true).is_none(),
-            "{primaries} and {transfer} are no known code points"
+            Profile::coded(primaries, transfer).is_none(),
+            "{primaries:?} and {transfer:?} are no known code points"
         );
     }
 }
@@ -152,8 +186,9 @@ fn code_points_give_a_profile_only_where_they_are_known() {
 /// Verifies: a profile that is sRGB keeps its pixels (decision 0247 §7).
 /// Technique: differential. Oracle: reference (the profile made in place
 /// against the one read from its bytes): sRGB into sRGB keeps every colour
-/// of a lattice within a step of eight bits in every sample type, and the
-/// wide spaces keep their own.
+/// of a lattice within a step of eight bits in every sample type, the
+/// wide spaces keep their own, and sRGB's grey of one channel is the same
+/// grey in sRGB's three.
 #[test]
 fn srgb_into_srgb_keeps_its_colours() {
     let lattice: Vec<u8> = (0..=255_u8)
@@ -163,7 +198,7 @@ fn srgb_into_srgb_keeps_its_colours() {
     let read = Profile::read(&srgb_bytes()).expect("sRGB reads");
     for profile in [Profile::srgb(), read] {
         let eight = profile
-            .transform_8bit(Layout::Rgb, &Profile::srgb(), Layout::Rgb)
+            .transform_8bit(Channels::Rgb, &Profile::srgb(), Channels::Rgb)
             .expect("8 bits");
         let mut out = vec![0; lattice.len()];
         eight.apply(&lattice, &mut out).expect("whole pixels");
@@ -172,7 +207,7 @@ fn srgb_into_srgb_keeps_its_colours() {
             "{out:?}"
         );
         let sixteen = profile
-            .transform_16bit(Layout::Rgb, &Profile::srgb(), Layout::Rgb)
+            .transform_16bit(Channels::Rgb, &Profile::srgb(), Channels::Rgb)
             .expect("16 bits");
         let wide: Vec<u16> = lattice
             .iter()
@@ -189,7 +224,7 @@ fn srgb_into_srgb_keeps_its_colours() {
             .map(|&sample| f32::from(sample) / 255.0)
             .collect();
         let mut out = vec![0.0; floats.len()];
-        into_srgb(&profile, Layout::Rgb)
+        into_srgb(&profile, Channels::Rgb)
             .apply(&floats, &mut out)
             .expect("whole pixels");
         assert!(
@@ -202,7 +237,7 @@ fn srgb_into_srgb_keeps_its_colours() {
     }
     for wide in [Profile::display_p3(), Profile::rec2020_srgb_transfer()] {
         let kept = wide
-            .transform_8bit(Layout::Rgba, &wide, Layout::Rgba)
+            .transform_8bit(Channels::Rgba, &wide, Channels::Rgba)
             .expect("a space into itself");
         let pixels = [10, 200, 30, 128];
         let mut out = [0; 4];
@@ -212,6 +247,20 @@ fn srgb_into_srgb_keeps_its_colours() {
             "{out:?}"
         );
     }
+    // sRGB's grey of one channel is that grey in sRGB, each of its three.
+    let grey = Profile::srgb_grey()
+        .transform_8bit(Channels::Grey, &Profile::srgb(), Channels::Rgb)
+        .expect("grey into RGB");
+    let levels = [0, 51, 128, 204, 255];
+    let mut out = [0; 15];
+    grey.apply(&levels, &mut out).expect("five pixels");
+    assert!(
+        levels
+            .iter()
+            .zip(out.as_chunks::<3>().0)
+            .all(|(level, pixel)| pixel.iter().all(|sample| sample.abs_diff(*level) <= 1)),
+        "{out:?}"
+    );
 }
 
 /// Verifies: a profile written as ICC bytes is the profile (decision 0254
@@ -241,7 +290,7 @@ fn srgb_written_as_icc_bytes_reads_back_as_srgb() {
         .flat_map(|level| [level, 255 - level, level / 2])
         .collect();
     let mut out = vec![0; lattice.len()];
-    read.transform_8bit(Layout::Rgb, &Profile::srgb(), Layout::Rgb)
+    read.transform_8bit(Channels::Rgb, &Profile::srgb(), Channels::Rgb)
         .expect("8 bits")
         .apply(&lattice, &mut out)
         .expect("whole pixels");
@@ -259,9 +308,12 @@ fn srgb_written_as_icc_bytes_reads_back_as_srgb() {
 #[test]
 fn samples_that_are_no_whole_pixels_are_refused() {
     let grey = Profile::srgb_grey()
-        .transform_8bit(Layout::GreyAlpha, &Profile::srgb(), Layout::Rgba)
+        .transform_8bit(Channels::GreyAlpha, &Profile::srgb(), Channels::Rgba)
         .expect("grey into sRGB");
-    assert_eq!((grey.from(), grey.to()), (Layout::GreyAlpha, Layout::Rgba));
+    assert_eq!(
+        (grey.from(), grey.to()),
+        (Channels::GreyAlpha, Channels::Rgba)
+    );
     assert_eq!(
         format!("{grey:?}"),
         "Transform { from: GreyAlpha, to: Rgba, .. }"
@@ -307,7 +359,7 @@ proptest! {
             Err(_) => {}
             Ok(profile) => {
                 if let Some(kind) = profile.kind()
-                    && let Ok(transform) = profile.transform_f32(kind.layout(), &Profile::srgb(), Layout::Rgb)
+                    && let Ok(transform) = profile.transform_f32(kind.channels(), &Profile::srgb(), Channels::Rgb)
                 {
                     let pixel = vec![0.5; kind.components()];
                     let mut out = [0.0; 3];

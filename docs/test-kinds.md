@@ -300,8 +300,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-unbound-control | yes | yes | yes | yes |
 | atomos-lease-names | yes | yes | yes | yes |
 | atomos-lease-names-definition | yes | no -- one file's definition, its writer and its pure reader, held by its unit and property tests where it is, and what the build writes of it by atomos-modules' integration tests | yes | yes |
+| atomos-raster | no -- every type held through its public interface, by the properties of `tests/rasters.rs` that make and refuse every layout, sample, alpha and colour as its callers do | yes | yes | yes |
 | atomos-unbound-reload | yes | yes | no -- it reads nothing but Unbound's two answers, read by the client's reader, which the client's property tests hold to any bytes | no -- it parses nothing of its own: the client's reply reader is fuzzed (`read_unbound_control_reply`) |
-| atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
+| atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | no -- no fuzz target names it since the decode helper resizes nothing: `paint_display_list` reaches it through the rasteriser, which resizes every image of its list by it |
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-scene | yes | yes | yes | yes |
 | atomos-renderer | yes | yes | yes | no -- it reads no input from outside its process: it draws the scene its own application built, which `atomos-scene`'s reader and its fuzz target `read_scene` hold where a scene is read |

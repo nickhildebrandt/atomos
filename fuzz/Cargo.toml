@@ -1206,10 +1206,13 @@ atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
 # and the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
-# The display list and its rasteriser, and the resampler its images go
-# through (`paint_display_list`, decision 0254 §2).
+# The display list and its rasteriser, and the raster its images' sources
+# give, the one description of pixels in memory (`paint_display_list`,
+# decisions 0254 §2 and 0421), which the decode helper's frames and their
+# bounds are told in too (`decode_picture_jpeg`, `decode_picture_png`,
+# `read_picture_message`).
 atomos-paint = { path = "../crates/atomos-paint" }
-atomos-resample = { path = "../crates/atomos-resample" }
+atomos-raster = { path = "../crates/atomos-raster" }
 # The PDF engine's reference lab (decision 0254 section 8): the corpus's
 # manifest, read and written again by its survey (`read_pdf_lab_manifest`).
 atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }

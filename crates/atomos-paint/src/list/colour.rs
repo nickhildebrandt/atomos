@@ -10,7 +10,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use atomos_budget::{EntryKind, Exhausted, Key, Store};
-use atomos_colour::{Layout, Profile, Unusable};
+use atomos_colour::{Profile, Unusable};
+use atomos_raster::Channels;
 
 /// The most mappings a colour is converted through: PDF's deepest chain
 /// is an `Indexed` space over a `Separation` or `DeviceN` space over its
@@ -152,7 +153,7 @@ impl IccSpace {
 fn transform(profile: &[u8]) -> Result<(usize, atomos_colour::Transform<f32>), Unusable> {
     let source = Profile::read(profile)?;
     let kind = source.kind().ok_or(Unusable::Space)?;
-    let transform = source.transform_f32(kind.layout(), &Profile::srgb(), Layout::Rgb)?;
+    let transform = source.transform_f32(kind.channels(), &Profile::srgb(), Channels::Rgb)?;
     Ok((kind.components(), transform))
 }
 

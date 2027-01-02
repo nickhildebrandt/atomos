@@ -9,7 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Stop};
-use atomos_resample::Raster;
+use atomos_raster::Raster;
 use vello_cpu::kurbo::Affine;
 
 use super::colour::ColourSpace;
@@ -29,15 +29,22 @@ pub trait Source: Send + Sync + fmt::Debug {
     /// within `budget`: each pixel's components in the image's space
     /// ([`Image::space`]), and its alpha, straight, last where the raster
     /// has a channel more than the space has components. A grey or RGB
-    /// raster of the grey or RGB space is in sRGB's transfer.
+    /// raster of the grey or RGB space is in sRGB's transfer; a raster of
+    /// another space says no colour of its own, the space governing its
+    /// samples. `None` where there is nothing to draw.
     ///
     /// # Errors
     ///
     /// The budget's refusal or the request's cancellation, which stop the
-    /// tile. A source whose pixels cannot be decoded answers no error but a
-    /// raster without pixels, which the rasteriser leaves out and names
-    /// as an unusable image.
-    fn decoded(&self, width: u32, height: u32, budget: &Budget) -> Result<Raster, Stop>;
+    /// tile. A source whose pixels cannot be decoded answers no error but
+    /// `None`, which the rasteriser leaves out and names as an unusable
+    /// image.
+    fn decoded(
+        &self,
+        width: u32,
+        height: u32,
+        budget: &Budget,
+    ) -> Result<Option<Raster<'static>>, Stop>;
 }
 
 /// An image drawn. A record.

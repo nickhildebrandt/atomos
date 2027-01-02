@@ -402,7 +402,7 @@ loaders, adopted and started through the confinement helper.
   row.
 
 - **The person's file in the helper** (closed for the Settings on
-  2026-12-24, above). Descriptor 0 is the picture's own file, read-only.
+  2026-12-24, above; closed for every program on 2026-12-31, below). Descriptor 0 is the picture's own file, read-only.
   Since 2026-12-23 a helper taken over can take no lease or lock on it:
   its filter lets `fcntl` run with `F_GETFD` alone (§9). It can still
   hold the file open as long as it runs; the program handing over a
@@ -508,3 +508,47 @@ The block helperstart, on [decision
   same picture after its end. Whether an idle time ends it is
   24-picturehelper2's to measure.
 
+### 2026-12-31: one start, a sealed copy; the protocol on `atomos-raster` (02-pictureraster)
+
+- Open, "The person's file in the helper ... A later row for the other
+  programs": closed. The helper is started one way: `Loader::start`, which
+  handed it the person's file as descriptor 0, is gone, and every program
+  hands it a sealed copy of what it read (`Loader::start_copied`) -- a
+  memory file written by position and sealed against writing, growing,
+  shrinking and further seals -- so that no helper holds a person's file
+  open, whichever program asks (forgottenjoin J1353). The confined tests
+  start it so, and one holds its descriptor 0 to a sealed memory file.
+- §2 and §4, as 0421 amends them, built: a request names the box, a region
+  of the picture in the orientation it is stored in (the whole picture
+  where none is named) and the answer's form -- `Finished`, grey or RGB in
+  the colour asked for, or `Planes`, the decoder's planes with their
+  colour -- and the frame's header carries the picture's stored size, the
+  region, the codec's reduction and the frame's size, layout, samples,
+  alpha and colour as `atomos-raster`'s types (decision 0421 point 1). The
+  pixels are packed, plane after plane, and the header has no stride: the
+  layout and the size say every plane's bytes. The client holds a frame to
+  the region asked for, to a size at the reduction that holds the box's
+  fit, to a finished frame's layout and colour, and to a planar frame's
+  code points, before a pixel is read. A JPEG's planes are its Y'CbCr
+  as `zune-jpeg` hands it, each plane at the luma's size (4:4:4), BT.601's
+  in full range: the chroma's own subsampled planes come with the
+  decoder's adoption (04-jpegadopt, roadmap M22.690). A picture whose
+  colour only its ICC profile says is answered finished, in the space
+  the profile is, as planes no program could convert by code points.
+- §6 and §8, as 0421 amends them, built: the helper resizes nothing.
+  Its frame is the region at the codec's nearest reduced scale at or above
+  the box -- a JPEG's eighth, quarter, half or whole, a PNG's whole -- and
+  the program scales it as it draws it; the Settings' avatar does.
+- The header's colour is H.273's code points. A picture whose colour only
+  its ICC profile describes is converted in the helper into BT.2020's
+  primaries with sRGB's transfer at sixteen bits, as before, until the
+  closed form of `atomos-raster`'s `Colour` travels with the frame: in the
+  frame's memory beside its pixels, not in the header -- a table of 33^3
+  colours is about 431 KB, a message at most `LONGEST_MESSAGE`'s 64 KiB --
+  by an addendum to roadmap M22.687 (03-colouradopt), which brings the
+  closed forms out of profiles (the coordinator's ruling on the review of
+  02-pictureraster, 2026-12-31). A finished frame of a picture whose cICP
+  chunk states narrow range is expanded into full range first.
+- The 2026-12-24 amendment's bounds, "`atomos_picture::protocol`'s", are
+  `atomos_raster`'s since (`LONGEST_SIDE`, `MOST_PIXELS`, the same
+  values), which the helper's address space is still sized from.
