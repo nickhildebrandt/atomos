@@ -251,6 +251,7 @@ mod tests {
     mod lists {
         use super::{ColourList, TextStyling};
         use crate::prelude::*;
+        use crate::tests::prelude::serial;
 
         /// The documentation's sixteen named colours, each with its
         /// aliases, and `normal`.
@@ -300,6 +301,9 @@ mod tests {
         /// Verifies: REQ-SHELL-382. Technique: partition. Oracle: specification.
         #[test]
         fn on_a_terminal_each_colour_is_written_in_itself_then_reset() {
+            // Whether the terminal is dumb is the whole process's, which a
+            // test of `TERM` changes under the lock.
+            let _serial = serial();
             let names = [L!("red"), L!("g3")];
             let list = ColourList {
                 names: &names,

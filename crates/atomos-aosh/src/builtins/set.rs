@@ -1122,7 +1122,6 @@ mod tests {
     use crate::builtins::shared::tests::{Answer, script};
     use crate::builtins::{STATUS_CMD_ERROR, STATUS_INVALID_ARGS, STATUS_NO_VARIABLES_GIVEN};
     use crate::env::INHERITED_VARS;
-    use crate::history::{History, HistoryId, MemoryHistoryId};
     use crate::io::{IoChain, IoStreams, OutputStream, StringOutputStream};
     use crate::prelude::*;
     use crate::tests::prelude::*;
@@ -1504,11 +1503,19 @@ mod tests {
     /// `doc_src/cmds/set.rst`: a long value is abbreviated in the listing, $history's items too.
     #[test]
     fn the_history_is_listed_newest_first_and_abbreviated() {
-        let history = History::new(HistoryId::Memory(MemoryHistoryId::PrivateMode));
-        for number in 0..12 {
-            history.add_commandline(WString::from_str(&format!("echo item{number:02}")));
-        }
-        let answer = script("set -g fish_history ''; set; set -e fish_history", None);
+        // Given and emptied again within the script, which holds the tests'
+        // serial lock: the private history is the whole process's.
+        let items: Vec<String> = (0..12)
+            .map(|number| format!("'echo item{number:02}'"))
+            .collect();
+        let answer = script(
+            &format!(
+                "set -g fish_history ''; builtin history clear; builtin history append {}; set; \
+                 builtin history clear; set -e fish_history",
+                items.join(" ")
+            ),
+            None,
+        );
         let line = answer
             .output
             .lines()

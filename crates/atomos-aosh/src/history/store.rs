@@ -2480,6 +2480,13 @@ pub(super) mod tests {
                 reverse,
                 colour,
             );
+            if colour {
+                // The colours are the whole process's: a later test reads them.
+                let global = EnvSetMode::new(EnvMode::GLOBAL, false);
+                for role in [L!("fish_color_command"), L!("fish_color_error")] {
+                    _ = parser.vars().remove(role, global);
+                }
+            }
             Searched {
                 out: out.contents().to_string(),
                 error_output: error_output.contents().to_string(),

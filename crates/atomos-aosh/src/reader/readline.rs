@@ -1882,11 +1882,17 @@ mod tests {
                 let after_first = (reader.exit_loop_requested, reader.did_warn_for_bg_jobs);
                 reader.exit_loop_requested = true;
                 let second = check_exit_loop_maybe_warning(Some(&mut *reader));
-                // The child is reaped here, before the reader's own reaping
-                // can, so that the number waited on is still this test's child.
+                // The child is waited for but not reaped, so that its number
+                // stays this test's child until the reader's own reaping takes
+                // it: a child reaped here would leave that reaping's waitpid
+                // an error (ECHILD), which it takes for no number at all.
                 for pid in &pids {
-                    _ = kill(nix::unistd::Pid::from_raw(pid.get()), Signal::SIGKILL);
-                    _ = nix::sys::wait::waitpid(nix::unistd::Pid::from_raw(pid.get()), None);
+                    let pid = nix::unistd::Pid::from_raw(pid.get());
+                    _ = kill(pid, Signal::SIGKILL);
+                    _ = nix::sys::wait::waitid(
+                        nix::sys::wait::Id::Pid(pid),
+                        nix::sys::wait::WaitPidFlag::WEXITED | nix::sys::wait::WaitPidFlag::WNOWAIT,
+                    );
                 }
                 reader.prepare_to_select();
                 reader.select_interrupted();

@@ -1499,13 +1499,18 @@ mod tests {
             }
         }
 
-        /// Sets the global `name` back to `kept` (empty where there was none).
+        /// Sets the global `name` back to `kept`, or removes it where there
+        /// was none: an empty `PATH` left behind would find no command for
+        /// every later test of the process.
         fn restore(vars: &EnvStack, name: &wstr, kept: Option<EnvVar>) {
-            vars.set(
-                name,
-                exported(),
-                kept.map_or_else(Vec::new, |var| var.as_list().to_vec()),
-            );
+            match kept {
+                Some(var) => {
+                    vars.set(name, exported(), var.as_list().to_vec());
+                }
+                None => {
+                    vars.remove(name, exported());
+                }
+            }
         }
 
         /// Verifies: REQ-SHELL-397. Technique: decision-table. Oracle:

@@ -199,7 +199,7 @@ mod tests {
     fn no_path_shows_the_help_and_fails_with_status_2() {
         let ran = ran(
             "function __fish_print_help; echo help for $argv; end; builtin realpath; echo $status; \
-             builtin realpath -h; echo $status",
+             builtin realpath -h; echo $status; functions -e __fish_print_help",
         );
         assert_eq!(ran.output, "help for realpath\n2\nhelp for realpath\n0\n");
     }

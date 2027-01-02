@@ -580,7 +580,14 @@ pub fn fake_scoped_reader(parser: &mut Parser) -> impl DerefMut<Target = Reader<
     };
     let history = History::new(HistoryId::Memory(MemoryHistoryId::PrivateMode));
     let input_data = InputData::new(inputfd, None);
-    let data = ReaderData::new(input_data, history, conf, reader_data_stack().is_empty());
+    let top_level = reader_data_stack().is_empty();
+    if top_level {
+        // The first reader starts from an empty command line, as after
+        // `reader_pop` of the last: whatever `commandline` wrote with no
+        // reader (another test's line) would become this reader's.
+        *commandline_state_snapshot() = CommandlineState::new();
+    }
+    let data = ReaderData::new(input_data, history, conf, top_level);
     reader_data_stack().push(data);
     let Some(data) = reader_current_data() else {
         unreachable!("the reader pushed just now is on top of the stack");
