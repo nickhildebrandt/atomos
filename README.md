@@ -6,9 +6,10 @@ what its configuration says.**
 
 You describe your machines -- routers, servers, kiosks, desktops -- with their
 networks, services, storage and secrets. atomos checks the description as a
-whole, builds one signed image for each machine and tests it. A running machine is
-never changed in place: it gets a new image and returns to the last one that
-worked if the new one fails.
+whole, builds one signed image for each machine and tests it. By design a
+running machine is never changed in place: it gets a new image and returns to
+the last one that worked if the new one fails; today no machine that atomos's
+installer set up can take a second version yet.
 
 > **State: pre-release.** There is no version 1.0 and no release to download;
 > you build atomos from source. Configuration, commands and disk formats still
@@ -178,8 +179,10 @@ mkdir first-image && cd first-image
 atomos init --mail ada@example.org --people 1 --organisation "Example Office" --title "My first image"
 ```
 
-It asks twice for a passphrase for your administrator key, and shows the
-project's recovery key once: 27 words that you write on paper and type back.
+It asks twice for a passphrase for your administrator key, and proposes one of
+eleven words: write it down and press Enter to take it, or type your own. It then
+shows the project's recovery key once: 27 words that you write on paper and type
+back.
 
 Describe the project's one machine, a virtual machine, and check it:
 
@@ -193,7 +196,10 @@ END
 atomos validate
 ```
 
-Build its image, write its disk, and test it:
+Build its image, write its disk, and test it. `atomos build` names the
+proprietary parts in an image -- processor microcode, firmware, codecs under
+patent pools -- and by building one you agree to their terms: [what is not
+free](manual/src/concepts/what-is-not-free.md).
 
 ```sh
 atomos build
