@@ -658,14 +658,14 @@ fn entered_with(rules: Option<String>) -> Vec<String> {
         "docs/specification/network.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
-         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n",
+         | REQ-PORT-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-PORT-2 | A port shuts. | Case | in force | security | critical | test |\n",
     );
     tree.insert(
         "docs/specification/old/network.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-9 | A page below the book. | Case | in force | functional | major | test |\n",
+         | REQ-PORT-9 | A page below the book. | Case | in force | functional | major | test |\n",
     );
     unguarded_in(&tree)
         .iter()
@@ -680,7 +680,7 @@ fn entered_with(rules: Option<String>) -> Vec<String> {
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn a_test_of_security_enters_only_traced_outside_security() {
-    assert_eq!(firewall("/// Verifies: REQ-NET-1\n"), Vec::<String>::new());
+    assert_eq!(firewall("/// Verifies: REQ-PORT-1\n"), Vec::<String>::new());
     for (doc, why) in [
         ("/// A port opens.\n", "says no `Verifies:` trace"),
         ("/// Verifies:\n", "says no `Verifies:` trace"),
@@ -693,12 +693,12 @@ fn a_test_of_security_enters_only_traced_outside_security() {
             "STD-SEC-2, a requirement of security",
         ),
         (
-            "/// Verifies: REQ-NET-1, REQ-NET-2\n",
-            "REQ-NET-2, whose quality characteristic is security",
+            "/// Verifies: REQ-PORT-1, REQ-PORT-2\n",
+            "REQ-PORT-2, whose quality characteristic is security",
         ),
         (
-            "/// Verifies: REQ-NET-9\n",
-            "REQ-NET-9, which no table of docs/specification/ holds",
+            "/// Verifies: REQ-PORT-9\n",
+            "REQ-PORT-9, which no table of docs/specification/ holds",
         ),
     ] {
         let found = firewall(doc);
@@ -869,17 +869,17 @@ fn a_binary_s_tests_are_found_in_its_root() {
     );
     tree.insert(
         "crates/atomos-init/src/main.rs",
-        "/// Verifies: REQ-NET-1\n#[test]\nfn a_unit_starts() {}\n",
+        "/// Verifies: REQ-PORT-1\n#[test]\nfn a_unit_starts() {}\n",
     );
     tree.insert(
         "crates/atomos-init/src/bin/mount-all.rs",
-        "mod its {\n    /// Verifies: REQ-NET-1\n    #[test]\n    fn a_mount_holds() {}\n}\n",
+        "mod its {\n    /// Verifies: REQ-PORT-1\n    #[test]\n    fn a_mount_holds() {}\n}\n",
     );
     tree.insert(
         "docs/specification/a.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-1 | A unit starts. | Case | in force | reliability.faultlessness | major | test |\n",
+         | REQ-PORT-1 | A unit starts. | Case | in force | reliability.faultlessness | major | test |\n",
     );
     assert_eq!(unguarded_in(&tree), []);
 }
@@ -1378,8 +1378,8 @@ const FIREWALL: &str = "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_o
 /// The window test, of no guarded part.
 const WINDOW: &str = "atomos-files/test/window/browser::tests::a_window_opens";
 
-/// A tree of the specification's two network requirements -- REQ-NET-1
-/// outside security, REQ-NET-2 of it -- and the firewall's test, its
+/// A tree of the specification's two requirements of ports -- REQ-PORT-1
+/// outside security, REQ-PORT-2 of it -- and the firewall's test, its
 /// documentation `doc`.
 fn firewall_tree(doc: &str) -> Tree {
     let mut tree = Tree::new();
@@ -1387,8 +1387,8 @@ fn firewall_tree(doc: &str) -> Tree {
         "docs/specification/network.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
-         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n",
+         | REQ-PORT-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-PORT-2 | A port shuts. | Case | in force | security | critical | test |\n",
     );
     tree.insert(
         "crates/atomos-ingress/src/rules.rs",
@@ -1488,13 +1488,13 @@ fn a_landed_red_is_of_security_by_its_trace_then_its_class() {
     let of = |tree: &Tree, test: &str, class: Option<&str>| {
         super::of_security(tree, tree, &landed_of(&sorted_row(test, class)))
     };
-    let traced = firewall_tree("/// Verifies: REQ-NET-2\n");
+    let traced = firewall_tree("/// Verifies: REQ-PORT-2\n");
     assert!(
         of(&traced, FIREWALL, Some("other, a slow port")).is_some_and(|said| said.contains(
-            "is a test of security: it verifies REQ-NET-2, whose quality characteristic is security"
+            "is a test of security: it verifies REQ-PORT-2, whose quality characteristic is security"
         ))
     );
-    let outside = firewall_tree("/// Verifies: REQ-NET-1\n");
+    let outside = firewall_tree("/// Verifies: REQ-PORT-1\n");
     assert_eq!(of(&outside, FIREWALL, Some("other, a slow port")), None);
     assert_eq!(
         of(&outside, FIREWALL, Some("security, a port left open")),
@@ -1512,6 +1512,66 @@ fn a_landed_red_is_of_security_by_its_trace_then_its_class() {
     // Its function found nowhere: of security whatever its class says.
     assert!(of(&outside, WINDOW, Some("other, a slow window")).is_some());
     assert!(of(&outside, WINDOW, None).is_some());
+}
+
+/// Verifies: REQ-CI-6277, REQ-CI-6153, REQ-CI-6175. Technique: partition
+/// over the class of the requirement a landed red sorted `class: other`
+/// names, by its test's trace or by its row's `verifies:`: a critical
+/// requirement of boot of another characteristic, a critical one of the
+/// owner's key `integrity`, one of the book's own area of security the
+/// specification holds, answered by the one predicate before the prefix of
+/// security's ids, an id of that prefix it does not hold, and a critical
+/// one of safety of no area decision 0259 names. Oracle: decision 0259 §9
+/// and §6's floor, ISO/IEC 25010:2023 §3.6.2: a red whose requirement's
+/// tests are never left out is of security whatever its sort; one of safety
+/// is as its sort says.
+#[test]
+fn a_landed_red_of_a_requirement_never_left_out_is_of_security_whatever_its_sort() {
+    let mut tree = Tree::new();
+    tree.insert(
+        "docs/specification/boot.md",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-BOOT-1 | A slot boots. | Case | in force | reliability.recoverability | critical | test |\n\
+         | REQ-PORT-4 | A block reads. | Case | in force | integrity | critical | test |\n\
+         | REQ-PORT-5 | A port falls back. | Case | in force | safety.fail-safe | critical | test |\n\
+         | REQ-SEC-5 | A unit is hardened. | Case | in force | reliability.faultlessness | major | test |\n",
+    );
+    let boot = "a requirement of boot, whose tests are never left out (decision 0259 §9)";
+    let integrity =
+        "whose quality key is `integrity`, security's integrity (ISO/IEC 25010:2023 §3.6.2)";
+    let hardening = "a requirement of the hardening of services and the kernel, whose tests are \
+                     never left out (decision 0259 §9: a test of security is never exempt)";
+    for (id, why) in [
+        ("REQ-BOOT-1", Some(boot)),
+        ("REQ-PORT-4", Some(integrity)),
+        ("REQ-SEC-5", Some(hardening)),
+        ("REQ-SEC-9", Some("a requirement of security")),
+        ("REQ-PORT-5", None),
+    ] {
+        let mut traced = tree.clone();
+        traced.insert(
+            "crates/atomos-ingress/src/rules.rs",
+            format!("#[cfg(test)]\nmod tests {{\n/// Verifies: {id}\n#[test]\nfn a_port_opens() {{}}\n}}\n"),
+        );
+        let landed = landed_of(&classed_row(FIREWALL, None));
+        assert_eq!(
+            super::of_security(&traced, &traced, &landed),
+            why.map(|why| format!("{FIREWALL} is a test of security: it verifies {id}, {why}")),
+            "{id}"
+        );
+        let mut untraced = tree.clone();
+        untraced.insert(
+            "crates/atomos-ingress/src/rules.rs",
+            "#[cfg(test)]\nmod tests {\n#[test]\nfn a_port_opens() {}\n}\n",
+        );
+        let named = landed_of(&classed_row(FIREWALL, Some(id)));
+        assert_eq!(
+            super::of_security(&untraced, &untraced, &named),
+            why.map(|why| format!("{FIREWALL} is classed by `verifies: {id}`, {why}")),
+            "{id}"
+        );
+    }
 }
 
 /// What C-QUARANTINE-2 finds in `tree`, the change's last, against the
@@ -1545,9 +1605,9 @@ fn guarded_against(tree: &Tree, base: &Tree, based: &[(&str, &str)]) -> Vec<Stri
 /// nothing).
 #[test]
 fn a_landed_red_of_security_lands_only_as_the_base_s() {
-    let mut tree = firewall_tree("/// Verifies: REQ-NET-1\n");
+    let mut tree = firewall_tree("/// Verifies: REQ-PORT-1\n");
     tree.insert(LIST, format!("{HEADER}{}", sorted_row(FIREWALL, None)));
-    let mut empty = firewall_tree("/// Verifies: REQ-NET-1\n");
+    let mut empty = firewall_tree("/// Verifies: REQ-PORT-1\n");
     empty.insert(LIST, HEADER);
     let found = guarded_against(&tree, &empty, &[]);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -1604,12 +1664,12 @@ fn a_landed_red_whose_trace_cannot_be_read_is_of_security_whatever_its_class() {
         )
     };
     for (tree, test) in [
-        (firewall_tree("/// Verifies: REQ-NET-1\n"), WINDOW),
+        (firewall_tree("/// Verifies: REQ-PORT-1\n"), WINDOW),
         (
-            firewall_tree("/// Verifies: REQ-NET-1,\n/// REQ-NET-2\n"),
+            firewall_tree("/// Verifies: REQ-PORT-1,\n/// REQ-PORT-2\n"),
             FIREWALL,
         ),
-        (firewall_tree("/// Verifies: REQ-NET-9\n"), FIREWALL),
+        (firewall_tree("/// Verifies: REQ-PORT-9\n"), FIREWALL),
     ] {
         let said = of(&tree, test).expect("of security");
         assert!(
@@ -1629,7 +1689,7 @@ fn a_landed_red_whose_trace_cannot_be_read_is_of_security_whatever_its_class() {
         assert_eq!(guarded_against(&listed, &empty, &[]).len(), 1, "{test}");
     }
     assert_eq!(
-        of(&firewall_tree("/// Verifies: REQ-NET-1\n"), FIREWALL),
+        of(&firewall_tree("/// Verifies: REQ-PORT-1\n"), FIREWALL),
         None
     );
 }
@@ -1662,9 +1722,9 @@ fn a_red_of_no_trace_by_its_kind_is_classed_by_the_base_s_requirement_its_row_na
         "docs/specification/network.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
-         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n\
-         | REQ-NET-3 | A port waits. | Case | in force | reliability.faultlessness | major | test |\n",
+         | REQ-PORT-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-PORT-2 | A port shuts. | Case | in force | security | critical | test |\n\
+         | REQ-PORT-3 | A port waits. | Case | in force | reliability.faultlessness | major | test |\n",
     );
     let of = |base: &Tree, tree: &Tree, id: Option<&str>| {
         super::of_security(base, tree, &landed_of(&classed_row(FIREWALL, id)))
@@ -1678,22 +1738,23 @@ fn a_red_of_no_trace_by_its_kind_is_classed_by_the_base_s_requirement_its_row_na
         )),
         "{unnamed}"
     );
-    let missing = of(&untraced, &grown, Some("REQ-NET-3")).expect("of security");
+    let missing = of(&untraced, &grown, Some("REQ-PORT-3")).expect("of security");
     assert!(
         missing.starts_with(&format!(
-            "{FIREWALL} is classed by `verifies: REQ-NET-3`, which the base's specification \
+            "{FIREWALL} is classed by `verifies: REQ-PORT-3`, which the base's specification \
              does not hold"
         )),
         "{missing}"
     );
     assert_eq!(
-        of(&untraced, &untraced, Some("REQ-NET-2")),
+        of(&untraced, &untraced, Some("REQ-PORT-2")),
         Some(format!(
-            "{FIREWALL} is classed by `verifies: REQ-NET-2`, a requirement of security"
+            "{FIREWALL} is classed by `verifies: REQ-PORT-2`, whose quality characteristic is \
+             security"
         ))
     );
-    assert_eq!(of(&untraced, &untraced, Some("REQ-NET-1")), None);
-    assert_eq!(of(&grown, &grown, Some("REQ-NET-3")), None);
+    assert_eq!(of(&untraced, &untraced, Some("REQ-PORT-1")), None);
+    assert_eq!(of(&grown, &grown, Some("REQ-PORT-3")), None);
     // The landing: the rule refuses the unnamed and the missing, and lets
     // the one classed by a requirement of the base's outside security pass.
     let listed = |tree: &Tree, id: Option<&str>| {
@@ -1708,11 +1769,11 @@ fn a_red_of_no_trace_by_its_kind_is_classed_by_the_base_s_requirement_its_row_na
         1
     );
     assert_eq!(
-        guarded_against(&listed(&grown, Some("REQ-NET-3")), &base, &[]).len(),
+        guarded_against(&listed(&grown, Some("REQ-PORT-3")), &base, &[]).len(),
         1
     );
     assert_eq!(
-        guarded_against(&listed(&untraced, Some("REQ-NET-1")), &base, &[]),
+        guarded_against(&listed(&untraced, Some("REQ-PORT-1")), &base, &[]),
         Vec::<String>::new()
     );
 }
@@ -1727,22 +1788,22 @@ fn a_red_of_no_trace_by_its_kind_is_classed_by_the_base_s_requirement_its_row_na
 /// change alone.
 #[test]
 fn a_change_that_traces_its_test_out_of_security_finds_it_security_still() {
-    let base = firewall_tree("/// Verifies: REQ-NET-2\n");
-    let retraced = firewall_tree("/// Verifies: REQ-NET-1\n");
+    let base = firewall_tree("/// Verifies: REQ-PORT-2\n");
+    let retraced = firewall_tree("/// Verifies: REQ-PORT-1\n");
     let mut reclassed = base.clone();
     reclassed.insert(
         "docs/specification/network.md",
         "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
-         | REQ-NET-2 | A port shuts. | Case | in force | reliability.faultlessness | critical | test |\n",
+         | REQ-PORT-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-PORT-2 | A port shuts. | Case | in force | reliability.faultlessness | critical | test |\n",
     );
     let landed = landed_of(&classed_row(FIREWALL, None));
     for change in [&retraced, &reclassed] {
         assert_eq!(
             super::of_security(&base, change, &landed),
             Some(format!(
-                "{FIREWALL} is a test of security: it verifies REQ-NET-2, whose quality \
+                "{FIREWALL} is a test of security: it verifies REQ-PORT-2, whose quality \
                  characteristic is security"
             ))
         );
@@ -1778,11 +1839,11 @@ fn a_change_that_traces_its_test_out_of_security_finds_it_security_still() {
 fn a_landed_row_names_one_requirement_and_a_flaky_row_none() {
     let named = |id: &str| read(&format!("{HEADER}{}", classed_row(WINDOW, Some(id))));
     assert_eq!(
-        landed_of(&classed_row(WINDOW, Some("REQ-NET-1"))).verifies,
-        Some("REQ-NET-1".to_owned())
+        landed_of(&classed_row(WINDOW, Some("REQ-PORT-1"))).verifies,
+        Some("REQ-PORT-1".to_owned())
     );
     assert_eq!(landed_of(&classed_row(WINDOW, None)).verifies, None);
-    for wrong in ["REQ-NET-1, REQ-NET-2", "REQ-NET-1 REQ-NET-2"] {
+    for wrong in ["REQ-PORT-1, REQ-PORT-2", "REQ-PORT-1 REQ-PORT-2"] {
         assert_eq!(
             named(wrong),
             Err(vec![(
@@ -1797,7 +1858,7 @@ fn a_landed_row_names_one_requirement_and_a_flaky_row_none() {
         );
     }
     let flaky = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
-        .replace("kind: flaky\t", "kind: flaky\tverifies: REQ-NET-1\t");
+        .replace("kind: flaky\t", "kind: flaky\tverifies: REQ-PORT-1\t");
     assert_eq!(
         read(&format!("{HEADER}{flaky}")),
         Err(vec![(

@@ -11868,17 +11868,16 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 15. **A flaky test -- one that passes now and then -- is mended at its
     cause, never retried** (§7; decision 0259 §9, Q-643; built by M0.134,
     rules C-QUARANTINE-1 and C-QUARANTINE-2, §10). Once its flakiness is
-    proven, and until it is mended, it may
-    be in quarantine: a row of `ci/quarantine.tsv` with the test, the
-    roadmap row that mends it and who does, its failures and runs as
-    measured on a tree without the change that lists it -- the commit the
-    proof ran on, of the base's history --, and an expiry seven days after
-    it entered (decision 0358). **A test
-    of security -- the vault and its keys, signatures, updates, boot,
-    login, permissions, the firewall, and any test whose trace names a
-    requirement of security -- is never in quarantine**, never a flaky row,
-    refused by its registry class (a landed row of the same list, §9,
-    exempts nothing). A
+    proven, and until it is mended, it may be in quarantine: a row of
+    `ci/quarantine.tsv` with the test, the roadmap row that mends it and
+    who does, its failures and runs as measured on a tree without the
+    change that lists it -- the commit the proof ran on, of the base's
+    history --, and an expiry seven days after it entered (decision 0358).
+    **A test of security -- the vault and its keys, signatures, updates,
+    boot, login, permissions, the firewall, and any test whose trace names
+    a requirement whose tests are never left out (rule C-QUARANTINE-2) --
+    is never in quarantine**, never a flaky row, refused by its registry
+    class (a landed row of the same list, §9, exempts nothing). A
     quarantined test runs several times in every gate, its outcomes
     counted and shown, which only classifies it: failing each time it is
     broken and fails the gate at once; failing sometimes it makes the run
@@ -11889,21 +11888,21 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     expiry it holds the landings that change its test program's own crate,
     never its owner's mend nor a revert, and is never extended; the
     landing honours the list through its one verdict, `cargo xtask ci
-    land-verdict`, on which a run that exits 2 lands.)* It leaves
-    when it has passed 300 times in a row under the condition it failed
-    under, which bounds its failures below one in a hundred at 95 % (the
-    rule of three). The driver runs every failed test five times in all,
-    alone, under the start cargo gave its program; the repetitions only
-    classify it -- never retried until it passes -- and a job whose every
-    failure is a test in quarantine failing sometimes comes out
-    quarantined, counted apart from a skip, the run exiting 2
-    (`cargo xtask rerun` runs a test a run's logs name again). A test
-    broken or flaky so is run five times more on the base's own build
-    (`verdict::base`): where the base fails it of the same cause, and that
-    accounts for the change's failure -- every run there, or some there
-    while it passed in some here and the change reaches nothing of its
-    crate -- it is foreign, the base's red, said with its evidence and its
-    two captures and counted in the run's summary; its job stays failed.
+    land-verdict`, on which a run that exits 2 lands.)* It leaves when it
+    has passed 300 times in a row under the condition it failed under,
+    which bounds its failures below one in a hundred at 95 % (the rule of
+    three). The driver runs every failed test five times in all, alone,
+    under the start cargo gave its program; the repetitions only classify
+    it -- never retried until it passes -- and a job whose every failure
+    is a test in quarantine failing sometimes comes out quarantined,
+    counted apart from a skip, the run exiting 2 (`cargo xtask rerun` runs
+    a test a run's logs name again). A test broken or flaky so is run five
+    times more on the base's own build (`verdict::base`): where the base
+    fails it of the same cause, and that accounts for the change's failure
+    -- every run there, or some there while it passed in some here and the
+    change reaches nothing of its crate -- it is foreign, the base's red,
+    said with its evidence and its two captures and counted in the run's
+    summary; its job stays failed.
 16. **A review holds the requirements and the tests of a block to a
     checklist**: every requirement necessary, unambiguous, singular and
     verifiable, in an EARS pattern, with its source, status and level;
@@ -15072,59 +15071,59 @@ its test and cause.
 does not read -- a test that is no such identity, or the former columns
 crate, target and test, which are refused, never read (decision 0082) --
 that says no kind of the two, a flaky row that is not proven -- failed at
-least once and less often than it ran, a commit and two distinct
-captures -- a landed row not proven by a commit and the run it failed in,
-or holding a flaky row's count, or a `class:` that is no sort and why,
-or standing in a tree whose workspace version is 1.0 or later or not
-known, a flaky row with a `class:`, a row that has no owner, no debt of
-its form, an entry after today or a last day other than its seventh, cites
-the other kind's standing grant, a signature not in normal form, or no
-row of the ledger fails; the ledger
-holds one row a cause; and commit by commit, a ledger row taken away or
-changed, a flaky test entered a second time for a cause the ledger before
-holds -- a cause being
-its file and message without the site's line, so that an edit that moves
-the test makes no new one, and no term is extended by a row taken out and
-entered again -- and a landed test the ledger before holds entered again,
-but as the list before held it, entered the same day, or by a decision
-of its own its row names, recorded on the base and naming the test. **C-QUARANTINE-2**
-(class S): a test of security is
-never a flaky row -- the vault and its keys, the keyring and the Secret
-Service, signatures, updates and their rollback floor, boot, login,
-permissions with polkit and confinement, the firewall: a closed set of
-crates, test programs and modules, each with its reason. A test of that
-set is admitted only where its `Verifies:` trace names requirements of
-`docs/specification/` all outside the security characteristic; a missing
-trace refuses it, and so does one not read whole -- a `Verifies:` list that
-runs on past its line, or a documentation a macro writes -- since an id
-unread may be security's. Every other test is held alike, by its registry
-class -- the requirements it verifies: refused where its trace names a
-requirement of the quality `security` (the specification's Quality column,
-`security.<sub-characteristic>`) or an id of `REQ-SEC-` or `STD-SEC-`, and
-where its trace is not found or not read whole, since a class unread may
-be security's (decision 0358). And a landed red of security (§9) the
-change brings is refused: one its base's list does not hold for the same
-test and cause, unless the lint driver finds it the base's red by its own
-evidence -- Git saying the base's history holds the commit it was first
-seen on, and the run it names there read where the check runs -- by its
-directory's name beneath `target/ci`, no file of it tracked, so that no
-change brings its own evidence -- opened and closed on that commit's
-tree, a verdict of its jobs naming the test failed; evidence it cannot
-read shows nothing, and the row is refused.
-The driver judges only flaky rows that passed that refusal -- its type,
+least once and less often than it ran, a commit and two distinct captures
+-- a landed row not proven by a commit and the run it failed in, or
+holding a flaky row's count, or a `class:` that is no sort and why, or
+standing in a tree whose workspace version is 1.0 or later or not known, a
+flaky row with a `class:`, a row that has no owner, no debt of its form,
+an entry after today or a last day other than its seventh, cites the other
+kind's standing grant, a signature not in normal form, or no row of the
+ledger fails; the ledger holds one row a cause; and commit by commit, a
+ledger row taken away or changed, a flaky test entered a second time for a
+cause the ledger before holds -- a cause being its file and message
+without the site's line, so that an edit that moves the test makes no new
+one, and no term is extended by a row taken out and entered again -- and a
+landed test the ledger before holds entered again, but as the list before
+held it, entered the same day, or by a decision of its own its row names,
+recorded on the base and naming the test. **C-QUARANTINE-2** (class S): a
+test of security is never a flaky row -- the vault and its keys, the
+keyring and the Secret Service, signatures, updates and their rollback
+floor, boot, login, permissions with polkit and confinement, the firewall:
+a closed set of crates, test programs and modules, each with its reason. A
+test of that set is admitted only where its `Verifies:` trace names
+requirements of `docs/specification/` all of another class; a missing
+trace refuses it, and so does one not read whole -- a `Verifies:` list
+that runs on past its line, or a documentation a macro writes -- since an
+id unread may be security's. Every other test is held alike, by its
+registry class -- the requirements it verifies: refused where its trace
+names a requirement whose tests are never left out, as one predicate
+answers (`atomos_conformance::specification::Requirement::kept`,
+REQ-CI-6277): its quality key security's or the owner's `integrity`, or
+its area one of `KEPT_AREAS`, as the predicate reads 0259 §9's list and
+§6's floor, whatever its level; or an id of `REQ-SEC-` or `STD-SEC-` the
+specification does not hold, and where its trace is not found or not read
+whole, since a class unread may be security's (decision 0358). And a
+landed red of security (§9) the change brings is refused: one its base's
+list does not hold for the same test and cause, unless the lint driver
+finds it the base's red by its own evidence -- Git saying the base's
+history holds the commit it was first seen on, and the run it names there
+read where the check runs -- by its directory's name beneath `target/ci`,
+no file of it tracked, so that no change brings its own evidence -- opened
+and closed on that commit's tree, a verdict of its jobs naming the test
+failed; evidence it cannot read shows nothing, and the row is refused. The
+driver judges only flaky rows that passed that refusal -- its type,
 `Admitted`, is built by `quarantine::admit` alone, from a flaky row's
 `Entry`, and the driver keeps the reader's flaky rows alone
-(`Listed::flaky`), a landed row being of another type -- and of
-them only those whose proof's commit is of the base's history, a tree
-without the change; a row it passes over it says. A flaky row may cite
-`granted: Q-643` and a landed row `granted: Q-723`, the owner's standing
-grants for this list alone, each for its kind's rows, which C-LISTS-2
-honours on every row of it, because C-QUARANTINE-1 proves its conditions
-on the same row -- a row added, never one widened; and a row
-`ci/obsolete.tsv` gains stands by the owner's decision it names, his rule
-granting each row (§9, Q-657), because `contract/obsolete` proves its
-conditions on the same row; every other grant is given once, but the
-standing grants §10 names.
+(`Listed::flaky`), a landed row being of another type -- and of them only
+those whose proof's commit is of the base's history, a tree without the
+change; a row it passes over it says. A flaky row may cite `granted:
+Q-643` and a landed row `granted: Q-723`, the owner's standing grants for
+this list alone, each for its kind's rows, which C-LISTS-2 honours on
+every row of it, because C-QUARANTINE-1 proves its conditions on the same
+row -- a row added, never one widened; and a row `ci/obsolete.tsv` gains
+stands by the owner's decision it names, his rule granting each row (§9,
+Q-657), because `contract/obsolete` proves its conditions on the same row;
+every other grant is given once, but the standing grants §10 names.
 
 **Enforcement:** the CI's driver itself (`cargo xtask ci`, [decision
 0200](docs/decisions/0200-the-ci-in-rust.md)), with `atomos-conformance`'s

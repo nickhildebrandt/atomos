@@ -2,40 +2,43 @@
 # C-QUARANTINE-1 and C-QUARANTINE-2; decision 0259 §9, Q-643; decision
 # 0438, Q-723): each row says its kind.
 #
-# A flaky row, `kind: flaky` -- the quarantine of flaky tests: a test whose flakiness is
-# proven -- failed: and runs: measured under one condition:, captured: the
-# commit the proof ran on, a tree without the change that lists it, and
-# two captures of it that differ in outcome. The driver honours a flaky row
-# only where its proof's commit is of the base's history, and runs a failed
-# test held here five times in all; failing sometimes, its job comes out
-# quarantined, named, and the run exits 2, never 0. A test of security --
-# a guarded crate's, or one tracing a requirement of the quality security
-# -- is never a flaky row: its registry class refuses it. A flaky row may
-# cite granted: Q-643.
+# A flaky row, `kind: flaky` -- the quarantine of flaky tests: a test
+# whose flakiness is proven -- failed: and runs: measured under one
+# condition:, captured: the commit the proof ran on, a tree without the
+# change that lists it, and two captures of it that differ in outcome. The
+# driver honours a flaky row only where its proof's commit is of the
+# base's history, and runs a failed test held here five times in all;
+# failing sometimes, its job comes out quarantined, named, and the run
+# exits 2, never 0. A test of security (a guarded crate's, or one tracing
+# a requirement whose tests are never left out: its quality key security's
+# or integrity, or its area one of KEPT_AREAS, as Requirement::kept reads
+# 0259 §9's list and §6's floor, REQ-CI-6277) is never a flaky row: its
+# registry class refuses it. A flaky row may cite granted: Q-643.
 #
-# A landed row, `kind: landed` -- until 1.0, a red that takes long to repeat, landed with
-# the change that brought it (decision 0438): captured: the commit it was
-# first seen on and the run it failed in there, its evidence; and class:,
-# its sorter's word and one line of reason -- security or other; and for a
-# test of no trace by its kind, a QEMU test, verifies: the one requirement
-# it verifies, as the base's specification names it. No run honours it:
-# its test fails every run it fails. A landed row of security -- traced to
-# a requirement of security, or its trace not found or not read whole,
-# whatever its class; of no trace by its kind and naming no requirement of
-# the base's outside security; sorted security; or not sorted at all, its
+# A landed row, `kind: landed` -- until 1.0, a red that takes long to
+# repeat, landed with the change that brought it (decision 0438):
+# captured: the commit it was first seen on and the run it failed in
+# there, its evidence; and class:, its sorter's word and one line of
+# reason -- security or other; and for a test of no trace by its kind, a
+# QEMU test, verifies: the one requirement it verifies, as the base's
+# specification names it. No run honours it: its test fails every run it
+# fails. A landed row of security -- traced to a requirement whose tests
+# are never left out, or its trace not found or not read whole, whatever
+# its class; of no trace by its kind and naming no requirement of the
+# base's of another class; sorted security; or not sorted at all, its
 # class read in the change and, where the base holds the test, in the
-# base, the stricter winning --
-# holds every release while it stands, and stands only where the base's
-# list holds it already or the commit it was first seen on is of the
-# base's history and the run, read where the check runs -- its directory's
-# name beneath target/ci, no file of it tracked -- opened and closed on that
-# commit's tree and names the test failed: a security property a change breaks itself never lands, and a
-# row's word alone shows nothing. A landed test enters once; under another
-# signature it enters again only by a decision of its own that its row's
-# why names. It ends with its mend's landing. In a tree whose
-# workspace version is 1.0 or later no landed row stands, and every
-# release of 1.0 or later is held while a row of either kind does. A
-# landed row may cite granted: Q-723.
+# base, the stricter winning -- holds every release while it stands, and
+# stands only where the base's list holds it already or the commit it was
+# first seen on is of the base's history and the run, read where the check
+# runs -- its directory's name beneath target/ci, no file of it tracked --
+# opened and closed on that commit's tree and names the test failed: a
+# security property a change breaks itself never lands, and a row's word
+# alone shows nothing. A landed test enters once; under another signature
+# it enters again only by a decision of its own that its row's why names.
+# It ends with its mend's landing. In a tree whose workspace version is
+# 1.0 or later no landed row stands, and every release of 1.0 or later is
+# held while a row of either kind does. A landed row may cite granted:
+# Q-723.
 #
 # Every row has the lane that mends it (owner:), the day it entered
 # (entered:), and a debt whose last day is seven days after that, never

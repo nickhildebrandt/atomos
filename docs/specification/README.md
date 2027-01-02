@@ -152,12 +152,20 @@ boundary is read; minor where it is cosmetic or for developers alone. A
 requirement of updates, rollback, backup, the installer or traffic is at
 least critical, whatever its characteristic (0259 §6, amended 2026-12-24);
 every test of a critical requirement runs in every run, and
-`ci/obsolete.tsv` never leaves one out (CONTRIBUTING §9). Every
-crate has its row, major or minor; a critical module is named one by one; in
-a crate with critical code every file and directory directly under `src/`
-has its own row. The longest path that holds a file decides its level. Where
-a module's requirements are not written yet, the Requirements cell names the
-decisions they come from.
+`ci/obsolete.tsv` never leaves one out (CONTRIBUTING §9). Beside that rule
+of `ci/obsolete.tsv`, one predicate answers whose tests the quarantine never
+holds, whatever the level a row writes (`Requirement::kept`, REQ-CI-6277): a
+requirement whose quality key is security's -- `security`,
+`security.<sub-characteristic>`, or the owner's `integrity` -- or of an area
+of `KEPT_AREAS`, as the predicate reads 0259 §9's list and §6's floor: §9's
+seven areas, with `SECRETS` and `TPM` as the vault's keys and `CRYPTO` as
+signatures' cryptography where the quarantine's guarded parts read them so,
+the floor's `UPDATE`, `BACKUP` and `INSTALL`, `NET` as its traffic, and the
+book's own `SEC`. Every crate has its row, major or minor; a critical module
+is named one by one; in a crate with critical code every file and directory
+directly under `src/` has its own row. The longest path that holds a file
+decides its level. Where a module's requirements are not written yet, the
+Requirements cell names the decisions they come from.
 
 Measured ([measurement
 0223](../measurements/0223-the-critical-share-of-the-code-and-the-cost-of-critical-depth.md))

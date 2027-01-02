@@ -285,22 +285,28 @@ do:
    outcome), its owner, the day it entered and its last day -- exactly
    seven days later. A listed test that fails is run again, five times
    in all, and named: its job is quarantined and the run exits 2, never
-   0, so that it is never counted silently green. ~~Past its last day the
-   row stops landings again (C-LISTS-1's debt).~~ **Amended 2026-12-28**
-   ([decision 0424](0424-how-a-change-lands.md) point 5): past its last
-   day the row holds the landings that change the test program's own
-   crate, never its owner's mend nor a revert, and no others. **A test of a security
-   property can never be on it**: its registry class refuses it -- a
-   guarded crate's, program's or module's (C-QUARANTINE-2's closed set)
-   unless its trace names only requirements outside security, and any
-   other test whose trace names a requirement of the quality `security`
+   0, so that it is never counted silently green. ~~Past its last day
+   the row stops landings again (C-LISTS-1's debt).~~ **Amended
+   2026-12-28** ([decision 0424](0424-how-a-change-lands.md) point 5):
+   past its last day the row holds the landings that change the test
+   program's own crate, never its owner's mend nor a revert, and no
+   others. **A test of a security property can never be on it**: its
+   registry class refuses it -- a guarded crate's, program's or module's
+   (C-QUARANTINE-2's closed set) unless its trace names only
+   requirements outside security, and any other test whose trace names a
+   requirement ~~of the quality `security`~~ *(amended 2027-01-01, the
+   coordinator's rulings on archreview-r139 R139-6 and on norms-r15's
+   spec-1 (c), D-20261230-1133-10; block neverleftout: whose tests are
+   never left out, one predicate, REQ-CI-6277 -- its quality key
+   security's or the owner's `integrity`, or its area one of
+   `KEPT_AREAS`, as the predicate reads 0259 §9's list and §6's floor)*
    or an id of `REQ-SEC-`/`STD-SEC-` -- and a test whose trace is not
    found or not read whole, since a class unread may be security's. The
-   type the driver judges with,
-   `Admitted`, is built only by that refusal (`quarantine::admit`), so
-   no row reaches the verdict past it. **An entry needs proof on a tree
-   without the change**: the driver honours a row only where its proof's
-   commit is of the base's history, which no change's own commit is.
+   type the driver judges with, `Admitted`, is built only by that
+   refusal (`quarantine::admit`), so no row reaches the verdict past it.
+   **An entry needs proof on a tree without the change**: the driver
+   honours a row only where its proof's commit is of the base's history,
+   which no change's own commit is.
 
 ## What it replaces
 

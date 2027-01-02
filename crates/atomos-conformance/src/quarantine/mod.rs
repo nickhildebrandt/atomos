@@ -68,21 +68,23 @@
 //!   enters again, and no landed test it held enters again but by a
 //!   decision of its own that its row names.
 //! - **C-QUARANTINE-2** (class S): no flaky row names a test of security: a
-//!   test whose `Verifies:` trace names a requirement whose quality key is
-//!   security's -- its class in the specification's registry, wherever the
-//!   test lies -- nor a test of a part of security ([`GUARDED`]) unless its
-//!   trace names requirements all outside the security characteristic.
-//!   The driver holds a row to the same refusal ([`admit`]) before it
-//!   honours it, so that no run honours what the rule refuses. A test's
-//!   class is read in the change and, where the base holds the test, in
-//!   the base, the stricter winning, so that no change traces its own test
-//!   out of security. And no
-//!   landed row of security stands that the change brings: one stands only
-//!   where the base's list holds it already, or the commit it was first
-//!   seen on is in the base's history and the run it failed in there shows
-//!   it, its evidence read by the driver ([`cited`],
-//!   [`crate::History::based`]) -- a security property the change itself
-//!   breaks never lands, and a row's word alone shows nothing.
+//!   test whose `Verifies:` trace names a requirement whose tests are never
+//!   left out -- its class in the specification's registry, one predicate
+//!   ([`crate::specification::Requirement::kept`]): its quality key
+//!   security's or the owner's `integrity`, or its area one of
+//!   [`crate::specification::KEPT_AREAS`], as it reads decision 0259 §9's
+//!   list and §6's floor -- wherever the test lies, nor a test of a part of
+//!   security ([`GUARDED`]) unless its trace names requirements all of
+//!   another class. The driver holds a row to the same refusal ([`admit`])
+//!   before it honours it, so that no run honours what the rule refuses. A
+//!   test's class is read in the change and, where the base holds the test,
+//!   in the base, the stricter winning, so that no change traces its own
+//!   test out of security. And no landed row of security stands that the
+//!   change brings: one stands only where the base's list holds it already,
+//!   or the commit it was first seen on is in the base's history and the run
+//!   it failed in there shows it, its evidence read by the driver
+//!   ([`cited`], [`crate::History::based`]) -- a security property the
+//!   change itself breaks never lands, and a row's word alone shows nothing.
 
 mod cases;
 mod trace;
@@ -1336,15 +1338,16 @@ pub(crate) const SECURITY: ChangeRule = ChangeRule {
     id: SECURITY_ID,
     paragraph: "\u{a7}10",
     holds: "no flaky row of ci/quarantine.tsv -- a row a run honours -- names a test of security: \
-            one whose Verifies: trace names a requirement whose quality key is security's, \
-            wherever it lies, or one of the vault and its keys, signatures, updates, boot, login, \
-            permissions or the firewall but one whose trace names requirements of the \
-            specification all outside the security characteristic, read in the change and, \
-            where the base holds the test, in the base, the stricter winning; and no landed \
-            row of security -- traced to a requirement of security or by a trace that cannot \
-            be read, of no trace by its kind and naming no requirement of the base's outside \
-            security, sorted security, or not sorted -- stands but where the base's list holds \
-            it already or the commit it was first seen on is in the base's history and its run \
+            one whose Verifies: trace names a requirement whose tests are never left out -- its \
+            quality key security's or integrity, or its area one of KEPT_AREAS, as the predicate \
+            reads decision 0259 §9's list and §6's floor --, wherever it lies, or one of the \
+            vault and its keys, signatures, updates, boot, login, permissions or the firewall but \
+            one whose trace names requirements of the specification all of another class, read in \
+            the change and, where the base holds the test, in the base, the stricter winning; and \
+            no landed row of security -- traced to such a requirement or by a trace that cannot \
+            be read, of no trace by its kind and naming no requirement of the base's of another \
+            class, sorted security, or not sorted -- stands but where the base's list holds it \
+            already or the commit it was first seen on is in the base's history and its run \
             there, read by the driver, shows it",
     class: Class::Security,
     places: SECURITY_PLACES,
@@ -1793,13 +1796,15 @@ fn refusal(test: &TestIdentity, traced: trace::Traced) -> Option<String> {
     Some(match part {
         Some(part) => format!(
             "{test} is a test of {}, and a test of {} is never in quarantine (decision 0259 §9): \
-             {why} -- mend it, or trace it to requirements all outside security",
+             {why} -- mend it, or trace it to requirements all of a class whose tests may be left \
+             out",
             part.why, part.why
         ),
         None => format!(
-            "{test} is in quarantine only by the class of what it verifies, read whole and all \
-             outside security, since a test of security never is (decision 0259 §9; decision \
-             0358): {why} -- mend it, or trace it to requirements all outside security"
+            "{test} is in quarantine only by the class of what it verifies, read whole and all of \
+             a class whose tests may be left out, since a test of security never is (decision \
+             0259 §9; decision 0358): {why} -- mend it, or trace it to requirements all of such \
+             a class"
         ),
     })
 }
@@ -1844,20 +1849,18 @@ pub fn of_security(base: &Tree, tree: &Tree, landed: &Landed) -> Option<String> 
         ));
     }
     match (&landed.verifies, &traced) {
-        (Some(id), _) => match (before.is_security(id), change.is_security(id)) {
-            (None, _) => {
+        (Some(id), _) => match (before.class(id), change.class(id)) {
+            (trace::Classed::Unheld, _) => {
                 return Some(format!(
                     "{test} is classed by `verifies: {id}`, which the base's specification \
                      does not hold, and so counts as a test of security whatever its class \
                      says: name a requirement of the base's"
                 ));
             }
-            (Some(true), _) | (_, Some(true)) => {
-                return Some(format!(
-                    "{test} is classed by `verifies: {id}`, a requirement of security"
-                ));
+            (trace::Classed::Security(why), _) | (_, trace::Classed::Security(why)) => {
+                return Some(format!("{test} is classed by `verifies: {id}`, {why}"));
             }
-            (Some(false), _) => {}
+            (trace::Classed::Other, _) => {}
         },
         (None, trace::Traced::Untraced(why)) => {
             return Some(format!(
