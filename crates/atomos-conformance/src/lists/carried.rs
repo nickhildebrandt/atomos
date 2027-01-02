@@ -235,7 +235,9 @@ pub(super) fn held(
 /// before it: each row the tree before lacked that comes back seen before
 /// its newest day, or with no day -- a row put back, which no import
 /// writes. Row by row, so that no row of the base goes for another put
-/// back in its place.
+/// back in its place; a row's file is one wherever its crate lies, so that
+/// the repository's move, which changes every row's path, puts none back
+/// ([`crate::domains::flat`], roadmap M3.82).
 pub(super) fn put_back(change: &Change<'_>) -> Vec<Finding> {
     let (Some(before), Some(now)) = (text(change.before, SURVIVORS), text(change.tree, SURVIVORS))
     else {
@@ -245,16 +247,14 @@ pub(super) fn put_back(change: &Change<'_>) -> Vec<Finding> {
     let Some(newest) = before.iter().filter_map(|row| row.seen).max() else {
         return Vec::new();
     };
-    let keys: BTreeSet<(&str, &str)> = before
-        .iter()
-        .map(|row| (row.path.as_str(), row.mutation.as_str()))
-        .collect();
+    let key = |row: &Survivor| {
+        let path = crate::domains::flat(&row.path).unwrap_or_else(|| row.path.clone());
+        (path, row.mutation.clone())
+    };
+    let keys: BTreeSet<(String, String)> = before.iter().map(key).collect();
     survivors(&now)
         .into_iter()
-        .filter(|row| {
-            !keys.contains(&(row.path.as_str(), row.mutation.as_str()))
-                && row.seen.is_none_or(|seen| seen < newest)
-        })
+        .filter(|row| !keys.contains(&key(row)) && row.seen.is_none_or(|seen| seen < newest))
         .map(|row| {
             finding(
                 BASE_ID,
@@ -455,5 +455,43 @@ mod tests {
         };
         assert_eq!(judged("soon"), 0);
         assert_eq!(judged("2026-12-31"), 1);
+    }
+
+    /// Verifies: CONTRIBUTING §10 (C-LISTS-2, a row put back). Technique:
+    /// partition of where a row's crate lies after a step: the same crate
+    /// in its place, another crate of that place, another file. Oracle: the
+    /// domains' layout (roadmap M3.82) -- a crate moved to its place keeps
+    /// its rows, and puts none back.
+    #[test]
+    fn a_row_of_a_crate_moved_to_its_place_is_not_put_back() {
+        let tree = |path: &str, mutations: &[&str]| {
+            let mut text =
+                "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n"
+                    .to_owned();
+            for (mutation, seen) in mutations.iter().zip(["2026-12-01", "2026-12-31"]) {
+                writeln!(text, "{path}\t{mutation}\t1\t1:1\t{seen}\td2e9486d").expect("written");
+            }
+            let mut tree = Tree::new();
+            tree.insert(SURVIVORS, text);
+            tree
+        };
+        let rows = ["delete ! in f", "delete - in f"];
+        let before = tree("crates/atomos-alpha/src/x.rs", &rows);
+        for (path, found) in [
+            ("crates/foundation/atomos-alpha/src/x.rs", 0),
+            ("crates/foundation/atomos-beta/src/x.rs", 1),
+            ("crates/foundation/atomos-alpha/src/y.rs", 1),
+        ] {
+            let now = tree(path, &rows);
+            let change = Change {
+                before: &before,
+                parent: &before,
+                tree: &now,
+                grants: &before,
+                earlier: &[&before],
+                today: today(),
+            };
+            assert_eq!(put_back(&change).len(), found, "{path}");
+        }
     }
 }
