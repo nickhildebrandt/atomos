@@ -311,6 +311,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-suites | yes | yes | yes | yes |
 | atomos-corpora | yes | yes | yes | no -- it reads no format of its own: files kept by their SHA-256, each held to its pin as a whole; the table it lays is `atomos-suites`', fuzzed by `read_suites`; a member of a ZIP or tar archive is read by `atomos-archive-read` and `atomos-archive-decoder`, fuzzed there; and a collection's archive by its tests' own readers, fuzzed there |
+| atomos-picture-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | yes | yes | yes | yes |
 | atomos-pdf-interpret | yes | yes | yes | yes |

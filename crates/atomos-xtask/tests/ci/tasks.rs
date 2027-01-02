@@ -84,6 +84,7 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
         &["protocol", "update"],
         &["corpus", "update"],
         &["setup", "corpora"],
+        &["picture-corpus", "update"],
         &["rust-release", "verify", "--signature", "s", "m"],
         &["intrusion-rules", "update"],
         &["icons", "update", "--release", "48.1", "--sha256", "ab"],
