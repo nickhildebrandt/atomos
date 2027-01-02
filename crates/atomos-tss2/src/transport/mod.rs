@@ -446,6 +446,13 @@ impl Channel {
     }
 
     /// The descriptor the answer comes on, where one is open.
+    #[cfg_attr(
+        not(feature = "tpm-emulator"),
+        expect(
+            clippy::unnecessary_wraps,
+            reason = "only the emulator's connection may be closed: a device's descriptor is always open"
+        )
+    )]
     fn descriptor(&self) -> Option<BorrowedFd<'_>> {
         match self {
             Self::Device(device) => Some(device.as_fd()),
@@ -464,7 +471,8 @@ impl Channel {
         not(feature = "tpm-emulator"),
         expect(
             unused_variables,
-            reason = "only the emulator's connection is read without waiting"
+            clippy::unnecessary_wraps,
+            reason = "only the emulator's connection is read without waiting, and only its setting fails"
         )
     )]
     fn waiting(&mut self, wait: Wait) -> Result<(), std::io::Error> {
@@ -496,6 +504,13 @@ impl Channel {
     }
 
     /// The answer read whole: the emulator's connection closed.
+    #[cfg_attr(
+        not(feature = "tpm-emulator"),
+        expect(
+            clippy::unused_self,
+            reason = "only the emulator's connection is closed once its answer is read"
+        )
+    )]
     fn answered(&mut self) {
         #[cfg(feature = "tpm-emulator")]
         if let Self::Swtpm { connection, .. } = self {

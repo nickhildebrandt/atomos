@@ -758,6 +758,10 @@ mod tests {
     /// tests' TPM emulator, `atomos-tss2`'s and `atomos-cryptography`'s
     /// `tpm-emulator`, turned on by the tests' build alone.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table of every weakening feature and its builders, a row a ruling: split, the rulings would be read apart"
+    )]
     fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
         // The resolution, named beneath the repository as it is read.
         let mut tree = Tree::new();
