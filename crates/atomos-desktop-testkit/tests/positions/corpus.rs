@@ -86,8 +86,11 @@ const APPS: [&str; 15] = [
 /// the library's own layout reads its catalogue as it reads the apps'.
 const SHARED: [&str; 1] = ["../atomos-quantity-notation"];
 
-/// The workspace's manifest, which lists its crates.
-const WORKSPACE: &str = "../../Cargo.toml";
+/// How many crates [`APPS`] and [`SHARED`] list.
+pub(crate) const LISTED: usize = APPS.len() + SHARED.len();
+
+/// The directory every crate of the workspace is beneath (§5d rule 2).
+const CRATES: &str = "../../crates";
 
 /// The corpus's directory, from this crate's.
 const FIXED: &str = "tests/fixtures/positions";
@@ -97,42 +100,34 @@ fn from_this_crate(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
 }
 
-/// The crates of a workspace's manifest, by their directories under
-/// `crates/`, with a catalogue -- `has_catalogue` says which -- that
-/// neither [`APPS`] nor [`SHARED`] lists.
-pub(crate) fn unlisted_in(manifest: &str, has_catalogue: impl Fn(&str) -> bool) -> Vec<String> {
-    manifest
-        .lines()
-        .map(str::trim)
-        .skip_while(|line| *line != "members = [")
-        .skip(1)
-        .take_while(|line| *line != "]")
-        .filter_map(|line| {
-            line.trim_end_matches(',')
-                .trim_matches('"')
-                .strip_prefix("crates/")
-        })
-        .filter(|directory| has_catalogue(directory))
-        .filter(|directory| {
-            let listed = format!("../{directory}");
-            !APPS.contains(&listed.as_str()) && !SHARED.contains(&listed.as_str())
-        })
-        .map(str::to_owned)
-        .collect()
+/// The crates beneath `crates`, by their names, with a catalogue that
+/// neither [`APPS`] nor [`SHARED`] lists -- and how many have one.
+///
+/// A crate is found by its manifest, however deep its place: one read from
+/// the workspace's list of members would be lost where that names them by
+/// patterns, and a check that finds no catalogue holds nothing.
+pub(crate) fn unlisted_in(crates: &Path) -> (Vec<String>, usize) {
+    let listed: BTreeSet<&str> = (APPS.iter().chain(&SHARED))
+        .filter_map(|path| path.rsplit('/').next())
+        .collect();
+    let catalogued: Vec<String> = atomos_testkit::workspace::crate_directories(crates)
+        .unwrap_or_else(|error| panic!("{}: {}", crates.display(), atomos_error::said(&error)))
+        .iter()
+        .filter(|directory| directory.join("po").is_dir())
+        .filter_map(|directory| Some(directory.file_name()?.to_str()?.to_owned()))
+        .collect();
+    let count = catalogued.len();
+    let unlisted = (catalogued.into_iter())
+        .filter(|name| !listed.contains(name.as_str()))
+        .collect();
+    (unlisted, count)
 }
 
 /// The crates of the workspace with a catalogue that neither [`APPS`] nor
 /// [`SHARED`] lists: an app the corpus has no strings of, or a catalogue
-/// of the desktop nobody decided about. A crate added is a change to
-/// the workspace's manifest, which runs every crate's tests, this target's
-/// too.
-pub(crate) fn unlisted() -> Vec<String> {
-    let path = from_this_crate(WORKSPACE);
-    let manifest = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-    unlisted_in(&manifest, |directory| {
-        from_this_crate(&format!("../{directory}/po")).is_dir()
-    })
+/// of the desktop nobody decided about -- and how many have one.
+pub(crate) fn unlisted() -> (Vec<String>, usize) {
+    unlisted_in(&from_this_crate(CRATES))
 }
 
 /// The strings of one file of the corpus, `written`, each with its widths;
