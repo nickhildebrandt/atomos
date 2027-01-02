@@ -69,7 +69,7 @@ fn vendor_directories(parser: &mut Parser, data_dirs: &str) -> Vec<(String, Vec<
 /// Verifies: REQ-SHELL-498.
 /// Technique: partition of `XDG_DATA_DIRS` -- absolute entries only,
 /// absolute entries among a relative and an empty one, relative entries
-/// only. Oracle: the XDG Base Directory Specification (a relative entry is
+/// only, the variable empty. Oracle: the XDG Base Directory Specification (a relative entry is
 /// ignored; where the variable names no directory, `/usr/local/share` and
 /// `/usr/share` hold) with the Shell's own place `aosh` below each.
 #[test]
@@ -91,6 +91,7 @@ fn only_an_absolute_entry_of_xdg_data_dirs_names_a_vendor_directory() {
             "relative:./also/relative",
             ["/usr/local/share/aosh", "/usr/share/aosh"],
         ),
+        ("", ["/usr/local/share/aosh", "/usr/share/aosh"]),
     ] {
         let expected: Vec<(String, Vec<String>)> = VENDOR_VARIABLES
             .iter()
