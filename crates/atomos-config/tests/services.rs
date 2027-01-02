@@ -2241,6 +2241,21 @@ fn each_grant_is_held_until_acknowledged_with_its_reason() {
 /// against a family's weight, and over the device words; oracle:
 /// capabilities(7), the coordinator's ruling of 2026-12-29 11:15 and the
 /// risk analysis (Q-617).
+/// Verifies: REQ-PERIPHERAL-133. Technique: partition -- the family the
+/// test daemon's claims unit alone asks the kernel for (the coordinator's
+/// ruling of 2027-01-02), written where a service's grants go. Oracle:
+/// decision 0406, no Bluetooth in atomos 1.0: a project's service is not
+/// granted `AF_BLUETOOTH`.
+#[test]
+fn a_service_is_refused_bluetooth_s_family() {
+    let refused = refused_at_home(&tunnel("    families: [AF_BLUETOOTH]\n"));
+    assert!(
+        refused.field.ends_with("families"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 #[test]
 fn a_grant_close_to_root_s_power_or_the_kernel_s_weighs_high() {
     use atomos_config::schema::services::GrantedCapability;

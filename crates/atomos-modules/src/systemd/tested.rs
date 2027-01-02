@@ -130,6 +130,19 @@ impl Tester {
         }
     }
 
+    /// The families it asks of the kernel that the manifest's closed list
+    /// does not name ([`CLAIMS_ASKED`]), each by the kernel's name.
+    #[must_use]
+    pub const fn asked(self) -> &'static [&'static str] {
+        match self {
+            Self::Claims => CLAIMS_ASKED,
+            Self::AccessPoints
+            | Self::SetupStandIn
+            | Self::IndicesStandIn
+            | Self::JournalHandOver => &[],
+        }
+    }
+
     /// The walls of the baseline it lifts, each with why: every other
     /// directive of the baseline its unit says as the baseline does.
     #[must_use]
@@ -233,6 +246,16 @@ const CLAIMS_CAPABILITIES: &[&str] = &[
     "CAP_SYS_TIME",
     "CAP_SYS_TTY_CONFIG",
 ];
+
+/// [`Tester::Claims`]'s families asked of the kernel beyond the manifest's
+/// closed list, by the kernel's name: `AF_BLUETOOTH`, which the claim
+/// `hardening:bluetooth/no_socket` asks a socket of so that the kernel --
+/// not this unit's filter, which answers `EAFNOSUPPORT` as the kernel does
+/// -- is its witness (the coordinator's ruling of 2027-01-02 09:0x,
+/// measurement 0574). No project's service can be granted it: the
+/// manifest's `AddressFamily` and a configuration's granted families have
+/// no such word, and no shipped image carries this unit.
+const CLAIMS_ASKED: &[&str] = &["AF_BLUETOOTH"];
 
 /// [`Tester::Claims`]'s families: each one the kernel saw a socket opened
 /// in by the daemon or a program it ran (measurement 0574).
@@ -628,6 +651,7 @@ fn walls(part: &mut Part, tester: Tester) {
             families
                 .iter()
                 .map(|family| family.word())
+                .chain(tester.asked().iter().copied())
                 .collect::<Vec<_>>()
                 .join(" ")
         },
@@ -1285,7 +1309,8 @@ mod tests {
                  CAP_MKNOD CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_PERFMON \
                  CAP_SETGID CAP_SETPCAP CAP_SETUID CAP_SYS_ADMIN CAP_SYS_CHROOT CAP_SYS_MODULE \
                  CAP_SYS_PTRACE CAP_SYS_RAWIO CAP_SYS_RESOURCE CAP_SYS_TIME CAP_SYS_TTY_CONFIG",
-                "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET",
+                "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET \
+                 AF_BLUETOOTH",
             ]
         );
         assert_eq!(
