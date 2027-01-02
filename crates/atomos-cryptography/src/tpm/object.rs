@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Objects: a persistent one's public area, and a signing key made, kept as
-//! its marshalled halves, loaded and described; a sealed data object's are
-//! kept the same way ([`super::sealed`]).
+//! Objects: a persistent one's public area, a signing key made, kept as its
+//! marshalled halves, loaded and described, and a primary made again from
+//! its template; a sealed data object's are kept the same way as a signing
+//! key's ([`super::sealed`]).
 
-use atomos_tss2::{Auth, Context, Object, Parameters, Public, Scheme, SessionKind};
+use atomos_tss2::{
+    Auth, Context, Entity, Hierarchy, Object, Parameters, Public, Scheme, SessionKind,
+};
 
 use super::context::{kept, salted};
 use super::{Error, Tpm, refused, response};
@@ -114,6 +117,24 @@ pub struct Template {
     pub policy: Option<[u8; 32]>,
 }
 
+/// A signing key of the owner hierarchy that the TPM makes again from its
+/// template each time it is asked for (`TPM2_CreatePrimary`, TPM 2.0 Part 3
+/// §24.1): its private key is derived from the hierarchy's primary seed and
+/// the template, so the same template makes the same key and a template
+/// another in any field -- its `unique` among them -- another key (TPM 2.0
+/// Part 1, §26: primary objects). Nothing of it is kept outside the TPM,
+/// and it ends with the seed, at a `TPM2_Clear` (by the lockout's or the
+/// platform's authorization).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Primary {
+    /// Its attributes, its curve and its policy.
+    pub template: Template,
+    /// Its template's `unique`: the point's x, its y empty -- what tells it
+    /// from every other primary of the same attributes, curve and policy.
+    /// Thirty-two bytes, the smallest curve's, which every TPM takes.
+    pub unique: [u8; 32],
+}
+
 /// A key the TPM made, as it is kept outside it: its public area as a
 /// `TPM2B_PUBLIC` and its private part, wrapped by its parent, as a
 /// `TPM2B_PRIVATE` -- what `tpm2_create` writes as `-u` and `-r`.
@@ -220,6 +241,30 @@ impl Tpm {
         let key = load(&self.context, &parent, pair)?;
         described(&self.context, &key)
     }
+
+    /// The key `primary` makes in the owner hierarchy, its public area as
+    /// the TPM answered it and as the `TPM2B_PUBLIC` it marshals to; the key
+    /// let go of after. One `TPM2_CreatePrimary`, by the owner's empty
+    /// authorization in a session salted by the persistent `parent`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Empty`] where nothing is kept at `parent`; [`Error::Refused`]
+    /// where the TPM does not make it -- among it an owner hierarchy whose
+    /// authorization is not empty (`TPM_RC_BAD_AUTH`), which the refusal
+    /// names, or one the platform disabled.
+    pub fn primary(
+        &mut self,
+        parent: u32,
+        primary: &Primary,
+    ) -> Result<(ObjectPublic, Vec<u8>), Error> {
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let (key, area, name) = owners_primary(context, &parent, primary)?;
+        drop(key);
+        let public = Public::unmarshal(&area).map_err(|why| refused("TPM2_CreatePrimary", &why))?;
+        Ok((ObjectPublic::of(public, name), area))
+    }
 }
 
 /// `object`'s public area and name as the TPM answers them
@@ -230,6 +275,51 @@ fn described(context: &Context, object: &Object<'_>) -> Result<ObjectPublic, Err
         .map_err(|why| refused("TPM2_ReadPublic", &why))?;
     let public = Public::unmarshal(&area).map_err(|why| refused("TPM2_ReadPublic", &why))?;
     Ok(ObjectPublic::of(public, name))
+}
+
+/// The key `primary` makes in the owner hierarchy, flushed when it is
+/// dropped, with the `TPM2B_PUBLIC` the TPM answered and its name as the
+/// stack works it out of that answer (`Esys_TR_GetName`).
+pub(super) fn owners_primary<'c>(
+    context: &'c Context,
+    parent: &Object<'_>,
+    primary: &Primary,
+) -> Result<(Object<'c>, Vec<u8>, Vec<u8>), Error> {
+    let area = primary_of(primary)
+        .marshal()
+        .map_err(|why| refused("TPM2_CreatePrimary", &why))?;
+    let (key, area) = made_primary(context, parent, Hierarchy::Owner, &area)?;
+    let name = context
+        .tr_get_name(&key)
+        .map_err(|why| refused("Esys_TR_GetName", &why))?;
+    Ok((key, area, name))
+}
+
+/// The marshalled template `area` made a primary of `hierarchy`
+/// (`TPM2_CreatePrimary`, by the hierarchy's empty authorization, in a
+/// session salted by the persistent `parent`), flushed when it is dropped,
+/// and the `TPM2B_PUBLIC` the TPM answered. The owner's authorization that
+/// is not empty is named as the owner's in the refusal.
+pub(super) fn made_primary<'c>(
+    context: &'c Context,
+    parent: &Object<'_>,
+    hierarchy: Hierarchy,
+    area: &[u8],
+) -> Result<(Object<'c>, Vec<u8>), Error> {
+    let session = salted(context, parent, SessionKind::Hmac)?;
+    context
+        .create_primary(
+            Entity::Hierarchy(hierarchy),
+            &[Auth::Session(&session)],
+            area,
+        )
+        .map_err(|why| {
+            if hierarchy == Hierarchy::Owner && super::nv::not_the_owners(&why) {
+                super::nv::owners_refusal("TPM2_CreatePrimary", &why)
+            } else {
+                refused("TPM2_CreatePrimary", &why)
+            }
+        })
 }
 
 /// The object of the marshalled template `area` made under the persistent
@@ -272,8 +362,22 @@ pub(super) fn load<'c>(
 
 /// The public area of an ECDSA signing key `template` describes: its name
 /// taken in SHA-256, its `authPolicy` empty where the template names none,
-/// its scheme ECDSA over the curve's digest.
+/// its scheme ECDSA over the curve's digest, its `unique` the empty point,
+/// which the TPM fills in with the key it makes.
 pub(super) fn public_of(template: &Template) -> Public {
+    ecdsa(template, Vec::new())
+}
+
+/// The public area of the primary `primary` describes: its template's
+/// ([`public_of`]), its `unique` the point of x `primary.unique` and an
+/// empty y -- what tells it from every other primary of the same template.
+fn primary_of(primary: &Primary) -> Public {
+    ecdsa(&primary.template, primary.unique.to_vec())
+}
+
+/// The public area of an ECDSA signing key `template` describes, its
+/// `unique` the point of x `x` and an empty y.
+fn ecdsa(template: &Template, x: Vec<u8>) -> Public {
     Public {
         name_algorithm: crate::tpm_policy::SHA256,
         attributes: template.attributes,
@@ -284,7 +388,7 @@ pub(super) fn public_of(template: &Template) -> Public {
                 hash: hashing(template.curve),
             },
             curve: tcg(template.curve),
-            x: Vec::new(),
+            x,
             y: Vec::new(),
         },
     }
@@ -292,7 +396,7 @@ pub(super) fn public_of(template: &Template) -> Public {
 
 #[cfg(test)]
 mod tests {
-    use super::{Curve, Template, public_of};
+    use super::{Curve, Primary, Template, primary_of, public_of};
     use crate::tpm::attribute;
 
     /// Verifies: REQ-TPM-4. Technique: exhaustive. Oracle: specification
@@ -320,6 +424,37 @@ mod tests {
             atomos_tss2::Parameters::Ecc { curve: 0x0004, scheme, .. }
                 if scheme == atomos_tss2::Scheme { algorithm: 0x0018, hash: 0x000c }
         ));
+        assert!(public.marshal().is_ok());
+        let atomos_tss2::Parameters::Ecc { x, y, .. } = public.parameters else {
+            panic!("an ECC key's public area")
+        };
+        assert_eq!((x.as_slice(), y.as_slice()), (&[] as &[u8], &[] as &[u8]));
+    }
+
+    /// Verifies: REQ-TPM-39. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §12.2.3.6: an ECC key's `unique` is a
+    /// `TPMS_ECC_POINT`, which a primary's template fills with what tells it
+    /// from another).
+    #[test]
+    fn a_primary_s_template_carries_its_unique_as_the_point_s_x_and_an_empty_y() {
+        let template = Template {
+            attributes: attribute::FIXED_TPM | attribute::SIGN,
+            curve: Curve::P256,
+            policy: Some([7; 32]),
+        };
+        let public = primary_of(&Primary {
+            template: template.clone(),
+            unique: [5; 32],
+        });
+        let atomos_tss2::Parameters::Ecc { x, y, .. } = &public.parameters else {
+            panic!("an ECC key's public area")
+        };
+        assert_eq!(x.as_slice(), [5; 32]);
+        assert_eq!(y.as_slice(), [] as [u8; 0]);
+        assert_eq!(
+            (public.attributes, &public.policy),
+            (template.attributes, &vec![7; 32])
+        );
         assert!(public.marshal().is_ok());
     }
 

@@ -11,10 +11,26 @@ use atomos_tss2::{
 };
 
 use super::context::{kept, salted};
-use super::object::load;
-use super::{Error, KeyPair, Tpm, refused, refused_in_policy};
+use super::object::{load, owners_primary};
+use super::{Error, KeyPair, Primary, Tpm, refused, refused_in_policy};
 use crate::public_key::Curve;
 use crate::tpm_policy::{Pcr, SHA256};
+
+/// The key a digest is signed by under a policy ([`Tpm::sign`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SigningKey<'a> {
+    /// A key kept outside the TPM as its halves, loaded under the parent.
+    Kept(&'a KeyPair),
+    /// A primary of the owner hierarchy, made again from its template, and
+    /// asked to sign only where the TPM names what it made `name`.
+    Primary {
+        /// Its template.
+        primary: &'a Primary,
+        /// The name the caller holds it to: its name algorithm's
+        /// identifier, then the digest of its public area.
+        name: &'a [u8],
+    },
+}
 
 /// An approved policy's authorization: the policy, the reference it is
 /// approved under, and a signature over both by an RSA key outside the TPM,
@@ -145,23 +161,25 @@ fn policy_reference(reference: &[u8]) -> Result<&[u8], Error> {
 }
 
 impl Tpm {
-    /// `digest` signed by the key `pair`, loaded under the persistent
-    /// `parent`, in a policy session salted by the parent and walked through
-    /// `policy` first -- the key's own `authPolicy` decides whether the TPM
-    /// signs. ECDSA on `curve`, the signature as its two integers,
-    /// big-endian.
+    /// `digest` signed by `key` -- loaded under the persistent `parent`, or
+    /// made again from its template in a session salted by it --, in a
+    /// policy session salted by the parent and walked through `policy`
+    /// first: the key's own `authPolicy` decides whether the TPM signs.
+    /// ECDSA on `curve`, the signature as its two integers, big-endian.
     ///
     /// # Errors
     ///
     /// [`Error::PolicyRefused`] where the TPM's state is not what the policy
     /// binds, or the approved policy's signature is not its key's;
     /// [`Error::Unfit`] for a digest of another length than `curve` signs;
+    /// [`Error::OtherPrimary`] where a primary's template makes a key of
+    /// another name than the one it is held to, which is asked nothing;
     /// [`Error::PcrsChanged`] where a PCR was measured during each of
     /// 30 sessions; [`Error::Refused`] for any other refusal.
     pub fn sign(
         &mut self,
         parent: u32,
-        pair: &KeyPair,
+        key: SigningKey<'_>,
         curve: Curve,
         policy: &[Step],
         digest: &[u8],
@@ -175,7 +193,12 @@ impl Tpm {
         }
         let context = &self.context;
         let parent = kept(context, parent)?;
-        let key = load(context, &parent, pair)?;
+        let key = match key {
+            SigningKey::Kept(pair) => load(context, &parent, pair)?,
+            SigningKey::Primary { primary, name } => {
+                named_primary(context, &parent, primary, name)?
+            }
+        };
         attempted(&mut (), |()| {
             signed_once(context, &parent, &key, curve, policy, digest)
         })
@@ -234,6 +257,28 @@ impl Tpm {
         let parent = kept(context, parent)?;
         let session = salted(context, &parent, SessionKind::Trial)?;
         tried(context, &session, steps)
+    }
+}
+
+/// The key `primary` makes in the owner hierarchy under the persistent
+/// `parent`, flushed when it is dropped, where the TPM names it `name`;
+/// let go of at once where it names it otherwise, or the stack gives no
+/// name of it.
+fn named_primary<'c>(
+    context: &'c Context,
+    parent: &Object<'_>,
+    primary: &Primary,
+    name: &[u8],
+) -> Result<Object<'c>, Error> {
+    let (key, _, made) = owners_primary(context, parent, primary)?;
+    if made == name {
+        Ok(key)
+    } else {
+        drop(key);
+        Err(Error::OtherPrimary {
+            found: made,
+            expected: name.to_vec(),
+        })
     }
 }
 
