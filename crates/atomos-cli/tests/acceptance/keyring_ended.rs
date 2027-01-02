@@ -261,7 +261,10 @@ fn said_once_critical(machine: &Machine, console: &str, port: u16, root: &Path, 
 /// The SSH host key agent on the machine reached through `port` as root by
 /// `root`'s key killed as `killed` says, and the agent's unit started again
 /// by systemd: its restarts, as systemd counts them, once its main process
-/// said it holds the key again.
+/// said it holds the key again and the SSH server, started again with it
+/// (c451b81e5bf1), is active -- the console's word of the boot's start says
+/// nothing of this one, so a login after it is not sent while the server
+/// starts.
 fn agent_killed(port: u16, root: &Path, killed: Killed) -> String {
     let kill = match killed {
         Killed::Agent => format!(
@@ -278,7 +281,8 @@ fn agent_killed(port: u16, root: &Path, killed: Killed) -> String {
             "{CURSOR} && {kill}; \
              [ \"$(timeout 60 journalctl --follow --after-cursor=\"$cursor\" --output=cat \
              --unit={AGENT} | grep --max-count=1 --count 'keyring-host-key-held')\" = 1 ] && \
-             systemctl show --property=NRestarts --value {AGENT}"
+             {{ for i in $(seq 100); do systemctl is-active -q ssh.service && break; sleep 0.2; \
+             done; systemctl show --property=NRestarts --value {AGENT}; }}"
         ),
     );
     said.trim().to_owned()
