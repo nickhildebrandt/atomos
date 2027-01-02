@@ -1,3 +1,0 @@
-PAM_TEXT_INFO Place your finger
-PAM_ERROR_MSG No match
-FAILURE

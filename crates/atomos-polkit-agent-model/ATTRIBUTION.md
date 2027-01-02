@@ -4,8 +4,8 @@
 | --- | --- | --- | --- | --- |
 | gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | GPL-2.0-or-later |
 
-This crate, the model of the polkit agent of the atomos Desktop, is a port
-of parts of **GNOME Shell**'s authentication agent
+This crate, the model of the atomos Desktop's authentication dialog, is
+a port of parts of **GNOME Shell**'s authentication agent
 (`js/ui/components/polkitAgent.js`) as its `main` branch stands at commit
 **119761e55a61** (2026-12-21) (repository
 <https://gitlab.gnome.org/GNOME/gnome-shell>). GNOME is named here as the
@@ -31,16 +31,12 @@ carries no copyright line of its own.
   `_onSessionShowError`, `_onSessionShowInfo`, `_onSessionRequest`,
   `_onSessionCompleted`, `_initiateSession`, the user chosen in its
   `constructor`) -> `conversation` (the conversation's phases and what
-  the dialog shows after each thing the helper says) and `accounts` (the
+  the dialog shows after each message of PAM's) and `accounts` (the
   identity chosen first, and its name).
 - The same file's messages ("Authentication Required", "Administrator",
   "Cancel", "Authenticate", "Password", "Sorry, that didn't work. Please
   try again.") -> `text`.
 
-New in the port, with no upstream counterpart: the helper's line protocol
-as polkit 127 and later speak it on their socket (`helper`; upstream uses
-`libpolkit-agent-1`), the bounds of a request polkitd hands over
-(`request`), the identities offered as a list, a
-conversation that ends before the helper says a word as the service
-unavailable, and an answer the helper would cut refused before it is
-written.
+New in the port, with no upstream counterpart: the identities offered as
+a list, and a conversation that ends before the service says a word as
+the service unavailable.

@@ -75,12 +75,11 @@
 //! This crate is a leaf on `zeroize`, `thiserror` and
 //! atomos-syscall-process -- its secret memory, and the `openat(2)` and
 //! its flags a credential is opened by -- on no OpenSSL, so that every
-//! crate holds its secrets in the same type: PID 1's system calls, the
-//! login daemon and the polkit agent, which link no OpenSSL, as much as the
-//! vault. It is the one crate that depends on `zeroize` (`deny.toml`): no
-//! other can hold a secret in `Zeroizing`, so every secret is one of these
-//! types by construction, and a buffer is wiped in place through
-//! [`Zeroize`].
+//! crate holds its secrets in the same type: PID 1's system calls and the
+//! login daemon, which link no OpenSSL, as much as the vault. It is the one
+//! crate that depends on `zeroize` (`deny.toml`): no other can hold a
+//! secret in `Zeroizing`, so every secret is one of these types by
+//! construction, and a buffer is wiped in place through [`Zeroize`].
 
 #![forbid(unsafe_code)]
 

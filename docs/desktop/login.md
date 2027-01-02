@@ -288,11 +288,12 @@ calls back its one function of more than one call.
 ## One judge for every way in
 
 A password is judged in one place, the daemon, whichever way a person
-comes: the greeter, a lock screen, a text console or a polkit prompt. The greeter and the lock screen speak to it themselves. Every
-program of the machine's own that asks PAM -- `login` on a console and
-polkit's helper `polkit-agent-helper-1`; there is no `sudo`, no `su` and
-nothing set-user-ID on an atomos machine, as elevation is `run0` and polkit
-(Q-364) -- has its `auth` handed to it by one line of its PAM stack:
+comes: the greeter, a lock screen, a text console or a polkit prompt. The
+greeter and the lock screen speak to it themselves. Every program of the
+machine's own that asks PAM -- `login` on a console and polkit's helper;
+there is no `sudo`, no `su` and nothing set-user-ID on an atomos machine,
+as elevation is `run0` and polkit (Q-364) -- has its `auth` handed to it
+by one line of its PAM stack:
 
 ```text
 auth  required  pam_exec.so  expose_authtok seteuid stdout quiet /usr/lib/atomos/atomos-login verify --socket /run/atomos-login/de.ts13.atomos.Login

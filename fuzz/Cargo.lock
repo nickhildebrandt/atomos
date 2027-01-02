@@ -1619,7 +1619,6 @@ dependencies = [
  "atomos-places",
  "atomos-plugin-registries",
  "atomos-png",
- "atomos-polkit-agent-model",
  "atomos-pool-members",
  "atomos-pooler",
  "atomos-pools-model",
@@ -3106,16 +3105,6 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-checksum",
- "thiserror",
-]
-
-[[package]]
-name = "atomos-polkit-agent-model"
-version = "0.1.0"
-dependencies = [
- "atomos-accounts",
- "atomos-gettext",
- "atomos-secret",
  "thiserror",
 ]
 

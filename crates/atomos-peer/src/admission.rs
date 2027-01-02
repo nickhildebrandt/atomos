@@ -506,9 +506,8 @@ pub(crate) fn session_of(uid: u32, pid: u32, roots: &Roots) -> Result<Option<Str
 /// person's own service manager, the person's display session as logind's
 /// record under `users` names it (`sd_uid_get_display(3)`) -- none where
 /// it names none or cannot be read. `None` for a group anywhere else. The
-/// one placement both the polkit agent (which reads a subject's group from
-/// `/proc`, its person's own) and [`Rule::ActiveLocalSession`] (which
-/// finds it in the control groups' file system) make.
+/// placement [`Rule::ActiveLocalSession`] makes, which finds the group in
+/// the control groups' file system.
 ///
 /// # Errors
 ///

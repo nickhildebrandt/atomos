@@ -4,8 +4,9 @@
 //! (`tests/fixtures/positions/<name>.txt`), written once from the apps'
 //! catalogues and window tests as they stood when the goldens were made
 //! (roadmap M22.462): every message of every app's catalogues -- each crate
-//! of the workspace with a `po/` directory, the 15 apps, [`APPS`] -- the
-//! template's messages in their original language, English, and every
+//! of the workspace with a `po/` directory, the 15 apps then, the 14 of
+//! [`APPS`] and the polkit agent, removed since (decision 0297, point 4) --
+//! the template's messages in their original language, English, and every
 //! language's translations, each plural form among them, a translation
 //! marked fuzzy left out as the C library never hands it over; and the
 //! strings the apps' and the kit's window tests give a widget to show beyond
@@ -58,9 +59,9 @@ pub(crate) fn language(name: &str) -> &str {
 pub(crate) type Corpus = BTreeMap<String, BTreeMap<String, BTreeSet<i32>>>;
 
 /// The apps, each a crate of the workspace with a `po/` directory, from
-/// this crate's: those whose catalogues the corpus was written from.
-/// [`unlisted`] holds the list to the workspace.
-const APPS: [&str; 15] = [
+/// this crate's: those whose catalogues the corpus was written from that
+/// stand. [`unlisted`] holds the list to the workspace.
+const APPS: [&str; 14] = [
     "../atomos-archive-manager",
     "../atomos-calculator",
     "../atomos-camera",
@@ -69,7 +70,6 @@ const APPS: [&str; 15] = [
     "../atomos-document-scanner",
     "../atomos-files",
     "../atomos-greeter",
-    "../atomos-polkit-agent",
     "../atomos-shell",
     "../atomos-sound-recorder",
     "../atomos-system-monitor",

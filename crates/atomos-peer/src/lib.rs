@@ -170,9 +170,8 @@ pub struct SessionKind<'a> {
 /// A person's desktop session: of class `user`, opened through the PAM
 /// service of the desktop module's session unit, `atomos-desktop`. The one
 /// identity of it every service that judges a desktop's caller reads -- the
-/// login daemon, the polkit agent and the realtime grant (archreview-r38
-/// addendum to the brief sessionunits) -- so that a change of its class is
-/// one line.
+/// login daemon and the realtime grant (archreview-r38 addendum to the
+/// brief sessionunits) -- so that a change of its class is one line.
 pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
     class: "user",
     service: "atomos-desktop",

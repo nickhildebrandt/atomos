@@ -1407,8 +1407,8 @@ size and state is no setting there at all: the compositor keeps it
     message of the template shown in English -- looked up in another
     domain, by another identifier or context, or not at all.
   - It is part of the one conformance call (§23); an app that is no
-    `Program` of the kit -- the greeter, the polkit agent -- calls it from
-    its window tests itself, with its domain. What an app draws itself
+    `Program` of the kit -- the greeter -- calls it from its window tests
+    itself, with its domain. What an app draws itself
     -- a drawing area, a snapshot of its own -- and what GTK and libadwaita
     write in their own domains are not read; nor is a text in no template,
     which a value (a name, a number, a person's file) and a literal never

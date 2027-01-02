@@ -10,7 +10,8 @@
 //! the keyring, which runs as root, tells which system unit asks it, and
 //! the system unit that holds it ([`holder`]) -- how the test daemon counts
 //! the machine's processes to their units; and a logind session's scope
-//! ([`Group::session`]) -- how the polkit agent places a request's subject.
+//! ([`Group::session`]) -- how [`crate::Rule::ActiveLocalSession`] and the
+//! operations service place a caller in a session.
 //!
 //! **The format** (cgroups(7), "/proc/pid/cgroup"): one line per hierarchy,
 //! `<id>:<controllers>:<path>`; the unified hierarchy of cgroup v2, the one
@@ -1376,7 +1377,7 @@ mod tests {
     }
 
     // Requirement: a group names the path it was read from, the one a
-    // placement is checked against (the fuzz target `check_polkit_request`,
+    // placement is checked against (the fuzz target `read_portal_input`,
     // decision 0216 amended 2026-12-22). Technique: equivalence classes -- the root, a nested group, the
     // unified line after a legacy one; oracle: the path of the `0::` line,
     // byte for byte.
@@ -1454,10 +1455,10 @@ mod tests {
         }
     }
 
-    // Requirement: the polkit agent places a request's subject in a session
-    // as sd_pid_get_session(3) does (decision 0244). Technique: boundary
-    // values of the session scope's path; oracle: logind's layout
-    // (systemd-logind(8): session-<id>.scope in user-<uid>.slice).
+    // Requirement: a caller is placed in a session as sd_pid_get_session(3)
+    // places it (decision 0216). Technique: boundary values of the session
+    // scope's path; oracle: logind's layout (systemd-logind(8):
+    // session-<id>.scope in user-<uid>.slice).
     #[test]
     fn a_session_is_its_person_s_scope_and_nothing_below_or_beside_it() {
         for (path, uid, expected) in [

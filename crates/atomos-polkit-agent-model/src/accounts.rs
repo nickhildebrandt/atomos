@@ -1,37 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The identities polkitd offers, named: a user ID as the account the
-//! helper is told to authenticate and the name the dialog shows, read from
-//! the account database `/etc/passwd` (passwd(5)), where atomos writes
-//! every account it declares.
+//! The identities a person may authenticate as, named: a user ID as the
+//! account authenticated and the name the dialog shows, read from the
+//! account database `/etc/passwd` (passwd(5)), where atomos writes every
+//! account it declares.
 //!
-//! polkitd offers user IDs alone. GNOME Shell's agent library names each
-//! by `getpwuid(3)` and drops one that has no name, and shows the person's
-//! real name from `AccountsService`; here the real name is the first field
-//! of the account's GECOS, as `AccountsService` reads it where it has no
-//! record of its own, and the account's name where that is empty.
+//! An asker offers user IDs alone, as polkitd does. GNOME Shell's agent
+//! library names each by `getpwuid(3)` and drops one that has no name, and
+//! shows the person's real name from `AccountsService`; here the real name
+//! is the first field of the account's GECOS, as `AccountsService` reads it
+//! where it has no record of its own, and the account's name where that is
+//! empty.
 //!
 //! Which identity the dialog starts with is GNOME Shell's choice
 //! ([`chosen`]): the person's own account where it is offered, else root,
 //! else the first offered.
-//!
-//! The same database names the user polkitd runs as ([`uid`]): the only
-//! user whose calls the agent carries out.
 
 use atomos_accounts::passwd;
 
 /// The longest account name read, in bytes: the C library's
 /// `LOGIN_NAME_MAX`, 256 with its terminating zero. A longer name, or one
-/// with a control character, names nobody: no tool makes one, and the
-/// helper is never given it.
+/// with a control character, names nobody: no tool makes one, and PAM is
+/// never given it.
 pub(crate) const ACCOUNT_LIMIT: usize = 255;
 
 /// An identity the person may authenticate as.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
-    /// The user ID polkitd offered.
+    /// The user ID the asker offered.
     pub uid: u32,
-    /// The account's name, which the helper is given.
+    /// The account's name, which PAM is given.
     pub account: String,
     /// The name shown: the account's real name, or its account's.
     pub name: String,
@@ -58,17 +56,6 @@ pub fn identities(passwd: &str, uids: &[u32]) -> Vec<Identity> {
         .collect()
 }
 
-/// The user ID of `account`, as `getpwnam(3)` finds it: the first line
-/// of `passwd` that is that account's; none where no line is.
-#[must_use]
-pub fn uid(passwd: &str, account: &str) -> Option<u32> {
-    passwd
-        .lines()
-        .filter_map(entry)
-        .find(|entry| entry.name == account)
-        .map(|entry| entry.uid)
-}
-
 /// The identity line `line` gives `uid`, where it is that account's.
 fn identity(line: &str, uid: u32) -> Option<Identity> {
     let entry = entry(line).filter(|entry| entry.uid == uid)?;
@@ -80,7 +67,7 @@ fn identity(line: &str, uid: u32) -> Option<Identity> {
 }
 
 /// The account line `line` is (`atomos_accounts::passwd`), where it is
-/// one whose name the helper may be given.
+/// one whose name PAM may be given.
 fn entry(line: &str) -> Option<passwd::Entry<'_>> {
     passwd::read(line).ok().filter(|entry| {
         !entry.name.is_empty()
@@ -91,7 +78,7 @@ fn entry(line: &str) -> Option<passwd::Entry<'_>> {
 }
 
 /// The identity the dialog starts with, by its index in `identities`:
-/// GNOME Shell's choice -- the account of `own`, the agent's own user,
+/// GNOME Shell's choice -- the account of `own`, the person's own user,
 /// where it is offered, else root's, else the first; none of none.
 #[must_use]
 pub fn chosen(identities: &[Identity], own: u32) -> Option<usize> {
@@ -106,7 +93,7 @@ pub fn chosen(identities: &[Identity], own: u32) -> Option<usize> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{ACCOUNT_LIMIT, Identity, chosen, identities, uid};
+    use super::{ACCOUNT_LIMIT, Identity, chosen, identities};
 
     const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
                           ada:x:1000:1000:Ada Lovelace,,,:/home/ada:/bin/bash\n\
@@ -172,20 +159,6 @@ mod tests {
         assert_eq!(identities(&passwd, &[1007]).len(), 1);
         assert_eq!(identities("a\0b:x:1008:1008::/:/bin/sh\n", &[1008]), []);
         assert_eq!(identities("a\tb:x:1008:1008::/:/bin/sh\n", &[1008]), []);
-    }
-
-    #[test]
-    fn polkitd_s_user_is_found_by_its_account() {
-        let passwd = format!("{PASSWD}polkitd:x:997:997:polkit:/nonexistent:/usr/sbin/nologin\n");
-        assert_eq!(uid(&passwd, "polkitd"), Some(997));
-        assert_eq!(
-            uid(PASSWD, "root"),
-            Some(0),
-            "the first line of the account"
-        );
-        assert_eq!(uid(PASSWD, "polkitd"), None);
-        assert_eq!(uid(PASSWD, "odd"), None, "a user ID that is no number");
-        assert_eq!(uid("big:x:99999999999:0::/:/bin/sh\n", "big"), None);
     }
 
     #[test]

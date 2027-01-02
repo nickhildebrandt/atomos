@@ -9,11 +9,12 @@
 //! and restart -- `org.freedesktop.login1.power-off`, `reboot` and their
 //! `-multiple-sessions` forms are `allow_active=yes` in Debian's systemd
 //! 257 -- while ignoring an inhibitor asks an administrator
-//! (`power-off-ignore-inhibit`, `auth_admin_keep`). The greeter has no
-//! polkit agent to answer such a question, so an act is offered only where
-//! logind says it is allowed outright (`CanPowerOff` and `CanReboot` answer
-//! `yes`), and asked without interaction: logind refuses rather than asks.
-//! A confirmation comes first, as gnome-shell's end-session dialog does.
+//! (`power-off-ignore-inhibit`, `auth_admin_keep`). There are no polkit
+//! agents on atomos to answer such a question (decision 0297, point 4), so
+//! an act is offered only where logind says it is allowed outright
+//! (`CanPowerOff` and `CanReboot` answer `yes`), and asked without
+//! interaction: logind refuses rather than asks. A confirmation comes
+//! first, as gnome-shell's end-session dialog does.
 
 use atomos_desktop_kit::label::Label;
 use atomos_gettext::Message;

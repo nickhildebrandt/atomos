@@ -479,7 +479,7 @@ and R22.
 | B13.6 | E | The compositor killed or restarted to pass the lock | the session | the lock's state held by systemd, the compositor undumpable (decision 0365, claim `desktop:compositor/undumpable`); `TakeControl` at a restart: open, M22.109 |
 | B13.7 | S | A false authentication dialog | the session | the protected dialog (decision 0297; R18.6); open: M22.174 |
 | B13.8 | T | Synthetic input, or an Allow clicked by deceit | the session | input counted only after 400 ms, no default button (REQ-LOGIN-147); no protocol of virtual input (decision 0274) |
-| B13.9 | E | The agent tells polkit the person is authenticated | the session | polkit's own helper decides (REQ-LOGIN-75, REQ-LOGIN-77); atomos's own authority: M4.125 |
+| B13.9 | E | The agent tells polkit the person is authenticated | the session | there is no agent to tell it (decision 0297, point 4); atomos's own authority: M4.125 |
 | B13.10 | I | A password in a log | the session | REQ-LOGIN-51, REQ-LOGIN-58; C-SECRET-1 |
 | B13.11 | S | A look-alike of the protected dialog | the session | accepted by Q-616 (its DQ-15: no secure attention key), to be confirmed by the owner; the anti-spoofing of trusted prompts stays with Q-616's SE-32 |
 | B13.12 | S | Another person's program imitates the login screen | the session | open: M4.337 |
@@ -527,7 +527,7 @@ machine's files and buses. **Check it against:** `docs/specification/login.md`,
 | --- | --- | --- | --- | --- |
 | B15.1 | I | A home read by another person | people's data | REQ-PERM-8 |
 | B15.2 | I | A session survives a switch of person | the session | decision 0269, REQ-LOGIN-143; a session in the background that keeps recording or holds the seat's devices: open, M4.337 |
-| B15.3 | S | A prompt or a device crosses to another person | the session | REQ-LOGIN-82; REQ-PERIPHERAL-16 |
+| B15.3 | S | A prompt or a device crosses to another person | the session | REQ-PERIPHERAL-16; a prompt: the protected dialog, one question on a seat's screen, M22.229 |
 | B15.4 | E | A second person on a desktop session before a greeter exists | the session | refused (REQ-LOGIN-175); the login daemon: M22.16 |
 | B15.5 | I | A removed person's id given to the next account | people's data | open: M4.337 |
 

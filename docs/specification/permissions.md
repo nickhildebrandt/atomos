@@ -5,17 +5,16 @@ accounts and groups an image holds (`atomos-modules` account.rs, users.rs;
 `atomos-config` accounts.rs), service users and the closed cases of root
 (CONTRIBUTING §12b), the owners and modes of every file an image ships and
 the build's umask (`atomos-modulekit` sources.rs, `atomos-engine` audit.rs,
-sandbox/tree.rs), the capabilities and devices a unit is
-granted, the privileged programs (`atomos-wake`, `atomos-search-feed`),
-set-user-ID and elevation (run0, polkit, `atomos-polkit-agent`), the D-Bus
-broker's name ownership and monitoring (`atomos-bus`), the judgement of a
-caller by its pidfd (`atomos-peer`, decision 0216) and the services that
-rely on it (portal, location, compositor, keyring), the confinement of
-helpers (`atomos-confinement`), and the administrators' rights
-(`atomos-vault` administrator/, `atomos-update` administrators.rs), and
-an app's one profile, its rights read by the sandbox, the bus's launcher
-and the firewall (`atomos-app-profile`, Q-591). Most
-rows are critical: a wrong owner, mode, capability, grant or caller
+sandbox/tree.rs), the capabilities and devices a unit is granted, the
+privileged programs (`atomos-wake`, `atomos-search-feed`), set-user-ID and
+elevation (run0, polkit), the D-Bus broker's name ownership and monitoring
+(`atomos-bus`), the judgement of a caller by its pidfd (`atomos-peer`,
+decision 0216) and the services that rely on it (portal, location,
+compositor, keyring), the confinement of helpers (`atomos-confinement`), and
+the administrators' rights (`atomos-vault` administrator/, `atomos-update`
+administrators.rs), and an app's one profile, its rights read by the
+sandbox, the bus's launcher and the firewall (`atomos-app-profile`, Q-591).
+Most rows are critical: a wrong owner, mode, capability, grant or caller
 judgement breaches the confidentiality or integrity of a machine, a person's
 data or the vault. Rows about wake timing, the power profile and
 configuration shape are major.
@@ -142,8 +141,8 @@ page's ids are `REQ-PERM-<n>`.
 | REQ-PERM-115 | The broker's launcher shall compile its policy from dbus-daemon's XML subset and each app's one profile, which the sandbox reads too, each peer's identity taken through `atomos-peer`. | M22.37; Q-591 | in force | security.integrity | critical | test: syntax, differential, property |
 | REQ-PERM-116 | Grant-holding session services shall run as system units with `User=`. | Q-590; M22.39 | in force; not met until M22.39 | security.integrity | critical | test: scenario |
 | REQ-PERM-117 | The desktop image shall ship polkit 127 or later with its socket-activated helper enabled and `polkit-agent-helper-1` without its set-user-ID bit. | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md), amended 2026-12-22; M12.1 | superseded by decided.md "From the register: decided, not yet in a record" (D-20261222-2233), REQ-PERM-243, REQ-PERM-244, REQ-PERM-245 | security.integrity | critical | test: scenario |
-| REQ-PERM-118 | The polkit agent shall carry out a call only for the connection that took its registration, owns `org.freedesktop.PolicyKit1` at the time of the call and runs as polkitd's account, and refuse every other with `Failed`. | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md), amended 2026-12-26 | in force | security.authenticity | critical | test: decision-table, fault-injection |
-| REQ-PERM-119 | The polkit agent shall show a request only for a subject placed in its own session, refusing one of another session, another person, the system, or a subject not named or ended. | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md), amended 2026-12-26 | in force | security.authenticity | critical | test: decision-table, state-transition |
+| REQ-PERM-118 | The polkit agent shall carry out a call only for the connection that took its registration, owns `org.freedesktop.PolicyKit1` at the time of the call and runs as polkitd's account, and refuse every other with `Failed`. | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md), amended 2026-12-26 | superseded by [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) | security.authenticity | critical | test: decision-table, fault-injection |
+| REQ-PERM-119 | The polkit agent shall show a request only for a subject placed in its own session, refusing one of another session, another person, the system, or a subject not named or ended. | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md), amended 2026-12-26 | superseded by [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) | security.authenticity | critical | test: decision-table, state-transition |
 | REQ-PERM-120 | The image shall allow the account `atomos-login`, by a polkit rule, `org.freedesktop.systemd1.manage-units` to start instances of `atomos-desktop@.service` and nothing else. | derived from REQ-PERM-48; crates/atomos-login/src/session.rs | in force | security.integrity | critical | test: decision-table, scenario |
 | REQ-PERM-121 | Files shall write an image only to a removable drive, never the system disk, through the operations service and udisks under polkit. | Q-637; M12.38 | in force; not met until M12.38 | security.integrity | critical | test: decision-table, fault-injection |
 | REQ-PERM-122 | A helper shall confine itself before it reads a byte of its work, laying limits, `no_new_privs` with no dump, a Landlock domain of ABI 6 granting nothing and a seccomp allow-list in that order, or end with exit 71. | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended 2026-12-31; [0247](../decisions/0247-the-decode-helper.md), amended 2026-12-27; Q-541; M12.24; CONTRIBUTING §3 | in force | security.integrity | critical | test: state-transition, fault-injection |

@@ -2986,8 +2986,7 @@ can test.
 | `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them |
 | `atomos-system-settings-model` | The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports |
 | `atomos-system-settings` | The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting |
-| `atomos-polkit-agent-model` | The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation |
-| `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
+| `atomos-polkit-agent-model` | GNOME Shell's authentication dialog's model, without a screen: the identities named and the authentication conversation |
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-gstreamer` | GStreamer's one start: once, first in the main of every program that uses it, before its application and its second thread, with the types of GStreamer's base libraries that register a value transformation as they are first used; and its outcome, read wherever GStreamer is used |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
@@ -6212,10 +6211,10 @@ inherited from the workspace, each by the crate it is:
   readers (decision 0135, REQ-SEC-25), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
   places they both show (decision 0206), the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), the System
-  Monitor's and the Console's on `atomos-peer`, the one reader of the
-  users a process runs as from its status (decision 0216), and so on the
+  authentication dialog's on `atomos-accounts`, the one reader of the
+  account databases' lines, by which they name a user (decision 0290), the
+  System Monitor's and the Console's on `atomos-peer`, the one reader of
+  the users a process runs as from its status (decision 0216), and so on the
   `atomos-syscall` and `atomos-accounts` it links, the Clocks' on
   `atomos-palette`, whose accents are the colours a person gives what
   they name (decision 0267), a model that keeps a file or a directory of its own
@@ -11826,15 +11825,14 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   The headless display (`atomos-desktop-testkit`) has such a bus as its
   session bus, and a window target whose app is a system service's client
   asks its harness for a system one as well (`Harness::system_bus`: the
-  polkit agent's polkitd, the Settings' localed, timedated and
-  accountsservice): each stand-in on the bus the machine has its service
-  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests,
-  and, while the images run it (until roadmap M22.39), the reader a bus
-  policy file an image ships is held on, by one helper,
-  `atomos_testkit::dbus_daemon` (Debian's `system.conf` and the policy as
-  its `system.d`): `atomos-bus` reads no policy file before M22.37, and
-  generated configuration is checked by the program that reads it
-  (`atomos-realtime`'s grant, the drivers module's
+  Settings' localed, timedated and accountsservice): each stand-in on the
+  bus the machine has its service on. `dbus-daemon` is the oracle of
+  `atomos-bus`'s differential tests, and, while the images run it (until
+  roadmap M22.39), the reader a bus policy file an image ships is held on,
+  by one helper, `atomos_testkit::dbus_daemon` (Debian's `system.conf` and
+  the policy as its `system.d`): `atomos-bus` reads no policy file before
+  M22.37, and generated configuration is checked by the program that reads
+  it (`atomos-realtime`'s grant, the drivers module's
   `atomos-bluetoothd.conf`; amended 2026-12-24, displaybushooks).
 - **What stands on that bus is the testkit's**: a service the test
   stands in for is one `atomos_testkit::bus::Service` -- a connection that
@@ -15922,11 +15920,11 @@ the doubles that stood when the one-technology rule came, Q-715, in
 or the roadmap row that ends it named anew, none past 2027-03-26
 (D-20261226-2249), and in `ci/technology-dependents.tsv` for the five
 cells of `glib-unix` alone, which the rule names -- the greeter's, the
-login client's, the polkit agent's, the shell's and the system clock's --
-each its day moved on its own roadmap row, to that last day at the
-latest -- once, as they stand on it now -- and none added, not even put
-back once paid: the coordinator read the grant onto them
-(D-20261231-2301), so its question need not name the list; the stopgaps,
+login client's, the shell's and the system clock's; the polkit agent's
+was paid with its crate -- each its day moved on its own roadmap row, to
+that last day at the latest -- once, as they stand on it now -- and none
+added, not even put back once paid: the coordinator read the grant onto
+them (D-20261231-2301), so its question need not name the list; the stopgaps,
 Q-712, in `ci/temporary-code.tsv`; the kept waits, Q-713, in
 `ci/pauses.tsv` and `ci/polls.tsv`; and the lines only a running machine
 reaches, Q-708, in `ci/coverage-machines.tsv`, each for a row added -- a

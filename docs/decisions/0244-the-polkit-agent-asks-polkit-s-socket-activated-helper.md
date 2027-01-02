@@ -19,6 +19,23 @@ of a session found one way) · **Amended by:**
 > every atomos program does (0150 as amended the same day). The block
 > uipromptview carries it; until it lands, point 4 holds as written.
 
+> **Amended 2027-01-02** (block polkitagentout; D-20261224-0210,
+> D-20261226-1736; [0297](0297-one-protected-dialog-for-every-secret-and-approval.md)
+> point 4, proposed: no agents): point 4's program is removed whole --
+> `atomos-polkit-agent`, its GTK dialog, its registration with polkitd,
+> its speech with polkit's helper, its tests, translations and journal
+> messages. No image carried it and no polkit daemon ships, so nothing
+> can register an agent; atomos's own authority, not yet landed (block
+> 01-authority, M4.125), is to answer the agents' methods `NotSupported`.
+> Its model, `atomos-polkit-agent-model`, keeps GNOME Shell's
+> conversation, the identities named and the dialog's messages for the
+> protected dialog (roadmap M22.229), which renames it; polkit's helper
+> protocol (`helper`) and the bounds of polkitd's request (`request`) left
+> with the program, and with them the fuzz targets `read_polkit_helper` and
+> `check_polkit_request`. The dialog's look and its references are read
+> from develop at f5500f95ea8 (`crates/atomos-polkit-agent/src/dialog/`,
+> `tests/golden/`).
+
 ## Context
 
 Row M22.13 asks for the polkit agent of a person's session: the dialog in

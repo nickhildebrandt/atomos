@@ -259,10 +259,10 @@ let the active session's processes power off and restart outright --
 forms are `allow_active=yes`, `auth_admin_keep` for inactive and other
 sessions -- while ignoring an inhibitor asks an administrator
 (`power-off-ignore-inhibit`, `auth_admin_keep`). The greeter's session is
-the seat's active one, and it has no polkit agent: an act is offered only
-where logind's `CanPowerOff` or `CanReboot` answers `yes`, asked without
-interaction after the person confirmed it, and a refusal is said to the
-journal.
+the seat's active one, and there are no polkit agents on atomos (decision
+0297, point 4): an act is offered only where logind's `CanPowerOff` or
+`CanReboot` answers `yes`, asked without interaction after the person
+confirmed it, and a refusal is said to the journal.
 
 ## 6. Translations
 

@@ -597,7 +597,6 @@ pub const GUARDED: &[Guarded] = &[
     whole("atomos-accounts", LOGIN),
     whole("atomos-password-policy", LOGIN),
     whole("atomos-permissions", PERMISSIONS),
-    whole("atomos-polkit-agent", PERMISSIONS),
     whole("atomos-polkit-agent-model", PERMISSIONS),
     whole("atomos-confinement", PERMISSIONS),
     whole("atomos-peer", PERMISSIONS),

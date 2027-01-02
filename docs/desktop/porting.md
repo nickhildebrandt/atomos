@@ -295,7 +295,7 @@ The specification each port starts with (step 0), one a port:
 | [`ports/file-roller.md`](ports/file-roller.md) | GNOME File Roller 44.8, the Archive Manager |
 | [`ports/files.md`](ports/files.md) | GNOME Files 52.alpha |
 | [`ports/notifications.md`](ports/notifications.md) | the notification daemon |
-| [`ports/polkit-agent.md`](ports/polkit-agent.md) | GNOME Shell's polkit agent |
+| [`ports/polkit-agent.md`](ports/polkit-agent.md) | GNOME Shell's polkit agent's dialog, its model (the program removed) |
 | [`ports/settings.md`](ports/settings.md) | GNOME Settings 52.alpha, its first slice |
 | [`ports/shell.md`](ports/shell.md) | the desktop shell's top bar, overview and switcher |
 | [`ports/sound-recorder.md`](ports/sound-recorder.md) | GNOME Sound Recorder (Vocalis) |

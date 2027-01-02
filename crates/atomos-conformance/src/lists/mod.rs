@@ -304,11 +304,12 @@ pub(crate) const LAST_DOUBLE: &str = "2027-03-26";
 /// one-technology rule came, by their subject: the coordinator read the
 /// owner's grant of the doubles, [`DOUBLES`], onto them alone
 /// (D-20261231-2301) -- each day moved to its last day at the latest,
-/// [`LAST_DOUBLE`], on its own roadmap row, and none added.
+/// [`LAST_DOUBLE`], on its own roadmap row, and none added. Four stand: the
+/// polkit agent's was paid with the crate, removed whole (polkitagentout,
+/// 2027-01-02; D-20261224-0210).
 const GLIB_UNIX_DEPENDENTS: &[&str] = &[
     "glib-unix\tatomos-greeter",
     "glib-unix\tatomos-login-client",
-    "glib-unix\tatomos-polkit-agent",
     "glib-unix\tatomos-shell",
     "glib-unix\tatomos-system-clock",
 ];

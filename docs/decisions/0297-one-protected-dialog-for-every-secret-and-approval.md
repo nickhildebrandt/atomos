@@ -613,3 +613,11 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
     `get_tablet_tool_v2`: 02-iconpackimage's, whose pack holds the
     pointer's cursors of every shape (the coordinator's ruling of
     2026-12-29 10:50).
+- **2027-01-02, polkitagentout (D-20261224-0210): point 4's "no agents"
+  on the tree.** The program `atomos-polkit-agent` of
+  [0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md)
+  is removed whole, with its tests, translations, journal messages and
+  rows; its model, `atomos-polkit-agent-model`, stays for the protected
+  dialog (M22.229), which renames it, without polkit's helper protocol and
+  the bounds of polkitd's request, which served the agent alone. 0244
+  says it in a dated amendment.

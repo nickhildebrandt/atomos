@@ -15,6 +15,8 @@
 //! - `3`: the rest as compiled schemas, through `schemas::read`: a schema
 //!   read is one asked for, and every key's default is of the key's type;
 //! - `4`: the rest as a process's `/proc/<pid>/cgroup`, through
+//!   `atomos_peer::unit::group`: a logind session read is its person's
+//!   scope, as `sd_pid_get_session(3)` finds it; and through
 //!   `atomos_peer::unit::read`: the slices read are slices, outermost
 //!   first, the unit below them a line of the text names, and a unit in
 //!   the apps' slice its app or refused, never the host, but a terminal's
@@ -143,6 +145,17 @@ fn group(rest: &[u8]) {
             "a slice taken for a unit"
         );
         assert!(text.contains(&system.unit), "a unit the text does not name");
+    }
+    // A logind session is its person's scope, nothing below or beside it,
+    // as sd_pid_get_session(3) finds it (the admission's reading).
+    if let Ok(read) = unit::group(text)
+        && let Some(id) = read.session(1000)
+    {
+        assert_eq!(
+            read.path(),
+            format!("/user.slice/user-1000.slice/session-{id}.scope"),
+            "a session that is not its person's scope"
+        );
     }
     if let Ok(Some(placement)) = unit::read(text, 1000) {
         assert!(

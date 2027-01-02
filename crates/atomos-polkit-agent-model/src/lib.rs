@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The polkit authentication agent's model, without a screen: what GNOME
-//! Shell's agent (`js/ui/components/polkitAgent.js`, `main`) and polkit's
-//! agent library (`src/polkitagent/polkitagentsession.c`, polkit 128)
-//! decide without GTK, GLib or a bus, ported to Rust (decision 0244).
+//! The model of GNOME Shell's authentication dialog, without a screen: what
+//! GNOME Shell's agent (`js/ui/components/polkitAgent.js`, `main`) decides
+//! without GTK, GLib or a bus, ported to Rust (decision 0244). There are
+//! no agents on atomos (decision 0297, point 4): the polkit agent's
+//! program, its helper protocol and its registration are gone
+//! (polkitagentout, 2027-01-02), and this model waits for the protected
+//! dialog, which renames it (roadmap M22.229).
 //!
-//! - [`helper`]: polkit's agent helper protocol, as its socket-activated
-//!   helper speaks it (`/run/polkit/agent-helper.socket`, polkit 127 and
-//!   later): the opening line pair, the escaped lines it says, and the
-//!   answers written back, each bounded by the helper's own buffers;
-//! - [`request`]: a request polkitd makes of the agent, bounded and judged
-//!   before anything of it is shown;
-//! - [`accounts`]: the identities polkitd offers, named from the account
-//!   database, and the one GNOME Shell chooses first;
+//! - [`accounts`]: the identities a person may authenticate as, named from
+//!   the account database, and the one GNOME Shell chooses first;
 //! - [`conversation`]: one authentication's dialog, GNOME Shell's state
-//!   machine: what each line of the helper and each act of the person
+//!   machine: what each of PAM's messages and each act of the person
 //!   changes on the screen;
 //! - [`text`]: every message, untranslated, as GNOME Shell writes it or as
 //!   the port adds it.
@@ -23,6 +20,4 @@
 
 pub mod accounts;
 pub mod conversation;
-pub mod helper;
-pub mod request;
 pub mod text;

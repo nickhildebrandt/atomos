@@ -63,14 +63,13 @@ const KIT: &str = "atomos-desktop-kit";
 const TEST_KIT: &str = "crates/atomos-desktop-testkit";
 
 /// The session's components on the kit that are no apps, by their
-/// directories: the polkit agent has no window of an app's, no menu, no
-/// entry and no help (decision 0244); the apps' microphones are a library
-/// of the Sound Recorder's and the Camera's, with no window, whose own
-/// conformance calls hold the windows that show them (decision 0266); the
-/// greeter is the login screen, which has none either, and the login client
-/// is no program but the prompt the greeter and the lock screen show.
-const COMPONENTS: [&str; 4] = [
-    "crates/atomos-polkit-agent",
+/// directories: the apps' microphones are a library of the Sound
+/// Recorder's and the Camera's, with no window, whose own conformance calls
+/// hold the windows that show them (decision 0266); the greeter is the
+/// login screen, which has no window of an app's, no menu, no desktop entry
+/// and no help, and the login client is no program but the prompt the
+/// greeter and the lock screen show.
+const COMPONENTS: [&str; 3] = [
     "crates/atomos-microphones",
     "crates/atomos-greeter",
     "crates/atomos-login-client",
@@ -406,13 +405,12 @@ const CONSTANTS: [(&str, &str); 2] = [
     ),
 ];
 
-/// A workspace of the kit, its test kit, an app, the polkit agent and the
-/// greeter.
-const ON_THE_KIT: [(&str, &str); 6] = [
+/// A workspace of the kit, its test kit, an app and the greeter.
+const ON_THE_KIT: [(&str, &str); 5] = [
     (
         "Cargo.toml",
         "[workspace]\nmembers = [\"crates/atomos-desktop-kit\", \"crates/atomos-desktop-testkit\", \
-         \"crates/atomos-alpha\", \"crates/atomos-polkit-agent\", \"crates/atomos-greeter\"]\n",
+         \"crates/atomos-alpha\", \"crates/atomos-greeter\"]\n",
     ),
     (
         "crates/atomos-desktop-kit/Cargo.toml",
@@ -426,10 +424,6 @@ const ON_THE_KIT: [(&str, &str); 6] = [
         "crates/atomos-alpha/Cargo.toml",
         "[package]\nname = \"atomos-alpha\"\n[dependencies]\natomos-desktop-kit = { workspace = true }\n\
          [dev-dependencies]\natomos-desktop-testkit = { workspace = true }\n",
-    ),
-    (
-        "crates/atomos-polkit-agent/Cargo.toml",
-        "[package]\nname = \"atomos-polkit-agent\"\n[dependencies]\natomos-desktop-kit = { workspace = true }\n",
     ),
     (
         "crates/atomos-greeter/Cargo.toml",
@@ -460,7 +454,6 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ON_THE_KIT[2],
                 ON_THE_KIT[3],
                 ON_THE_KIT[4],
-                ON_THE_KIT[5],
                 CONSTANTS[0],
                 CONSTANTS[1],
                 (
@@ -490,7 +483,6 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ON_THE_KIT[2],
                 ON_THE_KIT[3],
                 ON_THE_KIT[4],
-                ON_THE_KIT[5],
                 CONSTANTS[0],
                 CONSTANTS[1],
                 (
@@ -502,15 +494,14 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
         },
     ],
     passers: &[Case {
-        name: "an app that makes both calls in a test of a module of its own; the test kit, \
-               the polkit agent and the greeter, which are no apps",
+        name: "an app that makes both calls in a test of a module of its own; the test kit \
+               and the greeter, which are no apps",
         files: &[
             ON_THE_KIT[0],
             ON_THE_KIT[1],
             ON_THE_KIT[2],
             ON_THE_KIT[3],
             ON_THE_KIT[4],
-            ON_THE_KIT[5],
             CONSTANTS[0],
             CONSTANTS[1],
             (

@@ -1046,32 +1046,6 @@ pub const PICTURE_LOADER: Program = Program {
     changes: &[],
 };
 
-/// `atomos-polkit-agent`, built by `crates/atomos-polkit-agent`.
-pub const POLKIT_AGENT: Program = Program {
-    name: "atomos-polkit-agent",
-    package: "atomos-polkit-agent",
-    role: Role::Service,
-    path: "/usr/lib/atomos/atomos-polkit-agent",
-    identifier: None,
-    data: &[Datum::Catalogue],
-    desktop: false,
-    set: None,
-    needs: &[],
-    recommends: &[],
-    command: None,
-    packages: &[],
-    opens: &[],
-    reach: Reach::BuiltOnly,
-    preview: None,
-    plane: false,
-    profile: "release",
-    undumpable: false,
-    opens_beneath: false,
-    session: None,
-    acts: &[],
-    changes: &[],
-};
-
 /// `atomos-pools`, built by `crates/atomos-pools`.
 pub const POOLS: Program = Program {
     name: "atomos-pools",
@@ -1842,7 +1816,6 @@ pub const PROGRAMS: &[Program] = &[
     NOTIFICATIONS,
     OPERATIONS,
     PICTURE_LOADER,
-    POLKIT_AGENT,
     POOLS,
     PORTAL,
     POWER,

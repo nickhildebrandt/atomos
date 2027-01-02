@@ -3,10 +3,9 @@
 //! What several programs of the desktop say alike, each message said at one
 //! place (C-WARNINGS-2, CONTRIBUTING §6a: no message is said apart): the
 //! messages of [`message::desktop`](crate::message::desktop) that the
-//! apps, the greeter, the polkit agent, the desktop kit and the alarm
-//! service each say, every one by its one function here. The alarm service links no
-//! desktop kit, so the one crate every sayer links is this one, never the
-//! kit.
+//! apps, the greeter, the desktop kit and the alarm service each say, every
+//! one by its one function here. The alarm service links no desktop kit, so
+//! the one crate every sayer links is this one, never the kit.
 //!
 //! Each function says from the line that calls it (`#[track_caller]`):
 //! the entry's `CODE_FILE` and `CODE_LINE` are the caller's, as they were
