@@ -284,21 +284,25 @@ of every sequence VTE carries out (`vteseq.cc`), its own comments that
 explain behaviour taken along, shortened; the screen's methods the
 handlers call and the feeding of bytes (`vte.cc`, `vteinternal.hh`); the
 cell, the row and the ring of rows (`cell.hh`, `vterowdata.cc`,
-`ring.cc`); the modes, the tab stops, the UTF-8 decoder, the colours and
-their reader, and the terminal's properties. Each file of `src/` names
-the files of VTE it comes from in its header, and the list below says the
-same file by file.
+`ring.cc`), the rows that leave the screen frozen into the ring's streams
+and thawed back, the streams kept in the memory of the process that holds
+the emulator (`vtestream-file.h`); the modes, the tab stops, the UTF-8
+decoder, the colours and their reader, and the terminal's properties.
+Each file of `src/` names the files of VTE it comes from in its header,
+and the list below says the same file by file.
 
 Left out: the widget and everything it draws with (GTK, cairo, Pango,
 GSK, the fonts and the minifont), the pseudo-terminal and the processes
 it starts, the clipboard, the keyboard's and the mouse's input, the
 accessibility, the legacy encodings through ICU, VTE's own width table,
 the public C interface and GObject, the debug printing, and VTE's tools
-and scripts -- each unit of VTE's `src/` with its reason under
-[Not taken](#not-taken). Left to the second part of the port: the
-scrollback's store (`vtestream.cc`), the reflow of
-rows on a resize, the bidirectional text (`bidi.cc`, `ringview.cc`), the
-selection and search (`regex.cc`).
+and scripts, and the history's file, its compression and its cipher --
+each unit of VTE's `src/` with its reason under [Not taken](#not-taken).
+Left to the rest of the port's second part: the compression of the
+history's blocks and their bound in bytes, the reflow of rows on a resize
+(`Ring::rewrap`), the bidirectional text (`bidi.cc`, `ringview.cc`), the
+selection and search (`regex.cc`) with the writing out of the rows' text
+(`Ring::write_contents`).
 
 Each line of `## Files` below says what its file changed against VTE's
 and why, by the numbers of the departures the port's page lists
@@ -423,6 +427,10 @@ VTE's test programs of the parts taken, each with the tests that port it
 - `vte:src/termprops-test.cc` `test_termprops_data` -> `src/termprops.rs`
 - `vte:src/termprops-test.cc` `test_termprops_uuid` -> `src/termprops.rs`
 - `vte:src/termprops-test.cc` `test_termprops_uri` -> `src/termprops.rs`
+- `vte:src/vtestream-file.h` `test_fakes` -- not ported: it tests the fake cipher and compression of the boa's unit tests, which the stream, in memory with neither, does not have
+- `vte:src/vtestream-file.h` `test_snake` -- not ported: the snake maps blocks onto a file, which the stream does not have
+- `vte:src/vtestream-file.h` `test_boa` -- not ported: the boa compresses and encrypts blocks, which the stream does neither of
+- `vte:src/vtestream-file.h` `test_stream` -> `src/stream.rs` `the_stream_appends_truncates_advances_and_resets_as_vte_s_tests_say` -- each assertion of the stream, in its order; those of the snake and the boa beneath it have no counterpart
 - `vte:src/utf8-test.cc` `test_utf8_decoder_decode` -> `src/utf8.rs`
 - `vte:src/utf8-test.cc` `test_utf8_decoder_replacement` -> `src/utf8.rs`
 - `vte:src/uuid-test.cc` `test_uuid_equal` -- not ported: the crate compares no UUIDs, it reads one and writes it back
@@ -456,12 +464,18 @@ documentation the item of VTE they translate.
 - `vte:src/cell.hh` `VteCell` -> `src/cell.rs` `Cell`
 - `vte:src/cell.hh` `VteCellAttr` -> `src/cell.rs` `Attributes`
 - `vte:src/vteunistr.cc` `VTE_UNISTR_START` -> `src/cluster.rs` `CLUSTER_START`
+- `vte:src/ring.hh` `RowRecord` -> `src/ring.rs` `Record`
+- `vte:src/ring.hh` `CellAttrChange` -> `src/ring.rs` `Change`
+- `vte:src/ring.hh` `Ring::get_writable_index` -> `src/ring.rs` `Ring::writable_index`
+- `vte:src/ring.cc` `Ring::get_hyperlink_at_position` -> `src/ring.rs` `Ring::hyperlink_at`
+- `vte:src/vtedefines.hh` `VTE_HYPERLINK_IDX_TARGET_IN_STREAM` -> `src/ring.rs` `HYPERLINK_IN_HISTORY`
 - `vte:src/osc-colors.hh` `OSCColorIndex` -> `src/colour/mod.rs` `OscColourIndex`
 - `vte:src/parser-arg.hh` `vte_seq_arg_t` -> `src/parser/argument.rs` `Argument`
 - `vte:src/parser.hh` `vte_seq_t` -> `src/parser/mod.rs` `Sequence`
 - `vte:src/parser-string.hh` `vte_seq_string_t` -> `src/parser/string.rs` `ControlString`
 - `vte:src/parser-glue.hh` `StringTokeniser` -> `src/parser/tokeniser.rs` `Tokeniser`
 - `vte:src/vterowdata.hh` `VteRowData` -> `src/row.rs` `Row`
+- `vte:src/vtestream-file.h` `VteFileStream` -> `src/stream.rs` `Stream`
 - `vte:src/tabstops.hh` `Tabstops::get_next` -> `src/tabstops.rs` `Tabstops::next`
 - `vte:src/vte.cc` `Terminal::process_incoming` -> `src/terminal/mod.rs` `Terminal::feed`
 - `vte:src/vte.cc` `Terminal::set_size` -> `src/terminal/mod.rs` `Terminal::resize`
@@ -599,16 +613,13 @@ What of VTE's `src/` the crate did not take, a unit each, and why
 - `vte:src/vteregexinternal.hh` -- the declarations of vteregex.cc; the second part of the port (B3)
 - `vte:src/vtespawn.cc` -- the spawning of a child (from GLib's gspawn); the daemon's, no process here
 - `vte:src/vtespawn.hh` -- the declarations of vtespawn.cc; no process here
-- `vte:src/vtestream-base.h` -- the scrollback's stream; the scrollback store is the second part of the port (B3)
-- `vte:src/vtestream-file.h` -- the scrollback's file stream; the second part of the port (B3)
-- `vte:src/vtestream.cc` -- the scrollback's file-backed, compressed and encrypted stream; the second part of the port (B3)
-- `vte:src/vtestream.h` -- the declarations of the scrollback's stream; the second part of the port (B3)
+- `vte:src/vtestream.cc` -- only includes `vtestream-base.h` and `vtestream-file.h`, which `src/stream.rs` follows; it holds no code of its own
 - `vte:src/vtetypebuiltins.cc.template` -- the template of the GObject enum types; no GObject here
 - `vte:src/vtetypebuiltins.h.template` -- the template of the GObject enum types' declarations; no GObject here
 - `vte:src/vtetypes.hh` -- the declarations of vtetypes.cc, of which the colour's reading was taken with the file
 - `vte:src/vteunistr.h` -- the C declarations of vteunistr.cc, whose code was taken
-- `vte:src/vteutils.cc` -- temporary files for the scrollback's stream; the second part of the port (B3)
-- `vte:src/vteutils.h` -- the declarations of vteutils.cc; the second part of the port (B3)
+- `vte:src/vteutils.cc` -- temporary files for the history's stream; the history stays in the memory of the process that holds the emulator, in no file (the study rustterminal, section 3.4)
+- `vte:src/vteutils.h` -- the declarations of vteutils.cc; the history is kept in no file
 - `vte:src/vteuuid.cc` -- the public UUID object; the crate reads a UUID in its termprops alone, after uuid.cc
 - `vte:src/vteuuidinternal.hh` -- the declarations of vteuuid.cc; no public C interface here
 - `vte:src/widget.cc` -- the GTK widget; no widget here
@@ -649,11 +660,16 @@ why; the files of VTE are hashed in `ci/adopted/vte.sha256`.
 - `vte:src/parser-sgr.hh` -> `src/parser/sgr.rs` -- the renditions of SGR VTE carries out translated from C++ into Rust, those it leaves undone not kept: neither VTE nor the emulator carries them out
 - `vte:src/parser-string.hh` -> `src/parser/string.rs` -- a control string translated from C++ into Rust, bounded as VTE bounds it: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/parser-glue.hh` -> `src/parser/tokeniser.rs` -- `StringTokeniser` alone, translated from C++ into Rust: the builders of the file are followed by `src/parser/builder.rs`
-- `vte:src/ring.cc` -> `src/ring.rs` -- the writable rows and the hyperlinks' pool translated from C++ into Rust, without the scrollback's store, a known hyperlink found by a hash map, the pool collected once enough new hyperlinks were read, and a hyperlink's text no longer used dropped without wiping: the store is the port's second part (departure 3), time is bounded per byte (REQ-TERMINAL-2; departure 4), and no other process reads the daemon's memory (departure 6 of the port's page)
-- `vte:src/ring.hh` -> `src/ring.rs` -- its declarations translated from C++ into Rust, without the scrollback's streams: the store is the port's second part (departure 3 of the port's page)
-- `vte:src/vtedefines.hh` -> `src/ring.rs` -- the definitions `VTE_HYPERLINK_COUNT_MAX` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
+- own -> `src/ring.proptest-regressions` -- the cases proptest shrank the ring's properties to, run first on every run
+- `vte:src/cell.hh` -> `src/ring.rs` -- `VteStreamCellAttr` alone, as the attributes an attribute change of the history writes, in a fixed byte order: the history is read back by this crate alone, the same on every machine (departure 3 of the port's page)
+- `vte:src/ring.cc` -> `src/ring.rs` -- the ring translated from C++ into Rust but its rewrap and its writing out (`rewrap`, `write_contents`), its history's streams in memory, a known hyperlink found by a hash map, the pool collected once enough new hyperlinks were read, a hyperlink's text no longer used dropped without wiping, the last attributes' hyperlink read back without making it the current one, a history no freezing wrote read as no row, a hyperlink of the history asked for giving its `id;uri` alone, the rows a taller screen takes in thawed at once, and a lowered bound's dropped rows let go of at once: the history is kept in no file and the rewrap is the port's second part (departures 3 and 5), time is bounded per byte (REQ-TERMINAL-2; departure 4), no other process reads the daemon's memory (departure 6), the hyperlink being written stays held (departure 42), no input panics (departure 43), a question gives no index (departure 44), the screen's rows are read without changing the ring (departure 46), and memory is freed when the bound is lowered (departure 47 of the port's page); not-forwarded: the port is not offered back to VTE, as this record's head says
+- `vte:src/ring.hh` -> `src/ring.rs` -- its declarations translated from C++ into Rust, a row's record and an attribute change written in a fixed byte order, little-endian: the history is read back by this crate alone, the same on every machine (departure 3 of the port's page)
+- `vte:src/vtedefines.hh` -> `src/ring.rs` -- the definitions `VTE_HYPERLINK_COUNT_MAX`, `VTE_HYPERLINK_IDX_TARGET_IN_STREAM`, `VTE_HYPERLINK_ID_LENGTH_MAX`, `VTE_HYPERLINK_URI_LENGTH_MAX` and `VTE_HYPERLINK_TOTAL_LENGTH_MAX` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
 - `vte:src/vterowdata.cc` -> `src/row.rs` -- a row of cells translated from C++ into Rust: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/vterowdata.hh` -> `src/row.rs` -- its declarations translated from C++ into Rust: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
+- `vte:src/vtestream-base.h` -> `src/stream.rs` -- the stream's interface translated from C++ into Rust as the methods of its one kind of stream, with no class: the history has one kind of stream, kept in memory
+- `vte:src/vtestream-file.h` -> `src/stream.rs` -- the file stream's buffering translated from C++ into Rust over blocks kept in memory in place of the snake's file and the boa's compression and cipher, a truncation dropping the blocks past it, and a reset, a truncation or an advance past the stream's ends kept to them: the history stays in the memory of the daemon, which no other process reads, and its blocks' compression is the port's second part (the study rustterminal, section 3.4; departure 3), and no input reaches an assertion (departure 43 of the port's page)
+- `vte:src/vtestream.h` -> `src/stream.rs` -- its declarations translated from C++ into Rust: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
 - `vte:src/tabstops.hh` -> `src/tabstops.rs` -- the tab stops translated from C++ into Rust, a narrowed screen's stops ended at its width and a tab width of 0 setting no stops: every search the emulator makes ends at a margin, no stale stop is found after widening, and no input divides by zero (departures 32 and 33 of the port's page)
 - `vte:src/vtedefines.hh` -> `src/tabstops.rs` -- the definitions `VTE_TAB_WIDTH` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
 - `vte:src/vteseq.cc` -> `src/terminal/cursor.rs` -- the handlers that move the cursor and set tab stops, and the C0 controls, translated from C++ into Rust, the bell queued as one event in place of a bell rate-limited by a timer: the emulator has no timers, and the view rings and limits the bell (departure 17 of the port's page)
@@ -663,7 +679,7 @@ why; the files of VTE are hashed in `ci/adopted/vte.sha256`.
 - `vte:src/vtedefines.hh` -> `src/terminal/mod.rs` -- the definitions `VTE_MIN_GRID_WIDTH`, `VTE_CELL_BBOX_SLACK`, `VTE_COLUMNS`, `VTE_ROWS` and `VTE_SCROLLBACK_INIT` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
 - `vte:src/vteinternal.hh` -> `src/terminal/mod.rs` -- the terminal's fields translated from C++ into Rust, without those of the widget, the PTY and the drawing: the daemon holds the PTY and the view draws (D-20261224-1340; departure 13 of the port's page)
 - `vte:src/vte.cc` -> `src/terminal/osc.rs` -- the palette's methods, `set_color`, `reset_color` and their kin, translated from C++ into Rust: the crate is atomos's Rust code, held to atomos's rules (D-20261224-1333)
-- `vte:src/vtedefines.hh` -> `src/terminal/osc.rs` -- the definitions `VTE_HYPERLINK_URI_LENGTH_MAX`, `VTE_HYPERLINK_ID_LENGTH_MAX` and `VTE_DEFAULT_FG` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
+- `vte:src/vtedefines.hh` -> `src/terminal/osc.rs` -- the definitions `VTE_DEFAULT_FG` alone, as Rust constants and functions: each definition of the file is taken by the crate's file that uses it
 - `vte:src/vteseq.cc` -> `src/terminal/osc.rs` -- the OSC handler translated from C++ into Rust, OSC 111 resetting the default background, OSC 133's `D` keeping the command's exit status in `vte.shell.postexec`, OSC 133's `L` taking at most a screen's rows of steps, and OSC 666's query answered once with an empty statement: VTE 0.80.1 resets the default foreground there, a defect (departure 27), the exit status is an addition (departures 12 and 29), time is bounded per byte (departure 28), and a release of VTE answers so (departure 31 of the port's page); not-needed: VTE's master fixes OSC 111 so
 - `vte:src/sgr.hh` -> `src/terminal/reports.rs` -- the colour forms DECRQSS reports SGR in translated from C++ into Rust, a direct decoration colour read in the 4, 5, 4 layout it is stored in: VTE reads it as 4, 5, 5 bits and so never reports it (departure 21 of the port's page); not-forwarded: the port is not offered back to VTE, as this record's head says
 - `vte:src/vte.cc` -> `src/terminal/reports.rs` -- `send` and `reply`, the replies' writing, translated from C++ into Rust, a reply queued for the caller in place of written to the PTY: the daemon holds the PTY (D-20261224-1340)

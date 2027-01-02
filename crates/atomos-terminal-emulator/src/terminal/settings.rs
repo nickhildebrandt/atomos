@@ -620,11 +620,11 @@ impl State {
     fn extend_ring_to_screen(&mut self) {
         let end = self.screen().insert_delta + self.row_count;
         let bidi_flags = self.bidi_flags();
-        let ring = &mut self.screen_mut().ring;
+        let (ring, clusters) = self.ring_and_clusters();
         // A row for each one missing: a bounded count, so that a ring
         // that did not grow could not hold the loop.
         for _ in row_number(ring.next())..end {
-            ring.insert(ring.next(), bidi_flags);
+            ring.insert(ring.next(), bidi_flags, clusters);
         }
     }
 

@@ -20,6 +20,7 @@
 use super::State;
 use super::settings::{BIDI_FLAG_AUTO, BIDI_FLAG_BOX_MIRROR, BIDI_FLAG_IMPLICIT, BIDI_FLAG_RTL};
 use crate::cell::{Cell, DEFAULT_BACKGROUND};
+use crate::cluster::Clusters;
 use crate::modes::{EcmaMode, PrivateMode};
 use crate::ring::Ring;
 use crate::row::Row;
@@ -305,6 +306,12 @@ impl State {
         &mut self.screens[self.active]
     }
 
+    /// The ring of the screen shown, to change, and the clusters its cells
+    /// name, which freezing and thawing its rows read and make.
+    pub(crate) fn ring_and_clusters(&mut self) -> (&mut Ring, &mut Clusters) {
+        (&mut self.screens[self.active].ring, &mut self.clusters)
+    }
+
     /// Notes that the rows from `first` to `last` changed (VTE's
     /// `invalidate_rows`).
     pub(crate) fn invalidate_rows(&mut self, first: i64, last: i64) {
@@ -314,13 +321,14 @@ impl State {
     /// Notes that the rows from `first` to `last` changed, with the rows of
     /// their paragraphs around them (VTE's `invalidate_rows_and_context`).
     pub(crate) fn invalidate_rows_and_context(&mut self, first: i64, last: i64) {
-        let screen = self.screen();
+        let row_count = self.row_count;
+        let screen = &mut self.screens[self.active];
         let mut first = first;
         while first > screen.insert_delta && screen.ring.is_soft_wrapped(ring_row(first - 1)) {
             first -= 1;
         }
         let mut last = last;
-        while last < screen.insert_delta + self.row_count - 1
+        while last < screen.insert_delta + row_count - 1
             && screen.ring.is_soft_wrapped(ring_row(last))
         {
             last += 1;
@@ -334,12 +342,24 @@ impl State {
     }
 
     /// The row `row` of the screen shown, if writable (VTE's
-    /// `find_row_data`).
+    /// `find_row_data`, which thaws a frozen row; every row of the screen
+    /// and the row above it are writable, as [`Ring::set_visible_rows`]
+    /// keeps them, and [`State::read_row_data`] reads the history's).
     pub(crate) fn find_row_data(&self, row: i64) -> Option<&Row> {
         if row < 0 {
             return None;
         }
-        self.screen().ring.index(ring_row(row))
+        self.screen().ring.writable_index(ring_row(row))
+    }
+
+    /// The row `row` of the screen shown, a frozen row thawed from the
+    /// history to be read, if the ring holds it (VTE's `find_row_data`).
+    pub(crate) fn read_row_data(&mut self, row: i64) -> Option<&Row> {
+        if row < 0 {
+            return None;
+        }
+        let (ring, clusters) = self.ring_and_clusters();
+        ring.index(ring_row(row), clusters)
     }
 
     /// The row `row` of the screen shown to change, if the ring holds it
@@ -348,7 +368,8 @@ impl State {
         if row < 0 || !self.screen().ring.contains(ring_row(row)) {
             return None;
         }
-        self.screen_mut().ring.index_writable(ring_row(row))
+        let (ring, clusters) = self.ring_and_clusters();
+        ring.index_writable(ring_row(row), clusters)
     }
 
     /// The bidirectional flags new rows take, from BDSM, SCP's direction
@@ -380,8 +401,8 @@ impl State {
         let fill = fill && filler.attr.back() != DEFAULT_BACKGROUND;
         let columns = index(self.column_count);
         let bidi_flags = self.bidi_flags();
-        let ring = &mut self.screens[self.active].ring;
-        if let Some(row) = ring.insert(ring_row(position), bidi_flags)
+        let (ring, clusters) = self.ring_and_clusters();
+        if let Some(row) = ring.insert(ring_row(position), bidi_flags, clusters)
             && fill
         {
             row.fill(filler, columns);
@@ -396,7 +417,8 @@ impl State {
 
     /// Removes the row `position` (VTE's `ring_remove`).
     pub(crate) fn ring_remove(&mut self, position: i64) {
-        self.screen_mut().ring.remove(ring_row(position));
+        let (ring, clusters) = self.ring_and_clusters();
+        ring.remove(ring_row(position), clusters);
     }
 
     /// Makes the cursor's row exist, appending rows up to it (VTE's
@@ -413,10 +435,11 @@ impl State {
     /// `ensure_cursor`).
     pub(crate) fn ensure_cursor(&mut self) {
         self.ensure_row();
-        let screen = self.screen_mut();
-        let (row, col) = (screen.cursor.row, index(screen.cursor.col));
+        let cursor = self.screen().cursor;
+        let (row, col) = (cursor.row, index(cursor.col));
         // The row exists: ensure_row made it.
-        let data = screen.ring.index_writable(ring_row(row));
+        let (ring, clusters) = self.ring_and_clusters();
+        let data = ring.index_writable(ring_row(row), clusters);
         let Some(data) = data else { return };
         data.fill(Cell::BASIC, col);
     }
@@ -506,10 +529,9 @@ impl State {
     fn erase_span(&mut self, row: i64, left: i64, right: i64, cell: Cell) {
         // The row exists and is written up to `right`: the scroll's rows
         // are covered and prepared first.
-        let span = self
-            .screen_mut()
-            .ring
-            .index_writable(ring_row(row))
+        let (ring, clusters) = self.ring_and_clusters();
+        let span = ring
+            .index_writable(ring_row(row), clusters)
             .and_then(|data| data.cells_mut().get_mut(index(left)..=index(right)));
         let Some(span) = span else { return };
         span.fill(cell);
@@ -519,15 +541,15 @@ impl State {
     /// the row `to`; both written up to `right` (VTE's
     /// `_vte_row_data_copy_range` in the scrolls).
     fn copy_span(&mut self, from: i64, to: i64, left: i64, right: i64) {
-        let ring = &mut self.screens[self.active].ring;
+        let (ring, clusters) = self.ring_and_clusters();
         let span = index(left)..=index(right);
         let cells: Vec<Cell> = ring
-            .index(ring_row(from))
+            .writable_index(ring_row(from))
             .and_then(|data| data.cells().get(span.clone()))
             .map_or_else(Vec::new, <[Cell]>::to_vec);
         // Both rows are prepared up to `right`, so the spans are as long.
         let target = ring
-            .index_writable(ring_row(to))
+            .index_writable(ring_row(to), clusters)
             .and_then(|data| data.cells_mut().get_mut(span))
             .filter(|target| target.len() == cells.len());
         let Some(target) = target else { return };
@@ -549,7 +571,8 @@ impl State {
     /// Writes the row `row`, which the ring holds, up to the column
     /// `right`.
     fn fill_row_to(&mut self, row: i64, right: i64) {
-        let data = self.screen_mut().ring.index_writable(ring_row(row));
+        let (ring, clusters) = self.ring_and_clusters();
+        let data = ring.index_writable(ring_row(row), clusters);
         let Some(data) = data else { return };
         data.fill(Cell::BASIC, index(right) + 1);
     }
@@ -711,10 +734,9 @@ impl State {
         leftwards: bool,
     ) {
         // The row is covered and written up to `right`.
-        let span = self
-            .screen_mut()
-            .ring
-            .index_writable(ring_row(row))
+        let (ring, clusters) = self.ring_and_clusters();
+        let span = ring
+            .index_writable(ring_row(row), clusters)
             .and_then(|data| data.cells_mut().get_mut(index(left)..=index(right)));
         let Some(span) = span else { return };
         let width = index(amount).min(span.len());
@@ -811,7 +833,9 @@ impl State {
     /// Drops the normal screen's history (VTE's `drop_scrollback`).
     pub(crate) fn drop_scrollback(&mut self) {
         let normal = &mut self.screens[NORMAL];
-        normal.ring.drop_scrollback(ring_row(normal.insert_delta));
+        normal
+            .ring
+            .drop_scrollback(ring_row(normal.insert_delta), &mut self.clusters);
         if self.active == NORMAL {
             self.invalidate_all();
         }
