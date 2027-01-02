@@ -156,6 +156,13 @@ const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accep
                          superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
                          | Document | Decision |\n| --- | --- |\n";
 
+/// The roadmap's opening page at its least, linking a milestone's page and
+/// its table of what was dropped or changed.
+const ROADMAP: &str = "# Roadmap\n\n[M0](M0.md), [dropped or changed](dropped-or-changed.md)\n";
+
+/// The roadmap's table of what was dropped or changed, at its least.
+const DROPPED: &str = "# Dropped or changed\n";
+
 /// The record of the decision the release set's header names, which the
 /// driver writes into every fixture's tree.
 const ONE_BUILD: &str = "0318-one-build-for-every-image.md";
@@ -287,7 +294,11 @@ impl Fixture {
                 "# No oracle group.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
             ),
             ("ci/oracles/packages", "# The packages it is pinned from.\n"),
-            ("docs/planning/roadmap.md", "# Roadmap\n"),
+            // The roadmap's pages (C-DOCS-1) and its ledger of the shares done.
+            ("docs/planning/roadmap/README.md", ROADMAP),
+            ("docs/planning/roadmap/M0.md", "# M0 -- A\n"),
+            ("docs/planning/roadmap/dropped-or-changed.md", DROPPED),
+            ("docs/planning/roadmap/done.tsv", "# The shares done.\n"),
             // The decision the release set's header names (C-RECORDS-1),
             // its row added once the deps fixture's has been.
             ("docs/decisions/README.md", DECISIONS),
@@ -322,11 +333,11 @@ impl Fixture {
             ),
             (
                 "docs/README.md",
-                "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
-                 [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-                 [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md), [the escape ledger](escapes.md), \
-                 [the threat model](threat-model.md)\n",
+                "# The brain\n\n[The questions](QUESTIONS.md), \
+                 [the roadmap](planning/roadmap/README.md), [the decisions](decisions/README.md), \
+                 [the measurements](measurements/README.md), [the modules](modules/README.md), \
+                 [the test kinds](test-kinds.md), [performance](planning/performance.md), \
+                 [the escape ledger](escapes.md), [the threat model](threat-model.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The technology table, which the technologies' rules read

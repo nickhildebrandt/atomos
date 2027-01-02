@@ -27,7 +27,8 @@
 //! C-BENCH-2 reads it, the documentation's two entries and
 //! a page, whose links are walked (C-DOCS-1), the register of technology
 //! choices, read as its rule reads it (C-TECHNOLOGY-1) and as the upstream
-//! watch does, each look's day read, and the roadmap, whose rows its one
+//! watch does, each look's day read, and the roadmap -- a milestone's page
+//! and the ledger of the shares done -- whose rows and shares its one
 //! reader reads for the records' rule (C-RECORDS-1), and the questions,
 //! whose rows' relations the records rule reads (§8), with their list of
 //! unmarked rows, the pins' sources -- the toolchain's pin, the list of the
@@ -61,7 +62,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{RULES, Scope, Tree, check, placed, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 61] = [
+const PATHS: [&str; 62] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -115,7 +116,8 @@ const PATHS: [&str; 61] = [
     "manual/src/SUMMARY.md",
     "docs/schema/rules.md",
     "docs/planning/performance.md",
-    "docs/planning/roadmap.md",
+    "docs/planning/roadmap/M0.md",
+    "docs/planning/roadmap/done.tsv",
     "docs/QUESTIONS.md",
     "ci/questions-unmarked.tsv",
     "rust-toolchain.toml",

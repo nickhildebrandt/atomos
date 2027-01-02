@@ -9,7 +9,7 @@ widget's role and floating-point bounds, the focus order and the window's
 smallest size. It also needs libadwaita's values per style class. The UI
 library that replaces GTK and libadwaita must keep the look as it is
 today (Nick, 2026-12-26 12:11, point 1; roadmap
-[M22.463](../planning/roadmap.md)). Once GTK is gone, these are what it
+[M22.463](../planning/roadmap/M22.md)). Once GTK is gone, these are what it
 can be held to.
 **Answer:** The answer is a record, not a number. It is kept as evidence
 and is not a golden. Its counts are under Results. It holds every view

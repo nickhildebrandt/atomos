@@ -141,6 +141,7 @@ mod reached;
 pub mod reads;
 mod records;
 mod registry;
+mod roadmap;
 mod rule_ids;
 mod rustdoc;
 mod said_tests;
@@ -2675,7 +2676,9 @@ mod tests {
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
             tree.insert("ci/budgets.tsv", text.as_bytes());
             tree.insert("ci/bench-base.tsv", text.as_bytes());
-            tree.insert("docs/planning/roadmap.md", text.as_bytes());
+            tree.insert("docs/planning/roadmap/M0.md", text.as_bytes());
+            tree.insert("docs/planning/roadmap/dropped-or-changed.md", text.as_bytes());
+            tree.insert("docs/planning/roadmap/done.tsv", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
             // and the macros' list, which rule 46 does.

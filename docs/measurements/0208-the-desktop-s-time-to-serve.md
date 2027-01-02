@@ -230,7 +230,7 @@ and only 29 of its 70 boots were on a quiet host.
   the host's memory. It also needs the noise model of this record: its
   medians, 90th percentiles and their intervals.
 - Three findings for the image's boot itself, each in a row of its own
-  ([roadmap](../planning/roadmap.md)):
+  ([roadmap](../planning/roadmap/README.md)):
   - M8.41: the TPM policy session that fails with `TPM_RC_PCR_CHANGED` on
     second starts (seen in 33 of 105) and logs an error line on a good boot;
   - M15.102: `ldconfig.service` and the journal's catalog rebuilt before

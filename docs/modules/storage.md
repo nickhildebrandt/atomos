@@ -92,7 +92,7 @@ the account found and the one wanted (D-20261223-0423-2): under `atomos
 test` by its claims (`storage:owner<home>`, `storage:group<home>`,
 `storage:mode<home>`, below), and on the running machine in the health
 alert of the storage category of atomos's `status`
-([M17.51](../planning/roadmap.md), 05-statusstorage), whose reader of each
+([M17.51](../planning/roadmap/M17.md), 05-statusstorage), whose reader of each
 such home's owner, group and mode gives a deviation there and one journal
 line. Until that reader lands, it is said only under `atomos test`. The
 session still starts on it.

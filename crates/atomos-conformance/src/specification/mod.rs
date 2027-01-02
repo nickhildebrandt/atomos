@@ -62,7 +62,7 @@ pub(crate) const PLACES: &[&str] = &[
     escapes::LEDGER,
     "docs/measurements/",
     "docs/planning/decided.md",
-    atomos_roadmap::PATH,
+    atomos_roadmap::DIRECTORY,
     "docs/specification/",
     "fuzz/Cargo.lock",
     "fuzz/Cargo.toml",
@@ -527,13 +527,10 @@ pub(crate) struct Index<'t> {
 /// The ids of the rows of the roadmap's milestones `tree` holds: what a
 /// reference to a row resolves against, and what carries a move.
 pub(crate) fn milestones(tree: &Tree) -> BTreeSet<String> {
-    text(tree, atomos_roadmap::PATH).map_or_else(BTreeSet::new, |text| {
-        atomos_roadmap::rows(&text)
-            .into_iter()
-            .filter(|row| row.part == atomos_roadmap::Part::Milestones)
-            .map(|row| row.id.to_owned())
-            .collect()
-    })
+    crate::roadmap::pages(tree)
+        .milestones()
+        .into_keys()
+        .collect()
 }
 
 /// The first cells of the table rows of the text at `path` above

@@ -23,6 +23,20 @@ fn ceiling(unit: &str) -> Check {
     claimed_under_its_ceiling(Scripted::HardeningConfined, unit, unit).1
 }
 
+/// The roadmap's directory: a page each milestone, `M<n>.md`, and the
+/// ledger of the shares done, `done.tsv`.
+const ROADMAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
+
+/// The line of the roadmap's row `id`, read from its milestone's page.
+fn roadmap_row(id: &str) -> Option<String> {
+    let milestone = id.split('.').next().unwrap_or(id);
+    let page = std::fs::read_to_string(format!("{ROADMAP}/{milestone}.md"))
+        .unwrap_or_else(|why| panic!("the roadmap's page of {milestone}: {why}"));
+    page.lines()
+        .find(|line| line.starts_with(&format!("| {id} |")))
+        .map(str::to_owned)
+}
+
 /// Verifies: REQ-SEC-234. Technique: exhaustive. Oracle: specification.
 #[test]
 fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_its_own_name() {
@@ -129,11 +143,8 @@ fn a_day_is_counted_as_the_calendar_counts_it() {
 #[test]
 fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
     let today = today();
-    let roadmap = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/planning/roadmap.md"
-    ))
-    .expect("the roadmap is read");
+    let ledger = std::fs::read_to_string(format!("{ROADMAP}/done.tsv"))
+        .expect("the roadmap's ledger is read");
     for row in UNPROFILED.iter().chain([&super::UNPROFILED_SERVICES]) {
         assert!(row.unit.ends_with(".service"), "{row:?}");
         for said in [row.reason, row.decision] {
@@ -148,15 +159,20 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
             row.until
         );
         assert!(until <= today + 92, "{}: more than 92 days ahead", row.unit);
-        let line = roadmap
+        assert!(
+            roadmap_row(row.row).is_some(),
+            "{}: no roadmap row {}",
+            row.unit,
+            row.row
+        );
+        // The ledger's share of the row, a line `<row>\t<share>`; none
+        // where it has no line for it.
+        let built: u32 = ledger
             .lines()
-            .find(|line| line.starts_with(&format!("| {} |", row.row)))
-            .unwrap_or_else(|| panic!("{}: no roadmap row {}", row.unit, row.row));
-        let columns: Vec<&str> = line.split('|').map(str::trim).collect();
-        let built: u32 = columns
-            .get(columns.len().saturating_sub(3))
-            .and_then(|built| built.parse().ok())
-            .unwrap_or_else(|| panic!("{}: row {} says no share built", row.unit, row.row));
+            .filter_map(|line| line.split_once('\t'))
+            .find(|(id, _)| *id == row.row)
+            .and_then(|(_, share)| share.trim().parse().ok())
+            .unwrap_or(0);
         assert!(
             built < 90,
             "{}: row {} is built ({built} %), and the debt row still stands",
@@ -215,15 +231,7 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
 /// profiles.
 #[test]
 fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
-    let roadmap = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/planning/roadmap.md"
-    ))
-    .expect("the roadmap is read");
-    let row = roadmap
-        .lines()
-        .find(|line| line.starts_with(&format!("| {} |", super::PROFILES_ROW)))
-        .expect("the profiles' row");
+    let row = roadmap_row(super::PROFILES_ROW).expect("the profiles' row");
     assert!(row.contains("AppArmor"), "{row}");
     for debt in super::UNPROFILED
         .iter()

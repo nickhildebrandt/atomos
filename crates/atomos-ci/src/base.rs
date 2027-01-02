@@ -162,6 +162,42 @@ impl Base {
             _ => Some(format!("{}..HEAD", self.compared)),
         }
     }
+
+    /// Whether HEAD, in the repository at `root`, parts from `develop`: a
+    /// branch ahead of it, a block's, rather than a commit of `develop`'s
+    /// own -- stage 3's, whose base the last release names (REQ-CI-654).
+    /// Git's history says it where the base was found there; a base
+    /// named says nothing of HEAD, and `develop` is asked, HEAD parting
+    /// where it is no commit of `develop`'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Baseless::Unscoped`]: a base named in a repository without the
+    /// branch `develop`, where whose commits they are cannot be known --
+    /// never taken for `develop`'s, which would pass a block's share
+    /// unseen; or Git could not answer.
+    pub fn parts(&self, root: &Path) -> Result<bool, Baseless> {
+        match self.found {
+            Found::Parted => Ok(true),
+            Found::Changed | Found::Committed | Found::Unborn | Found::First => Ok(false),
+            Found::Named(_) => {
+                let Some(develop) = commit_of(root, DEVELOP)? else {
+                    return Err(Baseless::Unscoped);
+                };
+                let below = answered(
+                    root,
+                    &[
+                        "--no-replace-objects",
+                        "merge-base",
+                        "--is-ancestor",
+                        "HEAD",
+                        &develop,
+                    ],
+                )?;
+                Ok(below.is_none())
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for Base {
@@ -222,6 +258,14 @@ pub enum Baseless {
     /// No name given, and HEAD shares no history with `develop`.
     #[error("{VARIABLE} is not set, and HEAD shares no history with develop")]
     Unrelated,
+    /// A base named, and no `develop` to say whether HEAD parts from it:
+    /// whether the change's commits are a block's own or `develop`'s is
+    /// not known.
+    #[error(
+        "{VARIABLE} names the base, and the repository has no branch develop to say whether \
+         HEAD parts from it: whether the commits are a block's own or develop's cannot be known"
+    )]
+    Unscoped,
     /// HEAD records a parent the repository does not hold.
     #[error(
         "HEAD records a parent the repository does not hold: a shallow clone, or a history \
@@ -234,7 +278,9 @@ pub enum Baseless {
 }
 
 impl Baseless {
-    /// How a base is given.
+    /// How the case is mended: a base given, or, where a base is given and
+    /// the stage must still know whether HEAD parts from `develop`, the
+    /// branch fetched.
     #[must_use]
     pub fn remedy(&self) -> String {
         match self {
@@ -249,6 +295,9 @@ impl Baseless {
             Self::Shallow => {
                 format!("fetch the history (git fetch --unshallow), or name the base in {VARIABLE}")
             }
+            Self::Unscoped => "make develop a branch of the repository: git fetch <remote> \
+                               develop:develop"
+                .to_owned(),
             Self::Unasked(_) => format!(
                 "mend what Git says above (git status says more), or name in {VARIABLE} a \
                  commit the repository holds"
@@ -671,6 +720,58 @@ mod tests {
                 "mend what Git says above (git status says more), or name in {VARIABLE} a commit \
                  the repository holds"
             )
+        );
+    }
+
+    /// Verifies: REQ-CI-654, REQ-CI-6096. Technique: decision table over
+    /// every way a base is found -- no commit, develop's first, a tracked
+    /// file changed, develop as committed, a name on develop, a branch
+    /// ahead, a name on it, and a name where develop is gone. Oracle:
+    /// specification -- HEAD parts from develop on a branch ahead of it
+    /// alone, and without develop a named base cannot say, and says how
+    /// to mend it (roadmapsplit-interdiff2 finding 1, its recommended
+    /// option (a)).
+    #[test]
+    fn head_parts_from_develop_on_a_branch_ahead_alone_and_unknown_without_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let parts = |named: Option<&str>| {
+            let base = resolved(root, named).expect("a base");
+            (base.found.clone(), base.parts(root).expect("said"))
+        };
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
+        std::fs::write(root.join("a"), "first").expect("written");
+        git(root, &["add", "."]);
+        assert_eq!(parts(None), (Found::Unborn, false));
+        let first = committed(root, "first");
+        assert_eq!(parts(None), (Found::First, false));
+        std::fs::write(root.join("a"), "changed").expect("written");
+        assert_eq!(parts(None), (Found::Changed, false));
+        git(root, &["checkout", "-q", "HEAD", "--", "a"]);
+        let second = committed(root, "second");
+        assert_eq!(parts(None), (Found::Committed, false));
+        assert_eq!(parts(Some(&first)), (Found::Named(first.clone()), false));
+        git(root, &["checkout", "-q", "-b", "block"]);
+        committed(root, "third");
+        assert_eq!(parts(None), (Found::Parted, true));
+        assert_eq!(parts(Some(&second)), (Found::Named(second.clone()), true));
+        // Develop gone: a name still gives the base, but not whose
+        // commits they are.
+        git(root, &["branch", "-q", "-D", "develop"]);
+        let named = resolved(root, Some(&second)).expect("named");
+        let unscoped = named.parts(root).expect_err("no develop");
+        assert!(matches!(unscoped, Baseless::Unscoped));
+        assert_eq!(
+            unscoped.to_string(),
+            format!(
+                "{VARIABLE} names the base, and the repository has no branch develop to say \
+                 whether HEAD parts from it: whether the commits are a block's own or \
+                 develop's cannot be known"
+            )
+        );
+        assert_eq!(
+            unscoped.remedy(),
+            "make develop a branch of the repository: git fetch <remote> develop:develop"
         );
     }
 

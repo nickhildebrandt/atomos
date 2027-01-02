@@ -315,4 +315,4 @@ The printers' `_ipp._tcp` announcements reach `private`, filtered to
 - [decision 0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) -- the reflector, and what it is held to
 - [firewall](firewall.md) -- the routes and openings the pairs are derived from
 - [systemd-unit](systemd-unit.md) -- the baseline its units are written under
-- [the roadmap](../planning/roadmap.md), M5.68 -- the reflector, and what it lands with
+- [the roadmap](../planning/roadmap/README.md), M5.68 -- the reflector, and what it lands with

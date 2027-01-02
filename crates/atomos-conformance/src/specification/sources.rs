@@ -311,7 +311,7 @@ macro_rules! case {
                 ("docs/decisions/0030-a-later-vault.md", "# 0030\n"),
                 ("docs/QUESTIONS.md", "## Settled\n\n| Q-115 | the vault at boot |\n"),
                 ("docs/planning/decided.md", "## Round 14 -- answered 2026-10-18\n"),
-                ("docs/planning/roadmap.md", "| M4.12 | the vault | 1 | 0 | x |\n"),
+                ("docs/planning/roadmap/M4.md", "| M4.12 | the vault | 1 | x |\n"),
                 (
                     "docs/desktop/rules.md",
                     "## 1. Apps\n\n- **R1.1** Every app is one crate.\n\n\

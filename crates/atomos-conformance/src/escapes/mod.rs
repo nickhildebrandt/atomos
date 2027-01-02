@@ -89,12 +89,12 @@ const CONTRIBUTING: &str = "CONTRIBUTING.md";
 /// impacts.
 const WORDS_PLACES: &[&str] = &[LEDGER, CONTRIBUTING];
 
-/// What the rule of the entries reads: the ledger, the roadmap of the
-/// remedies' rows, and the book whose requirements and table of levels an
+/// What the rule of the entries reads: the ledger, the roadmap's pages of
+/// the remedies' rows, and the book whose requirements and table of levels an
 /// entry's level names.
 const ENTRIES_PLACES: &[&str] = &[
     LEDGER,
-    atomos_roadmap::PATH,
+    atomos_roadmap::DIRECTORY,
     specification::DIRECTORY,
     specification::rulebook::BOOK,
 ];
@@ -170,8 +170,8 @@ const NO_IMPACT: &str = "--";
 /// The prefix of an entry's id.
 const PREFIX: &str = "ESC-";
 
-/// The Done of a roadmap row whose work is whole.
-const DONE: &str = "100";
+/// The share done of a roadmap row whose work is whole, in per cent.
+const DONE: u8 = 100;
 
 /// What separates an entry's typed clauses of what it added from what else
 /// it says.
@@ -983,8 +983,9 @@ fn remedy(text: &str) -> Result<Remedy, Error> {
     Ok(remedy)
 }
 
-/// The roadmap's rows, each id with its Done as written, where it has one.
-type Rows<'t> = BTreeMap<&'t str, Option<&'t str>>;
+/// The rows of the roadmap's milestones, each id with its share done in per
+/// cent.
+type Rows<'t> = BTreeMap<&'t str, u8>;
 
 /// What the rule of the entries reads beside the ledger's entries.
 struct Read<'t> {
@@ -1521,7 +1522,7 @@ fn seen_of(row: &Row<'_>, id: &str, read: &Read<'_>, findings: &mut Vec<Finding>
                     None => say(format!(
                         "{id}: mended by \"{mend}\", neither a commit nor a row of the roadmap"
                     )),
-                    Some(Some(DONE)) => {}
+                    Some(&DONE) => {}
                     Some(_) => say(format!(
                         "{id}: mended by {mend}, a row not done: write \"not mended yet, by \
                          {mend}\", or name what mended it"
@@ -1540,7 +1541,7 @@ fn seen_of(row: &Row<'_>, id: &str, read: &Read<'_>, findings: &mut Vec<Finding>
                         "{id}: not mended yet, by \"{row}\", no row of the roadmap: name the row \
                          that carries its mend"
                     )),
-                    Some(Some(DONE)) => say(format!(
+                    Some(&DONE) => say(format!(
                         "{id}: not mended yet, by {row}, a row done: name what mended it, or the \
                          row that carries its mend still"
                     )),
@@ -1602,7 +1603,7 @@ fn added_of(row: &Row<'_>, id: &str, rows: &Rows<'_>, findings: &mut Vec<Finding
         .iter()
         .filter(|clause| clause.open)
         .flat_map(|clause| clause.rows.iter().copied());
-    for named in open.filter(|named| rows.get(named) == Some(&Some(DONE))) {
+    for named in open.filter(|named| rows.get(named) == Some(&DONE)) {
         say(format!(
             "{id}: what it added is open by {named}, a row done: write what landed as \
              \"added:\", or name the row that carries what is still open"
@@ -1610,7 +1611,7 @@ fn added_of(row: &Row<'_>, id: &str, rows: &Rows<'_>, findings: &mut Vec<Finding
     }
     for named in unshown
         .iter()
-        .filter(|named| rows.get(*named) == Some(&Some(DONE)))
+        .filter(|named| rows.get(*named) == Some(&DONE))
     {
         say(format!(
             "{id}: its regression's red is carried by {named}, a row done: write the red it \
@@ -1650,10 +1651,10 @@ fn check_entries(tree: &Tree) -> Vec<Finding> {
     let Some(text) = specification::text(tree, LEDGER) else {
         return vec![missing(ENTRIES_ID)];
     };
-    let roadmap = specification::text(tree, atomos_roadmap::PATH).unwrap_or_default();
-    let rows: Rows<'_> = atomos_roadmap::rows(&roadmap)
+    let milestones = crate::roadmap::pages(tree).milestones();
+    let rows: Rows<'_> = milestones
         .iter()
-        .map(|row| (row.id, row.done))
+        .map(|(id, milestone)| (id.as_str(), milestone.share))
         .collect();
     let readme = specification::text(tree, specification::README).unwrap_or_default();
     let readme_tables = specification::tables(&readme);
@@ -1819,9 +1820,16 @@ pub(crate) const WORDS_RULE: Rule = Rule {
     }],
 };
 
-/// A roadmap of the cases, its rows M0.1 and M0.2 under way and M0.3 done.
-const ROADMAP: &str = "| Id | Item | Days | Done | Source |\n| --- | --- | --- | --- | --- |\n\
-| M0.1 | a | 1 | 0 | a |\n| M0.2 | b | 1 | 0 | b |\n| M0.3 | c | 1 | 100 | c |\n";
+/// A roadmap of the cases, its rows M0.1 and M0.2 under way and M0.3 done:
+/// the milestone's page, and the ledger of the shares done.
+const ROADMAP: [(&str, &str); 2] = [
+    (
+        "docs/planning/roadmap/M0.md",
+        "# M0 -- Zero\n\n| ID | Item | Days | Source |\n| --- | --- | --- | --- |\n\
+         | M0.1 | a | 1 | a |\n| M0.2 | b | 1 | b |\n| M0.3 | c | 1 | c |\n",
+    ),
+    (atomos_roadmap::DONE, "M0.3\t100\n"),
+];
 
 /// A page of the book of the cases.
 const BOOK_PAGE: &str = "docs/specification/ci.md";
@@ -1874,7 +1882,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " unit by M0.1; red: `a_test` on 0123456789ab |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -1898,7 +1907,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " marked |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -1922,7 +1932,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " property by M0.1; red: `a_test` on 0123456789ab |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -1945,7 +1956,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " M9.9 |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -1974,7 +1986,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         "| ESC-2 | a | b |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -1998,7 +2011,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " M0.3; red: `a_test` on 0123456789ab |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2022,7 +2036,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " red: `a_test` on 0123456789ab -- the rounds |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2063,7 +2078,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         "| 2026-12 | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2071,10 +2087,7 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
         },
         Case {
             name: "a ledger without its entries",
-            files: &[
-                (LEDGER, "# The escape ledger\n"),
-                (atomos_roadmap::PATH, ROADMAP),
-            ],
+            files: &[(LEDGER, "# The escape ledger\n"), ROADMAP[0], ROADMAP[1]],
             links: &[],
         },
         Case {
@@ -2095,7 +2108,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " not runnable by a lane (a claim); red: no test (b) by M0.2 |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2129,7 +2143,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " red: `a_test` on 0123456789ab |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2150,7 +2165,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         "| TE-3 | a | b | c | d | |\n\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2178,7 +2194,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " red: on 0123456789ab |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2196,7 +2213,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         "| TE-1 | a | b | c | d | e |\n\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2214,7 +2232,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         "| TE-2 | a | b | c | d |\n\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2255,7 +2274,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                         " red: no test (its tests call what the mend made) by M0.2 |\n",
                     ),
                 ),
-                (atomos_roadmap::PATH, ROADMAP),
+                ROADMAP[0],
+                ROADMAP[1],
                 (BOOK_PAGE, PAGE),
                 (specification::README, LEVELS),
             ],
@@ -2299,7 +2319,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                     "| 2026-12 | 2 | 1 | 0 | 1 | 0 | 1 | 1 | 0 |\n",
                 ),
             ),
-            (atomos_roadmap::PATH, ROADMAP),
+            ROADMAP[0],
+            ROADMAP[1],
             (BOOK_PAGE, PAGE),
             (specification::README, LEVELS),
         ],

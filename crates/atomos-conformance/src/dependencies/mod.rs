@@ -35,6 +35,8 @@ mod page;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_roadmap::Milestone;
+
 use self::direct::Direct;
 use self::judgements::{DECLARED, Judgement, Recommendation};
 use self::page::Line;
@@ -77,8 +79,8 @@ pub type Licences = BTreeMap<(String, String), String>;
 /// The decisions' directory.
 const DECISIONS: &str = "docs/decisions/";
 
-/// The roadmap, whose rows carry an update or a replacement.
-const ROADMAP: &str = atomos_roadmap::PATH;
+/// The roadmap's pages, whose rows carry an update or a replacement.
+const ROADMAP: &str = atomos_roadmap::DIRECTORY;
 
 /// The places the rule reads.
 const PLACES: &[&str] = &[
@@ -443,7 +445,7 @@ fn judged(
     judgement: &Judgement,
     resolved: Option<&Resolved>,
     records: Option<&Records>,
-    rows: &BTreeMap<String, Option<String>>,
+    rows: &BTreeMap<String, Milestone>,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
     let at = |message: String| finding(LIST, judgement.line, message);
@@ -473,15 +475,12 @@ fn judged(
         }
         Ok(recommendation) => {
             if let Some(row) = recommendation.row() {
-                match rows
-                    .get(row)
-                    .map(|done| done.as_deref().unwrap_or_default().parse::<u32>())
-                {
+                match rows.get(row).map(|milestone| u32::from(milestone.share)) {
                     None => found.push(at(format!(
                         "{name}'s recommendation names {row}, which the roadmap does not hold: \
                          name the row that carries the work"
                     ))),
-                    Some(Ok(share)) if share >= BUILT_SHARE => found.push(at(format!(
+                    Some(share) if share >= BUILT_SHARE => found.push(at(format!(
                         "{name}'s recommendation names {row}, which is built ({share} %): the \
                          work is done -- judge it again as it now stands, or name the row that \
                          still carries it"
@@ -572,9 +571,7 @@ fn rowed(tree: &Tree, read: &Read, list: &str) -> Vec<Finding> {
     } else {
         Some(&read.records)
     };
-    let rows = tree
-        .file(ROADMAP)
-        .map_or_default(|bytes| atomos_roadmap::done(&String::from_utf8_lossy(bytes)));
+    let rows = crate::roadmap::pages(tree).milestones();
     let direct: BTreeMap<&str, &Direct> = read
         .direct
         .iter()

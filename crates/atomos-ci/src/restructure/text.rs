@@ -977,7 +977,7 @@ mod tests {
     #[test]
     fn each_file_is_read_in_its_form() {
         assert_eq!(form("docs/QUESTIONS.md"), Form::Record);
-        assert_eq!(form("docs/planning/roadmap.md"), Form::Record);
+        assert_eq!(form("docs/planning/roadmap/M22.md"), Form::Record);
         assert_eq!(form("crates/a/src/lib.rs"), Form::Rust);
         assert_eq!(form("Cargo.toml"), Form::Manifest);
         assert_eq!(form("crates/a/Cargo.toml"), Form::Manifest);

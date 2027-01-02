@@ -4,7 +4,7 @@
 
 The addresses every network this machine runs hands out: ISC's Kea, Debian
 13's 2.6 ([decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md),
-which put it where dnsmasq was, and [M5.4](../planning/roadmap.md)). It is a
+which put it where dnsmasq was, and [M5.4](../planning/roadmap/M5.md)). It is a
 base module ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)):
 it contributes no steps of its own and the configuration cannot name it. The
 [`networks`](networks.md) module calls it once for the machine, with every
@@ -357,7 +357,7 @@ says the ceiling its walls derive (`X-AtomosExposure=`,
 ([measurement 0094](../measurements/0094-unbound-and-kea.md)); a lease's name is told off
 Kea's path, which no client waits for. **AppArmor**: Debian ships a profile
 for `kea-dhcp4`, which images do not load yet
-([M4.9](../planning/roadmap.md)); Kea runs nothing, so it needs no exception.
+([M4.9](../planning/roadmap/M4.md)); Kea runs nothing, so it needs no exception.
 
 ## Cut to atomos
 

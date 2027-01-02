@@ -37,7 +37,7 @@ Identifiers are the project's: `REQ-` the specification's requirements
 (`docs/specification/`), `C-` CONTRIBUTING's rules and `STD-` its
 standards, `R` the desktop rulebook's rules, a name in `area:name` form a
 claim (`crates/atomos-config/src/expectations/`), `M<n>.<k>` a row of [the
-roadmap](planning/roadmap.md), `D-<date>-<time>` a decision of the
+roadmap](planning/roadmap/README.md), `D-<date>-<time>` a decision of the
 register, the owner's or the coordinator's as
 [decided](planning/decided.md) records it, and `Q-<n>` a settled question
 ([questions](QUESTIONS.md)). A record's own threat ids are named with it

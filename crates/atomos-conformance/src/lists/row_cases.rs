@@ -11,30 +11,43 @@ use super::cases::{
 };
 use crate::Pair;
 
-/// The roadmap of the cases: a row planned, rows built -- one past an
-/// escaped bar, one past an unescaped one -- a row at the last share short
-/// of built, one without a share and one without its Done column, an id
-/// written a second time, not built, whose first row counts; a row that
-/// only the table of what was dropped or changed names; and one the plan
-/// dropped, one it merged into another, one planned whose text names the
-/// dropping mark without a day, and one another superseded.
+/// The roadmap of the cases, a milestone's page: a row planned, rows
+/// built -- one past an escaped bar, one past an unescaped one -- a row at
+/// the last share short of built, one the ledger names without a share,
+/// one without its columns, an id written a second time, not built, whose
+/// first row counts; and one the plan dropped, one it merged into another,
+/// one planned whose text names the dropping mark without a day, and one
+/// another superseded.
 const ROADMAP: (&str, &str) = (
-    "docs/planning/roadmap.md",
-    "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
-     | M0.7 | built, `a \\| b` | 1 | 90 | case |\n\
-     | M0.8 | planned | 1 | 0 | case |\n\
-     | M0.9 | built, `a | b` unescaped | 1 | 90 | case |\n\
-     | M0.10 | without a share | 1 | soon | case |\n\
-     | M0.11 | nearly built | 1 | 89 | case |\n\
+    "docs/planning/roadmap/M0.md",
+    "# M0 -- The cases\n\n| ID | Item | Days | Source |\n|----|------|------|--------|\n\
+     | M0.7 | built, `a \\| b` | 1 | case |\n\
+     | M0.8 | planned | 1 | case |\n\
+     | M0.9 | built, `a | b` unescaped | 1 | case |\n\
+     | M0.10 | without a share | 1 | case |\n\
+     | M0.11 | nearly built | 1 | case |\n\
      | M0.12 | without its columns |\n\
-     | M0.7 | the same id again, not built | 1 | 0 | case |\n\
-     | M0.16 | gone **Dropped 2026-12-20** (owner): its reason | 0 | 0 | case |\n\
-     | M0.17 | moved **Merged 2026-12-21** into M0.8 (case): one block | 0 | 0 | case |\n\
-     | M0.18 | planned, a row the **Dropped** mark may close | 1 | 0 | case |\n\
-     | M0.19 | **Superseded 2026-12-19** by M0.8 (case): its successor | 0 | 0 | case |\n\
-     ## Dropped or changed\n| Was | Now | Why |\n| --- | --- | --- |\n\
-     | M0.13 | merged into M0.8 | case |\n",
+     | M0.7 | the same id again, not built | 1 | case |\n\
+     | M0.16 | gone **Dropped 2026-12-20** (owner): its reason | 0 | case |\n\
+     | M0.17 | moved **Merged 2026-12-21** into M0.8 (case): one block | 0 | case |\n\
+     | M0.18 | planned, a row the **Dropped** mark may close | 1 | case |\n\
+     | M0.19 | **Superseded 2026-12-19** by M0.8 (case): its successor | 0 | case |\n",
 );
+
+/// The shares done of the cases' roadmap: its built rows at 90, the row
+/// nearly built at 89, a share that is none, and the table of what was
+/// dropped or changed, which alone names M0.13.
+const SHARES: [(&str, &str); 2] = [
+    (
+        "docs/planning/roadmap/done.tsv",
+        "M0.7\t90\nM0.9\t90\nM0.10\tsoon\nM0.11\t89\n",
+    ),
+    (
+        "docs/planning/roadmap/dropped-or-changed.md",
+        "# Dropped or changed\n| Was | Now | Why |\n| --- | --- | --- |\n\
+         | M0.13 | merged into M0.8 | case |\n",
+    ),
+];
 
 /// The specification's table of levels of the cases: crate `a` major, its
 /// module `k.rs` critical, crate `b` levelled nowhere.
@@ -61,6 +74,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         tree: &[
             LEVELS,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             CARRIERS,
             (
                 "ci/mutants-survived.tsv",
@@ -80,6 +95,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
             LEVELS,
             SURVIVED,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/mutants-carriers.tsv",
                 "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
@@ -96,6 +113,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
             LEVELS,
             SURVIVED,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/mutants-carriers.tsv",
                 "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
@@ -113,6 +132,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
             LEVELS,
             SURVIVED,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/mutants-carriers.tsv",
                 "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
@@ -130,6 +151,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
             LEVELS,
             SURVIVED,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/mutants-carriers.tsv",
                 "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
@@ -148,6 +171,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
             LEVELS,
             SURVIVED,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/mutants-carriers.tsv",
                 "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
@@ -166,6 +191,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
             LEVELS,
             SURVIVED,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/mutants-carriers.tsv",
                 "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
@@ -183,6 +210,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         tree: &[
             LEVELS,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             CARRIERS,
             (
                 "ci/mutants-survived.tsv",
@@ -205,6 +234,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\ttest\twhy\na\tuntil: 2026-12-30\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -213,7 +244,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         name: "no list in ci",
         says: "ci/ holds no list",
         base: &[],
-        tree: &[("ci/legacy.sh", ""), ROADMAP, QUESTIONS],
+        tree: &[
+            ("ci/legacy.sh", ""),
+            ROADMAP,
+            SHARES[0],
+            SHARES[1],
+            QUESTIONS,
+        ],
         today: TODAY,
     },
     Pair {
@@ -229,6 +266,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  b.rs\tuntil: 2027-01-31\trow: M0.8\tits lines left out\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -244,6 +283,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  a.rs\tlines: 3\twhole\tuntil: 2027-01-31\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -255,6 +296,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         tree: &[
             ("ci/a.tsv", "# columns:\tpath\twhy\na.rs\twhy\n"),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -269,6 +312,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: data\n# columns:\tpath\tliteral\na.rs\tx\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -283,6 +328,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: data\n# columns:\tpath\twhy\na.rs\t\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -294,6 +341,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         tree: &[
             ("ci/a.tsv", "# kind: data\n# columns:\tpath\twhy\na.rs\n"),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -308,6 +357,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil:2027-01-31\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -322,6 +373,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\trow: M0.8\tuntil: 2027-01-31\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -336,6 +389,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: data\n# columns:\tpath\t#lines\twhy\na.rs\tsome\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -350,6 +405,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -364,6 +421,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -378,6 +437,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: data\n# columns:\tpath\twhy\na.rs\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -392,6 +453,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-02-30\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -406,6 +469,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2026-12-21\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -424,6 +489,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  a\tuntil: 2026-12-32\trow: M0.8\tgranted: Q-643\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUARANTINE_GRANTED,
         ],
         today: TODAY,
@@ -439,6 +506,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  a\tuntil: 2026-12-30\trow: M0.8\tgranted: Q-643\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUARANTINE_GRANTED,
         ],
         today: TODAY,
@@ -453,6 +522,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-03-25\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -467,6 +538,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: 0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -481,6 +554,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.80\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -495,34 +570,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.13\twhy\n",
             ),
             ROADMAP,
-            QUESTIONS,
-        ],
-        today: TODAY,
-    },
-    Pair {
-        name: "a row without its Done column",
-        says: "the roadmap's row M0.12, which ends a.rs, has no Done column",
-        base: &[],
-        tree: &[
-            (
-                "ci/a.tsv",
-                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.12\twhy\n",
-            ),
-            ROADMAP,
-            QUESTIONS,
-        ],
-        today: TODAY,
-    },
-    Pair {
-        name: "a row without its share",
-        says: "says no share done",
-        base: &[],
-        tree: &[
-            (
-                "ci/a.tsv",
-                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.10\twhy\n",
-            ),
-            ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -537,6 +586,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.7\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -551,13 +602,15 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: data\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.9\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
     },
     Pair {
         name: "a debt without the roadmap",
-        says: "docs/planning/roadmap.md is not there",
+        says: "docs/planning/roadmap/ holds no milestone's page",
         base: &[],
         tree: &[
             (
@@ -578,6 +631,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: 2026-12-01\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -592,6 +647,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-4\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -606,6 +663,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-3\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -620,6 +679,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-1\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
         ],
         today: TODAY,
     },
@@ -634,6 +695,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  unbuilt-receiver\tuntil: 2027-01-31\trow: M0.16\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -648,6 +711,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpurpose\twhy\nMac\tuntil: 2027-01-31\trow: M0.17\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -662,6 +727,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.19\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -677,6 +744,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  Signature\tuntil: 2027-01-31\trow: M0.7\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -692,6 +761,8 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
                  unbuilt-telemetry\tuntil: 2026-12-21\trow: M0.8\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -715,6 +786,8 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
                  a\tuntil: 2026-12-21\trow: M0.8\tgranted: Q-643\twhy\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUARANTINE_GRANTED,
         ],
         today: TODAY,
@@ -723,21 +796,27 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
         name: "every crate and level of the survivors carried by an open row, once",
         says: "",
         base: &[],
-        tree: &[LEVELS, SURVIVED, CARRIERS, ROADMAP],
+        tree: &[LEVELS, SURVIVED, CARRIERS, ROADMAP, SHARES[0], SHARES[1]],
         today: TODAY,
     },
     Pair {
         name: "the registers' lists, each row a debt on an open row of the roadmap",
         says: "",
         base: &[],
-        tree: &[PLANNED, UNBUILT, ROADMAP, QUESTIONS],
+        tree: &[PLANNED, UNBUILT, ROADMAP, SHARES[0], SHARES[1], QUESTIONS],
         today: TODAY,
     },
     Pair {
         name: "a quarantine at its seven days, by its standing grant",
         says: "",
         base: &[],
-        tree: &[QUARANTINE_GROWN, ROADMAP, QUARANTINE_GRANTED],
+        tree: &[
+            QUARANTINE_GROWN,
+            ROADMAP,
+            SHARES[0],
+            SHARES[1],
+            QUARANTINE_GRANTED,
+        ],
         today: TODAY,
     },
     Pair {
@@ -759,6 +838,8 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
             ("ci/legacy.sh", ""),
             ("ci/adopted/rustix.sha256", "not a list"),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -776,6 +857,8 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
                  c.rs\twhole\tgranted: Q-2\ta standing grant\n",
             ),
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             QUESTIONS,
         ],
         today: TODAY,
@@ -799,6 +882,8 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
             SURVIVED,
             CARRIERS,
             ROADMAP,
+            SHARES[0],
+            SHARES[1],
             (
                 "ci/fuzz-crashes.tsv",
                 "# kind: exceptions\n# columns:\ttarget\tinput\tseen\trevision\tsays\n\

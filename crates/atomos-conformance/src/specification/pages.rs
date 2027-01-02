@@ -589,8 +589,12 @@ macro_rules! case {
                     "## Settled\n\n| Q-115 | the vault at boot |\n",
                 ),
                 (
-                    "docs/planning/roadmap.md",
-                    "| M4.12 | the vault | 1 | 0 | x |\n## Dropped or changed\n\
+                    "docs/planning/roadmap/M4.md",
+                    "| M4.12 | the vault | 1 | x |\n",
+                ),
+                (
+                    "docs/planning/roadmap/dropped-or-changed.md",
+                    "# Dropped or changed\n\n| Was | Now | Why |\n\
                      | M4.13 | merged into M4.12 | x |\n",
                 ),
                 ("docs/desktop/rules.md", "# Rules\n"),
@@ -654,8 +658,8 @@ macro_rules! rules {
                     "## Settled\n\n| Q-115 | the vault at boot |\n",
                 ),
                 (
-                    "docs/planning/roadmap.md",
-                    "| M4.12 | the vault | 1 | 0 | x |\n",
+                    "docs/planning/roadmap/M4.md",
+                    "| M4.12 | the vault | 1 | x |\n",
                 ),
                 ("docs/desktop/rules.md", $rules),
                 ("crates/atomos-vault/src/lib.rs", "//! The vault.\n"),

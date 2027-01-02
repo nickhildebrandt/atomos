@@ -87,8 +87,8 @@ pub(crate) const PINNED: &str = "docs/desktop/gnome-keys.tsv";
 /// The decisions, a page each.
 const DECISIONS: &str = "docs/decisions/";
 
-/// The roadmap, whose rows a key may rest on.
-const ROADMAP: &str = atomos_roadmap::PATH;
+/// The roadmap's pages, whose rows a key may rest on.
+const ROADMAP: &str = atomos_roadmap::DIRECTORY;
 
 /// The desktop's rulebook, whose rules a state key may rest on.
 const RULEBOOK: &str = "docs/desktop/rules.md";
@@ -388,7 +388,7 @@ struct Records {
     /// The decisions, each by its number, with whether it is accepted: its
     /// status begins `accepted` or `amended`.
     decisions: BTreeMap<String, bool>,
-    /// The roadmap's rows.
+    /// The rows of the roadmap's milestones.
     rows: BTreeSet<String>,
     /// The questions, each by its id, with whether it is settled.
     questions: BTreeMap<String, bool>,
@@ -409,7 +409,8 @@ impl Records {
                         .then(|| (number.to_owned(), in_force(&String::from_utf8_lossy(bytes))))
                 })
                 .collect(),
-            rows: atomos_roadmap::done(&text(tree, ROADMAP))
+            rows: crate::roadmap::pages(tree)
+                .milestones()
                 .into_keys()
                 .collect(),
             questions: questions(&text(tree, QUESTIONS))
@@ -879,9 +880,9 @@ const RECORDS: [(&str, &str); 5] = [
         "# 0143\n\n**Date:** 2026-12-20 \u{b7} **Status:** accepted (the owner's answers)\n",
     ),
     (
-        ROADMAP,
-        "| ID | Item | Days | Done | Source |\n|---|---|---|---|---|\n\
-         | M12.22 | the folder pane | 1 | 90 | owner |\n",
+        "docs/planning/roadmap/M12.md",
+        "# M12 -- The apps\n\n| ID | Item | Days | Source |\n|---|---|---|---|\n\
+         | M12.22 | the folder pane | 1 | owner |\n",
     ),
     (
         QUESTIONS,

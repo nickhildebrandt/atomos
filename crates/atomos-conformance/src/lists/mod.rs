@@ -99,8 +99,8 @@ const ROWS_ID: &str = "C-LISTS-1";
 /// The id of the rule over each commit of the change against the tree before it.
 const BASE_ID: &str = "C-LISTS-2";
 
-/// The roadmap, whose rows end debts.
-const ROADMAP: &str = atomos_roadmap::PATH;
+/// The roadmap's directory, whose rows end debts.
+const ROADMAP: &str = atomos_roadmap::DIRECTORY;
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
@@ -807,7 +807,7 @@ fn held_rows(last: &LastTree<'_>) -> Vec<Finding> {
             .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
     };
     let records = Records {
-        roadmap: text(ROADMAP).map(|text| atomos_roadmap::milestones(&text)),
+        roadmap: crate::roadmap::held(tree).map(|roadmap| roadmap.milestones()),
         questions: text(QUESTIONS).map(|text| questions(&text)),
         today,
     };
@@ -853,7 +853,7 @@ fn held_rows(last: &LastTree<'_>) -> Vec<Finding> {
 /// What a row's debt and grant are read against.
 struct Records {
     /// Each of the roadmap's rows that can end a debt, where the tree has
-    /// the roadmap: [`atomos_roadmap::milestones`].
+    /// the roadmap: [`atomos_roadmap::Roadmap::milestones`].
     roadmap: Option<BTreeMap<String, Milestone>>,
     /// The owner's questions, where the tree has them.
     questions: Option<BTreeMap<String, Question>>,
@@ -927,7 +927,8 @@ impl Records {
         }
         let Some(roadmap) = &self.roadmap else {
             return Some(format!(
-                "{ROADMAP} is not there: the row {ended_by} that ends {subject} cannot be read"
+                "{ROADMAP} holds no milestone's page: the row {ended_by} that ends {subject} \
+                 cannot be read"
             ));
         };
         match roadmap.get(ended_by) {
@@ -964,24 +965,12 @@ impl Records {
                     format!(" {joined} {to}")
                 })
             )),
-            Some(Milestone { done: None, .. }) => Some(format!(
-                "the roadmap's row {ended_by}, which ends {subject}, has no Done column: give the \
-                 row its Days, Done and Source columns"
+            Some(Milestone { share, .. }) if u32::from(*share) >= BUILT_SHARE => Some(format!(
+                "{subject} outlived {ended_by}, which ends it and is built ({share} %): end the \
+                 breach and take the row off -- or, where {ended_by} cannot, tie it to the row \
+                 that can, with the owner's grant"
             )),
-            Some(Milestone {
-                done: Some(done), ..
-            }) => match done.parse::<u32>() {
-                Err(_) => Some(format!(
-                    "the roadmap's row {ended_by}, which ends {subject}, says no share done: \
-                     {done}: give the row its Done column, a whole number of per cent"
-                )),
-                Ok(share) if share >= BUILT_SHARE => Some(format!(
-                    "{subject} outlived {ended_by}, which ends it and is built ({share} %): end the \
-                     breach and take the row off -- or, where {ended_by} cannot, tie it to the row \
-                     that can, with the owner's grant"
-                )),
-                Ok(_) => None,
-            },
+            Some(_) => None,
         }
     }
 
@@ -2666,15 +2655,16 @@ mod tests {
                 let mut tree = Tree::new();
                 tree.insert("ci/cryptography-planned.tsv", register(entries, today).as_bytes());
                 tree.insert(
-                    "docs/planning/roadmap.md",
-                    "| ID | Item | Days | Done | Source |\n|---|---|---|---|---|\n\
-                     | M0.1 | open | 1 | 0 | x |\n| M0.2 | open | 1 | 89 | x |\n\
-                     | M0.3 | built | 1 | 90 | x |\n\
-                     | M0.4 | **Dropped 2026-12-20** (owner): gone | 0 | 0 | x |\n\
-                     | M0.5 | **Merged 2026-12-21** into M0.1: one block | 0 | 0 | x |\n\
-                     | M0.6 | **Superseded 2026-12-21** by M0.1 (owner) | 0 | 0 | x |\n"
+                    "docs/planning/roadmap/M0.md",
+                    "| ID | Item | Days | Source |\n|---|---|---|---|\n\
+                     | M0.1 | open | 1 | x |\n| M0.2 | open | 1 | x |\n\
+                     | M0.3 | built | 1 | x |\n\
+                     | M0.4 | **Dropped 2026-12-20** (owner): gone | 0 | x |\n\
+                     | M0.5 | **Merged 2026-12-21** into M0.1: one block | 0 | x |\n\
+                     | M0.6 | **Superseded 2026-12-21** by M0.1 (owner) | 0 | x |\n"
                         .as_bytes(),
                 );
+                tree.insert("docs/planning/roadmap/done.tsv", "M0.2\t89\nM0.3\t90\n".as_bytes());
                 let first = if settled { "granted" } else { "**Open -- asked**" };
                 tree.insert(
                     "docs/QUESTIONS.md",

@@ -3316,7 +3316,7 @@ its test then says it could not be broken: test it with `mount`.
 
 A test often needs data in place before it is asked: a file a program
 imports, a configuration a command reads. A test asked on the machine says
-so with `files` ([roadmap M3.151](../planning/roadmap.md), decision 0277
+so with `files` ([roadmap M3.151](../planning/roadmap/M3.md), decision 0277
 §4): entries of the [`files`](#copied-files-are-the-narrow-escape-hatch) block's shape, of its four fields
 `from`, `to`, `mode` and `owner` alone -- each the same value, read by the
 same rules, as a copy's:

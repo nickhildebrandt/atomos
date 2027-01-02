@@ -13,7 +13,7 @@
 > never from memory, and nothing boots over the network
 > ([decision 0063](../decisions/0063-one-machine-type.md), Q-404). This
 > decomposition records the design of September to December 2026 as
-> history; what holds is [atomos Setup's row](roadmap.md) and
+> history; what holds is [atomos Setup's row](roadmap/README.md) and
 > [the disks](../output/disks.md).
 
 > **Changed 2026-12-13** (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): there is no live

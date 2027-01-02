@@ -4,7 +4,7 @@
 owner's "the laptop is entirely yours; test, test, test", voice 2026-12-22,
 and Q-586: the test laptop runs the hardware tests by itself) ·
 **Paragraphs:** §3, §5, §5d rule 3, §7, §10, §15.15 · **Roadmap:**
-[M22.33](../planning/roadmap.md), M22.102 ·
+[M22.33](../planning/roadmap/M22.md), M22.102 ·
 **Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md), [0521](../measurements/0521-the-test-laptop-s-seal-opening-and-its-disk-s-restore-rate.md), [0248](../measurements/0248-the-apps-motions-on-the-test-laptop.md), [0583](../measurements/0583-the-firmware-s-overwrite-of-memory-at-a-restart-and-a-power-on.md) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
 verdict `undecided`, a latency claim's run whose samples did not decide its
@@ -512,7 +512,7 @@ lack Debian's two libraries.
 ## Amended 2026-12-22: captures, with a privacy check that refuses the archive
 
 The decemberplan (its section 2, accepted by the owner 2026-12-22; block
-laptopcapture1, roadmap [M22.186](../planning/roadmap.md)): the test
+laptopcapture1, roadmap [M22.186](../planning/roadmap/M22.md)): the test
 laptop goes on 2026-12-31, and what only it can show -- its firmware's
 versions, its panel's EDID, its i915 frame traces, its input devices'
 descriptors, its power and thermal files -- is recorded now, so that
@@ -631,7 +631,7 @@ them -- to the table before it is written.
 The decemberplan's tier 2, display and input (#5, #12), and its tier 3's
 recorded gestures (#9), on the same claim kind, the same privacy check and
 the same two tiers (block laptopcapture2a, roadmap
-[M22.284](../planning/roadmap.md)); nothing of the check changed:
+[M22.284](../planning/roadmap/M22.md)); nothing of the check changed:
 
 | Topic | What it records | For |
 | --- | --- | --- |
@@ -658,7 +658,7 @@ session receives everything as before.
 ## Amended 2026-12-23: tier 2's topics, and a scrub through the check
 
 The decemberplan's tier 2, #13 to #19 (block laptopcapture2b, roadmap
-[M22.303](../planning/roadmap.md)), on the same mechanism and the same
+[M22.303](../planning/roadmap/M22.md)), on the same mechanism and the same
 check; laptopcapture2a's topics (`kms`, `suspend`, `gestures`) are its own
 amendment.
 
@@ -872,7 +872,7 @@ owner's word.
 
 ## Amended 2026-12-24: the desktop at rest and its attack surface, read alike on atomos and GNOME, and a comparison
 
-The owner's order of 2026-12-24 (roadmap [M22.353](../planning/roadmap.md),
+The owner's order of 2026-12-24 (roadmap [M22.353](../planning/roadmap/M22.md),
 [measurement 0337](../measurements/0337-gnome-48-on-the-test-laptop.md)):
 GNOME is measured once on the test laptop, and atomos is held against it.
 **One harness reads both desktops**, so the claims that compare read
@@ -930,7 +930,7 @@ controller sizes this by, as it holds the command line's bounds.
 
 > **What now holds, 2026-12-28** (block sessionroad; the coordinator's
 > ruling on its review, finding 1; the owner's D-20261227-1526-4, roadmap
-> [M22.709](../planning/roadmap.md)): the way this amendment opens apps --
+> [M22.709](../planning/roadmap/M22.md)): the way this amendment opens apps --
 > each app's unit started through the person's manager, beside the session
 > -- is overtaken. A test opens an app as a person does, by the session
 > driver's `open_as_a_person` (Super where the overview is closed, the
@@ -1117,7 +1117,7 @@ decision 0082).
 ## Amended 2026-12-26: a host name of the harness's own words ends a capture before it measures; a member that holds an identifier costs itself alone
 
 The test laptop's round 9 (block capturewords, roadmap
-[M22.457](../planning/roadmap.md)): `capture frames --cycles 100 --samples
+[M22.457](../planning/roadmap/M22.md)): `capture frames --cycles 100 --samples
 100` ran whole, a quarter of an hour, and then refused its archive for a
 host name in `capture/frames/touchpad-latency/record.json` -- the
 touchpad claim's own sentence about "the laptop's own touchpad's
@@ -1180,7 +1180,7 @@ is what a refusal costs, and when it is known.
 
 > **What now holds, 2026-12-28** (block sessionroad; the coordinator's
 > ruling on its review, finding 1; the owner's D-20261227-1526-4, roadmap
-> [M22.709](../planning/roadmap.md)): "tells no one where a window is"
+> [M22.709](../planning/roadmap/M22.md)): "tells no one where a window is"
 > below no longer holds. The compositor tells the test agent each window's
 > area and every configure the window acknowledged, by its observation.
 > It tells this only on an image whose test layer lays the fitting `road`,
@@ -1191,7 +1191,7 @@ is what a refusal costs, and when it is known.
 > red on the test laptop, named so, and labagent ends that by 2027-01-31;
 > the text below holds only for the harness as it stands.
 
-Block resizehardware, roadmap [M22.398](../planning/roadmap.md) (the
+Block resizehardware, roadmap [M22.398](../planning/roadmap/M22.md) (the
 coordinator's ruling on filesgrid's review, 2026-12-24): M22.394's window
 test holds Files' grid at every pixel of a resize in software, its frame
 times said and never bound; `files-resize` holds the same resize to the
@@ -1519,7 +1519,7 @@ as the compositor opens no render node.
 ## Amended 2026-12-26: the headless compositor's render node, asked by the controller
 
 Block headlessnode's review (roadmap
-[M22.467](../planning/roadmap.md), the coordinator's ruling of
+[M22.467](../planning/roadmap/M22.md), the coordinator's ruling of
 2026-12-26): the node the headless compositor tells its clients -- its
 render node, and `zwp_linux_dmabuf_v1` at version 5 with its feedback on
 it -- is asserted by no gate, since no build host has a render node,

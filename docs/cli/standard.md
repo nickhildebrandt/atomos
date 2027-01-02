@@ -31,7 +31,7 @@ one exit-code table, checked continuously, the enforcement first), and
 made it every program's on 2026-12-27 (D-20261227-1526-25: what a window
 can do and makes sense on a command line, a command does too; "the
 commands follow our standard, which follows the industry's"). The
-roadmap rows are [M3.39, M3.40 and M3.324](../planning/roadmap.md); the
+roadmap rows are [M3.39, M3.40 and M3.324](../planning/roadmap/M3.md); the
 records are [decision 0285](../decisions/0285-the-command-line-standard.md)
 and decision 0409, which amends it.
 

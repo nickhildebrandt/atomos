@@ -3807,7 +3807,7 @@ Four checks hold the list to the rest of the repository:
   an entry names, and every package an entry names is a package row there;
 - **C-RECIPES-3, the roadmap** (`crates/atomos-base-line/tests/list.rs`):
   every plan, and every source left out by a row, names a row of it whose
-  Done column is below 100; a replacement whose row is done names its
+  share done is below 100; a replacement whose row is done names its
   crate, which the workspace has, and no library;
 - **C-RECIPES-4, the example images**
   (`crates/atomos-cli/tests/qemu/warmed.rs`): each example's own test of

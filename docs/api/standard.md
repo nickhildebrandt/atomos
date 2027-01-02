@@ -5,8 +5,8 @@ the Management Server (Q-354) first, and every HTTP interface after it. It
 merges the Microsoft Azure REST API Guidelines, Google's API Improvement
 Proposals (AIP) and Zalando's RESTful API Guidelines, with the IETF's RFCs
 normative over all three, in the precedence the owner fixed once (Q-355).
-The roadmap item is [M0.35](../planning/roadmap.md); the first API built to it
-is [M9.17](../planning/roadmap.md)'s.
+The roadmap item is [M0.35](../planning/roadmap/M0.md); the first API built to it
+is [M9.17](../planning/roadmap/M9.md)'s.
 
 Q-355 names "every API atomos ever builds". This page reads that as every
 interface a program of another party reads or writes: the HTTP APIs, which
