@@ -2845,6 +2845,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-leb128",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3434,6 +3435,15 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-ingress-definition",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-leb128"
+version = "0.1.0"
+dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",

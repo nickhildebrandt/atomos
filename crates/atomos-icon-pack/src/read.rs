@@ -11,8 +11,15 @@ use crate::model::{
     self, FillRule, Icon, IconPack, Layer, MOST_ICONS, MOST_LAYERS, MOST_PICTURES, MOST_SEGMENTS,
     ORIGIN, Picture, Point, Role, Segment, Symbolic,
 };
-use crate::varint;
+use atomos_leb128::{Fault, Form};
+
 use crate::{MAGIC, SYMBOLIC};
+
+/// The width of every number of variable length a pack holds, in bits.
+const BITS: u32 = 32;
+
+/// The most bytes a number of [`BITS`] takes, seven bits to a byte.
+const LONGEST: usize = BITS.div_ceil(7) as usize;
 
 /// The memory a picture's DEFLATE stream may make its decoder take: the
 /// format's window, 32 KiB (RFC 1951, section 2), the least the decoder
@@ -477,15 +484,20 @@ impl<'a> Cursor<'a> {
 
     /// The next unsigned number of variable length.
     fn number(&mut self) -> Result<u32, Error> {
-        let (value, length) = varint::take(self.rest()).ok_or_else(|| self.unread_number())?;
+        let (value, length) = atomos_leb128::read_unsigned(self.rest(), BITS, Form::Shortest)
+            .map_err(|fault| self.unread_number(fault))?;
+        // Read to 32 bits, so always within one.
+        let value = u32::try_from(value).map_err(|_| Error::Number { at: self.at })?;
         self.at += length;
         Ok(value)
     }
 
     /// The next signed number of variable length.
     fn signed(&mut self) -> Result<i32, Error> {
-        let (value, length) =
-            varint::take_signed(self.rest()).ok_or_else(|| self.unread_number())?;
+        let (value, length) = atomos_leb128::read_signed(self.rest(), BITS, Form::Shortest)
+            .map_err(|fault| self.unread_number(fault))?;
+        // The zigzag form of 32 bits, so always within an i32.
+        let value = i32::try_from(value).map_err(|_| Error::Number { at: self.at })?;
         self.at += length;
         Ok(value)
     }
@@ -495,14 +507,16 @@ impl<'a> Cursor<'a> {
         self.bytes.get(self.at..).unwrap_or_default()
     }
 
-    /// Why the number at the cursor could not be read: the bytes end
-    /// inside it, or it is too long or not in its shortest form.
-    fn unread_number(&self) -> Error {
-        let rest = self.rest();
-        if rest.len() < varint::LONGEST && rest.iter().all(|byte| byte & 0x80 != 0) {
-            Error::Cut { at: self.at }
-        } else {
-            Error::Number { at: self.at }
+    /// Why the number at the cursor could not be read, by `fault`: the
+    /// bytes end inside it, or it is too long or not in its shortest form.
+    /// [`LONGEST`] bytes that each say more follow are too long whatever
+    /// follows them, as no number of [`BITS`] takes another.
+    fn unread_number(&self, fault: Fault) -> Error {
+        match fault {
+            Fault::CutShort if self.rest().len() < LONGEST => Error::Cut { at: self.at },
+            Fault::CutShort | Fault::Overflow { .. } | Fault::Overlong => {
+                Error::Number { at: self.at }
+            }
         }
     }
 
