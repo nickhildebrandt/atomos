@@ -252,7 +252,9 @@ impl Terminal {
             reset_requested: false,
         };
         for screen in &mut state.screens {
-            screen.ring.set_visible_rows(rows.unsigned_abs());
+            screen
+                .ring
+                .set_visible_rows(rows.unsigned_abs(), &mut state.clusters);
         }
         state.set_scrollback_lines(scrollback_lines);
         state.save_cursor(NORMAL);
@@ -617,15 +619,21 @@ impl Terminal {
         &self.state.keyboard_flags
     }
 
-    /// The row `row` of the screen shown, from its top, if written.
+    /// The row `row` of the screen shown, from its top, if written: this
+    /// reads the screen, its rows `0` to [`Terminal::rows`] and the row
+    /// above them, `-1`, which stay writable; none for any other row, and
+    /// [`Terminal::read_row`] reads the history's.
     #[must_use]
     pub fn row(&self, row: i64) -> Option<&Row> {
+        if !(-1..self.state.row_count).contains(&row) {
+            return None;
+        }
         let screen = self.state.screen();
         self.state.find_row_data(screen.insert_delta + row)
     }
 
     /// The cell at `row` and `col` of the screen shown, from its top, if
-    /// written.
+    /// written: this reads the screen, as [`Terminal::row`] does.
     #[must_use]
     pub fn cell(&self, row: i64, col: i64) -> Option<&Cell> {
         self.row(row).and_then(|data| data.get(index(col)))
@@ -642,26 +650,76 @@ impl Terminal {
 
     /// The text of the row `row` of the screen shown, from its top: each
     /// cell's characters, the halves of wide ones once, trailing empty
-    /// cells left out.
+    /// cells left out. This reads the screen, as [`Terminal::row`] does;
+    /// empty for any other row, and [`Terminal::read_text`] reads the
+    /// history's.
     #[must_use]
     pub fn text(&self, row: i64) -> String {
-        let mut text = String::new();
-        if let Some(data) = self.row(row) {
-            let cells = data.cells();
-            let end = data.nonempty_length();
-            for cell in cells.get(..end).unwrap_or_default() {
-                if cell.attr.fragment() {
-                    continue;
-                }
-                if cell.c == 0 {
-                    text.push(' ');
-                } else {
-                    self.state.push_cell_text(cell.c, &mut text);
-                }
-            }
-        }
-        text
+        self.row(row)
+            .map_or_else(String::new, |data| row_text(data, &self.state.clusters))
     }
+
+    /// The row `row` of the screen shown, from its top -- a row of the
+    /// history above it where `row` is negative -- a frozen row thawed
+    /// from the history's streams to be read (VTE's `find_row_data`); none
+    /// beyond the rows the screen holds. A cell of a frozen row takes
+    /// [`crate::ring::HYPERLINK_IN_HISTORY`] for a hyperlink the pool does
+    /// not hold, and [`Terminal::hyperlink_at`] gives its `id;uri`.
+    pub fn read_row(&mut self, row: i64) -> Option<&Row> {
+        let state = &mut self.state;
+        let position = state.screen().insert_delta.checked_add(row)?;
+        state.read_row_data(position)
+    }
+
+    /// The text of the row `row` of the screen shown, from its top, as
+    /// [`Terminal::text`] reads it, a row of the history as
+    /// [`Terminal::read_row`] reads it.
+    pub fn read_text(&mut self, row: i64) -> String {
+        let state = &mut self.state;
+        let Some(position) = state
+            .screen()
+            .insert_delta
+            .checked_add(row)
+            .filter(|&position| position >= 0)
+        else {
+            return String::new();
+        };
+        let (ring, clusters) = state.ring_and_clusters();
+        ring.index(screen::ring_row(position), clusters)
+            .map_or_else(String::new, |data| row_text(data, clusters))
+    }
+
+    /// The `id;uri` of the hyperlink of the cell at `row`, from the
+    /// screen's top -- a row of the history where `row` is negative -- and
+    /// `col`; none where it has none (VTE's `get_hyperlink_at_position`).
+    pub fn hyperlink_at(&mut self, row: i64, col: i64) -> Option<String> {
+        let state = &mut self.state;
+        let position = state.screen().insert_delta.checked_add(row)?;
+        if position < 0 || col < 0 {
+            return None;
+        }
+        let (ring, clusters) = state.ring_and_clusters();
+        ring.hyperlink_at(screen::ring_row(position), index(col), clusters)
+    }
+}
+
+/// The text of the row `data`, its clusters those of `clusters`: each
+/// cell's characters, the halves of wide ones once, trailing empty cells
+/// left out.
+fn row_text(data: &Row, clusters: &Clusters) -> String {
+    let mut text = String::new();
+    let end = data.nonempty_length();
+    for cell in data.cells().get(..end).unwrap_or_default() {
+        if cell.attr.fragment() {
+            continue;
+        }
+        if cell.c == 0 {
+            text.push(' ');
+        } else {
+            clusters.push_str(cell.c, &mut text);
+        }
+    }
+    text
 }
 
 impl Default for Terminal {
@@ -1124,6 +1182,7 @@ impl State {
     /// `screen_set_size`, rewrapping left for the history's part).
     fn screen_set_size(&mut self, which: usize) {
         let row_count = self.row_count;
+        let clusters = &mut self.clusters;
         let screen = screen::screen_at_mut(&mut self.screens, which);
         let saved_row = screen.saved.cursor.row + screen.insert_delta;
         let ring_next = row_number(screen.ring.next());
@@ -1146,7 +1205,7 @@ impl State {
             if drop > 0 {
                 let new_next = screen.insert_delta + row_count - drop;
                 let kept = new_next - row_number(screen.ring.delta());
-                screen.ring.shrink(screen::ring_row(kept));
+                screen.ring.shrink(screen::ring_row(kept), clusters);
             }
         }
         if row_number(screen.ring.length()) <= row_count {
@@ -1170,7 +1229,9 @@ impl State {
             self.scrolling_region = ScrollingRegion::new(columns, rows);
             self.modes_private.set(PrivateMode::DecOrigin, false);
             for screen in &mut self.screens {
-                screen.ring.set_visible_rows(rows.unsigned_abs());
+                screen
+                    .ring
+                    .set_visible_rows(rows.unsigned_abs(), &mut self.clusters);
             }
             self.screen_set_size(NORMAL);
             if self.active == ALTERNATE {
@@ -1204,13 +1265,17 @@ impl State {
         // VTE shrinks where the ring's next row is past `next`, that is
         // where it holds more than `next - low` rows; elsewhere a shrink to
         // `next - low` rows drops none.
-        normal.ring.shrink(screen::ring_row(next - low));
+        normal
+            .ring
+            .shrink(screen::ring_row(next - low), &mut self.clusters);
         let alternate = &mut self.screens[ALTERNATE];
         alternate.ring.resize(row_count.unsigned_abs());
         alternate.insert_delta = row_number(alternate.ring.delta());
         // Resized to the rows, the ring holds no row past the screen's
         // bottom: VTE's shrink to the rows drops none.
-        alternate.ring.shrink(row_count.unsigned_abs());
+        alternate
+            .ring
+            .shrink(row_count.unsigned_abs(), &mut self.clusters);
         self.invalidate_all();
         self.changes.contents = true;
     }

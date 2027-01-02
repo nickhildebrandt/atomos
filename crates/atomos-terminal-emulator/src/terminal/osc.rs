@@ -32,15 +32,8 @@ use crate::cell::{
 };
 use crate::colour::{OscColourIndex, OscColourSequence, Rgb};
 use crate::parser::{OperatingSystemCommand, Reply, Sequence, Token, Tokeniser};
+use crate::ring::{HYPERLINK_ID_LENGTH_MAX, HYPERLINK_URI_LENGTH_MAX};
 use crate::termprops::{self, Change, Id, Kind, MAX_STRING_CHARACTERS, Registry, Value};
-
-/// The longest URI of a hyperlink, in bytes (VTE's
-/// `VTE_HYPERLINK_URI_LENGTH_MAX`, the length Internet Explorer took).
-const HYPERLINK_URI_LENGTH_MAX: usize = 2083;
-
-/// The longest id of a hyperlink, in bytes (VTE's
-/// `VTE_HYPERLINK_ID_LENGTH_MAX`).
-const HYPERLINK_ID_LENGTH_MAX: usize = 250;
 
 /// The longest title OSC 0 and 2 set, in bytes; a longer one resets the
 /// title (VTE's `TermpropInfo::k_max_string_len`, compared with the

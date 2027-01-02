@@ -273,6 +273,22 @@ impl Attributes {
         }
     };
 
+    /// The attributes of the packed flags `bits` and the colour triple
+    /// `colours`, with no hyperlink: what a ring's history keeps of a cell
+    /// (VTE's `VteStreamCellAttr`, which `_attrcpy` copies to and from).
+    /// No fragment: the history keeps the head of a wide character alone,
+    /// so a fragment bit is taken for none.
+    pub(crate) const fn from_stored(bits: u32, colours: u64) -> Self {
+        let mut attributes = Self {
+            bits: bits & !FRAGMENT_MASK,
+            colours_low: 0,
+            colours_high: 0,
+            hyperlink: 0,
+        };
+        attributes.set_colours(colours);
+        attributes
+    }
+
     /// The packed flags.
     #[must_use]
     pub const fn bits(&self) -> u32 {

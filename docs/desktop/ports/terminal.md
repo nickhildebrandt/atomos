@@ -14,9 +14,11 @@ that holds its sessions are free of GLib and the toolkit as far as that
 makes sense (D-20261224-1340, whose first half, the window on GTK, decision
 [0393](../../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
 overtakes). The study rustterminal planned it. This page covers its first
-part, roadmap row M22.722 (the block termemulator1); its requirements are
-the specification's [terminal page](../../specification/terminal.md),
-REQ-TERMINAL-1 to REQ-TERMINAL-8.
+part, roadmap row M22.722 (the block termemulator1), and of its second
+part the history, the rows that leave the screen frozen into VTE's streams
+and read back (the block termfreeze); its requirements are the
+specification's [terminal page](../../specification/terminal.md),
+REQ-TERMINAL-1 to REQ-TERMINAL-8 and REQ-TERMINAL-18.
 
 The crate's `ATTRIBUTION.md` names each of VTE's files the crate follows,
 file by file, each unit of VTE's `src/` it did not take and why, VTE's
@@ -42,7 +44,8 @@ of what was planned.
 | `src/cell.hh`, `src/attr.hh`, `src/color-triple.hh` | `cell` | a cell and its attributes, in VTE's 20 bytes |
 | `src/vteunistr.cc` | `cluster` | a cell's characters after its first |
 | `src/vterowdata.cc`, `src/vterowdata.hh` | `row` | a row of cells |
-| `src/ring.cc`, `src/ring.hh` | `ring` | the writable rows of a screen and the hyperlinks' pool |
+| `src/ring.cc`, `src/ring.hh` | `ring` | the rows of a screen, writable or frozen into its history's streams, and the hyperlinks' pool |
+| `src/vtestream-file.h`, `src/vtestream-base.h`, `src/vtestream.h` | `stream` | the history's streams, in blocks kept in memory |
 | `src/tabstops.hh` | `tabstops` | the tab stops |
 | `src/utf8.cc`, `src/utf8.hh` | `utf8` | the UTF-8 decoder |
 | `src/color.hh`, `src/osc-colors.cc`, `src/osc-colors.hh`, `src/vtetypes.cc` | `colour` | the colours control functions set and report |
@@ -118,7 +121,20 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   (REQ-TERMINAL-2, REQ-TERMINAL-4);
 - the generated tables held to their sources byte for byte
   (REQ-TERMINAL-5, `atomos_conformance::terminal_tables`);
-- six fuzz targets in `fuzz/targets/`, each with its seeds in
+- the history (REQ-TERMINAL-18): each attribute, colour, character kind,
+  hyperlink, wrap and bidirectional flag frozen and read back, as read
+  and as thawed to be written (`src/ring.rs`); a row's bytes in the
+  streams as VTE's `freeze_row` writes them, followed by hand; properties
+  that any row frozen reads back as written, and that a ring's rows read
+  the same frozen or writable, the oracle a ring large enough to keep
+  every row writable under the same appending, writing, inserting,
+  removing, shrinking, resizing and dropping of its history; a history no
+  freezing wrote read as no row, each way it can fail; the stream held to
+  VTE's `test_stream`, assertion by assertion (`src/stream.rs`); and, the
+  whole terminal, rows far above the screen read back with their text,
+  attributes and hyperlinks, the history's bound, and a property that any
+  lines written read back from the history (`tests/history.rs`);
+- seven fuzz targets in `fuzz/targets/`, each with its seeds in
   `fuzz/corpus/<target>/`:
   - `drive_terminal_parser`: the parser, against the sequence builder
     (REQ-TERMINAL-1, REQ-TERMINAL-2);
@@ -139,6 +155,9 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
     (REQ-TERMINAL-2, REQ-TERMINAL-4);
   - `read_terminal_property`: the terminal properties of OSC 666
     (REQ-TERMINAL-2, REQ-TERMINAL-4);
+  - `read_terminal_history`: a history read back from any bytes, its
+    rows read and thawed, each a row or none, bounded by the bytes
+    (REQ-TERMINAL-2, REQ-TERMINAL-18);
 - the parser held to VTE's own (D-20261224-1340; the study rustterminal,
   section 6): the oracle tests of `tests/parser.rs`, module `parser_cat`,
   build VTE 0.80.1's developers' program `parser-cat` from VTE's own files
@@ -186,7 +205,7 @@ One row a departure.
 |---|---|---|---|---|
 | 1 | The licence | LGPL-3.0-or-later | GPL-3.0-or-later; VTE's code conveyed under the GPL with none of the LGPL's additional permissions, as the LGPL's section 2(b) and the GPL's section 7 allow (`ATTRIBUTION.md`, "Licence") | CONTRIBUTING §11, "The atomos Desktop's licence boundary": a port of GNOME is GPL-3.0-or-later, the `deps` stage refuses a member licensed anything but Apache-2.0 or GPL-3.0-or-later, and `LICENSES/` holds no text of the LGPL, version 3. The brief asked for LGPL-3.0-or-later; the coordinator's ruling of 2026-12-28 takes GPL-3.0-or-later and amends the brief. What links the emulator is conveyed under the GPL: in this block the fuzz targets' package alone (`Apache-2.0 AND GPL-3.0-or-later`), and once built the terminal's daemon and its view, programs of the Console. The `deps` stage computes each program that links it as conveyed under the GPL and refuses one that does not declare so (licence rule 3 of `atomos_ci::deps::licences`); a library under Apache-2.0 may link it, its own files staying Apache-2.0, as the owner's D-20261224-1329-2 decided (decision 0103, amendment of 2026-12-24). |
 | 2 | The colour reader | `color-parser.cc`, with code VTE copied from GTK and from Pango (Tk) | translated from `color-parser.cc` (`colour::parse`) | conveyed under the GPL, VTE's reader can be taken as it is, and gives VTE's colours for every text. The brief asked for one written new. |
-| 3 | The rows a screen keeps | the ring's writable rows, and the history beyond them in a compressed, encrypted stream (`ring.cc`, `vtestream.cc`) | the writable rows alone; a row leaving them is counted and dropped | the scrollback's store is the second part of the port (termemulator2, block B3) |
+| 3 | The rows a screen keeps | the ring's writable rows, and the history beyond them in three streams in an unlinked temporary file, each block compressed with LZ4 and encrypted with AES-256-GCM (`ring.cc`, `vtestream-file.h`); a ring of the alternate screen has no streams | the writable rows, and the history in VTE's three streams, their blocks kept in the memory of the process that holds the emulator, neither compressed nor encrypted; a row's record and an attribute change written in a fixed byte order, little-endian; every ring has its streams, the alternate screen's rows never leaving its writable part | nothing goes to disk, and a key in the same memory would protect nothing: no other process reads the daemon's memory (the study rustterminal, section 3.4); the blocks' compression and their bound in bytes are the rest of the port's second part |
 | 4 | Finding a hyperlink's index, and collecting the pool | a linear search over the pool (`Ring::get_hyperlink_idx_no_update_current`, `ring.cc:203`), and a sweep of every writable cell at each OSC 8, two before a new hyperlink (`hyperlink_gc`) | a hash map for a known hyperlink, the free indices kept lowest first, and the pool collected once the hyperlinks given since the last collection reach the cells that collection swept, or on VTE's period | time bounded per byte (REQ-TERMINAL-2): an OSC 8 that ends a hyperlink sweeps nothing, and a sweep costs at most a cell for each new hyperlink read since the last one; a new hyperlink takes the lowest free index, as in VTE, but an index is freed at the next collection rather than at once, and a full pool refuses a new hyperlink until then |
 | 5 | A resize | the rows rewrapped to the new width (`Ring::rewrap`, `ring.cc:1182`) | no rewrap | the reflow is the second part of the port (B3) |
 | 6 | A hyperlink's text no longer used | wiped, its bytes overwritten (`Ring::hyperlink_gc`, `ring.cc:161`) | cleared and dropped | the daemon's process is not dumpable, so no other process reads its memory (the study rustterminal); the wipe would guard nothing more |
@@ -251,12 +270,20 @@ those.
 | 39 | The builder's escape introducer | writes 0xC2 0x1B for a C1 written as C0 (a defect) | ESC | a defect of VTE's fixed |
 | 40 | The first graphic character after a control | `GRAPHIC`'s `insert_char`, then the run | joins the run of single-width characters when it is one | the same cells; one row lookup a run (REQ-TERMINAL-7) |
 | 41 | Checks no input reaches | kept: a row looked up just after it was made, an empty destination of DECCRA, a ring filled up to a place past its end, an index of a screen or a charset other than 0 and 1 | left out, or folded into the line before, each saying why | no line kept that no test can run (CONTRIBUTING.md's coverage rule); the same answer for every input |
+| 42 | The last attributes' hyperlink, read back when a frozen row is thawed to be written | found by `get_hyperlink_idx`, which makes it the current hyperlink and releases the one being written (`ring.cc:547`) | found without making it the current one (`get_hyperlink_idx_no_update_current`) | the hyperlink a program is writing stays held: with VTE's, a collection may free it while new cells are still written with its index, which another hyperlink then takes, so that a cell would name another's link |
+| 43 | A history no freezing wrote | asserted: a read partly held, a hyperlink longer than its bound, a truncation or an advance past a stream's ends abort the process | a row its streams cannot give back reads as none, and thawed to be written it is what could be read of it, taken off the streams; a move past a stream's ends is kept to them; a fragment bit, which VTE never writes, is taken for none | no input panics (REQ-TERMINAL-2); the fuzz target `read_terminal_history` reads any bytes as a history |
+| 44 | A hyperlink of a frozen row asked for | given an index of the pool, and hovered if asked (`Ring::get_hyperlink_at_position`, `ring.cc:692`) | its `id;uri` alone (`Ring::hyperlink_at`); the hovered index is set by `Ring::set_hyperlink_hover` | a question takes nothing of the pool; which hyperlink is hovered is the view's to say |
+| 46 | A screen made taller over the history | its rows stay frozen; `find_row_data` thaws each to be read as it is asked for, into the one row cached (`Ring::index`) | the ring thaws the rows the screen takes in, and the row above them, when it is told of more visible rows (`Ring::set_visible_rows`) | the emulator reads the screen's rows without changing the ring, as the writable rows: a screenful and one row stay writable, as VTE keeps them on every row it appends |
+| 47 | A bound lowered within the history | the dropped rows' bytes stay in the streams until the tails next advance, at most 255 rows later (`Ring::resize`, `discard_one_row`) | the streams let go of them at once (`Ring::resize`) | a holder lowers the bound to free memory: an idle terminal would keep every dropped row's text in the daemon's memory |
 
 ## 10. Not in this block
 
-The second part of the port (termemulator2, block B3): the scrollback's
-store, the reflow of rows on a resize, bidirectional text (`bidi.cc`,
-`ringview.cc`), selection and search (`regex.cc`).
+The rest of the port's second part (block B3): the compression of the
+history's blocks and their bound in bytes, the reflow of rows on a resize
+(`Ring::rewrap`), bidirectional text (`bidi.cc`, `ringview.cc`), selection
+and search (`regex.cc`) with the writing out of the rows' text
+(`Ring::write_contents`, which reads the history whole as they do), and the
+table of OSC 133's commands.
 
 The comparison with VTE has its open parts too (roadmap M22.731, M22.736):
 
@@ -290,6 +317,9 @@ D-20261224-1333 (adapted: faster, more stable, safer).
   not a round bounded by time alone (REQ-TERMINAL-2).
 - **F3** -- Every sequence parsed and dispatched, the no-ops included,
   so that the fuzz target and the tests reach them (departure 8).
+- **F4** -- The hyperlink a program is writing stays held when a frozen
+  row is thawed to be written, so that no cell written after names
+  another's link (departure 42).
 - **D1** -- Mode 2026, synchronised output (departure 9).
 - **D2** -- Mode 2027, grapheme clustering (departure 10).
 - **D3** -- The kitty keyboard protocol's flags (departure 11).
