@@ -8,8 +8,8 @@
 //! from the PDU's format as `wpa_supplicant` writes it -- the octets of
 //! `wpa_supplicant` 2.10's EAPOL-Start and Response/Identity as it sends
 //! them (`eapol_version=1`, its default), laid out by hand from that
-//! format -- not from IEEE 802.1X-2020's text, which was not read
-//! (decision 0433).
+//! format, which IEEE 802.1X-2020's clauses 11.3 to 11.5 lay out alike
+//! (read since: decision 0433's note of 2027-01-01).
 
 use atomos_port_access::eapol::{self, Error, Kind, PAE_GROUP, Pdu, Station, VERSION};
 use proptest::prelude::*;
