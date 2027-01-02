@@ -570,7 +570,7 @@ mod tests {
         for (request, says) in [
             (
                 Request::SignBootStart {
-                    kept: Vec::new(),
+                    name: Vec::new(),
                     start: BootStart {
                         boot: [0; 16],
                         count: 1,

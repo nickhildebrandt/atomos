@@ -100,9 +100,10 @@ const STAMPED: &str = "signer-stamps";
 /// The unit that measures `sysinit` into PCR 11: the moment's end.
 const MEASURED: &str = "systemd-pcrphase-sysinit.service";
 
-/// Where the installation's stand-in keeps the anchor key it was handed,
-/// for the late caller.
-const KEPT_KEY: &str = "/run/atomos-test-signer/kept";
+/// Where the installation's stand-in keeps the name of the anchor key it
+/// had made, for the late caller: no key, which the TPM makes again from
+/// its template at each use.
+const ANCHOR_NAME: &str = "/run/atomos-test-signer/anchor-name";
 
 /// Where it keeps the attestation key it was handed, for the attester.
 const KEPT_ATTESTING: &str = "/run/atomos-test-signer/attesting";
@@ -230,7 +231,8 @@ fn the_anchor_key_signs_the_boot_s_start_in_the_moment() {
 
 /// Verifies: REQ-TPM-16. Technique: scenario. Oracle: specification.
 ///
-/// Once the moment has ended, the same key checked, and a boot's start
+/// Once the moment has ended, the same key checked by its name -- made
+/// again from its template, nothing of it kept --, and a boot's start
 /// refused for the moment's sake -- not for the caller's or the boot's --:
 /// the late caller began, by PID 1's stamps, after `sysinit` was measured
 /// ([`moment_stamps`]).
@@ -598,11 +600,12 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
 /// `fixedTPM` and `fixedParent` may be duplicated out of the TPM; Part 2
 /// §8.3.2). The brief's claim `signer:key-not-exported` and its breaker.
 ///
-/// On the booted machine's TPM: the anchor key and the attestation key the
-/// signer made each keep `fixedTPM` and `fixedParent`; and of two keys
-/// `tpm2_create` made outside the signer to the brake log's checkpoint key's
-/// template, the one made without them -- able to leave the TPM -- is
-/// refused at load, naming its attributes, and the one made to it signs.
+/// On the booted machine's TPM: the anchor key the signer made from its
+/// template and the attestation key it made each keep `fixedTPM` and
+/// `fixedParent`; and of two keys `tpm2_create` made outside the signer to
+/// the brake log's checkpoint key's template, the one made without them --
+/// able to leave the TPM -- is refused at load, naming its attributes, and
+/// the one made to it signs.
 #[test]
 fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load() {
     use atomos_attestation::public::Public;
@@ -906,7 +909,7 @@ fn callers() -> [(&'static str, String, &'static str); 7] {
                 ),
                 "RuntimeDirectory=atomos-test-signer\nRuntimeDirectoryPreserve=yes\n",
                 &[
-                    asked(&format!("early {KEPT_KEY}")),
+                    asked(&format!("early {ANCHOR_NAME}")),
                     asked(&format!("attesting {KEPT_ATTESTING}")),
                 ],
             ),
@@ -922,7 +925,7 @@ fn callers() -> [(&'static str, String, &'static str); 7] {
                      systemd-pcrphase-sysinit.service\n"
                 ),
                 "",
-                &[asked(&format!("late {KEPT_KEY}"))],
+                &[asked(&format!("late {ANCHOR_NAME}"))],
             ),
             "multi-user.target",
         ),
@@ -1082,9 +1085,9 @@ fn each_caller_s_unit_starts_the_daemon_as_held_for_its_tree() {
     assert_eq!(
         started,
         [
-            vec!["ask-signer", "early", KEPT_KEY],
+            vec!["ask-signer", "early", ANCHOR_NAME],
             vec!["ask-signer", "attesting", KEPT_ATTESTING],
-            vec!["ask-signer", "late", KEPT_KEY],
+            vec!["ask-signer", "late", ANCHOR_NAME],
             vec!["ask-signer", "stranger"],
             vec!["ask-signer", "attest", KEPT_ATTESTING],
             vec!["ask-signer", "exporter", EXPORTED],
