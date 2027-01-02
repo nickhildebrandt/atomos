@@ -58,6 +58,7 @@ use common::logind::{
 };
 use common::named;
 use common::screen::headless;
+use common::session_loop::SessionLoop;
 use common::world::{
     Feedback, Window, World, background, covers, cursor_drawn, last_configure, near,
 };
@@ -1217,13 +1218,12 @@ fn a_screen_whose_source_the_loop_refuses_is_a_loop_error() {
 #[test]
 fn what_the_socket_brings_is_served_or_said() {
     let mut session = Session::new(headless(), us(), None).expect("a session");
-    // A stream the display cannot watch: a regular file, which epoll
-    // refuses.
+    let mut session_loop = SessionLoop::new(&mut session);
+    // A stream the loop cannot watch: a regular file, which epoll refuses.
     let file = OwnedFd::from(File::open("/proc/self/stat").expect("a file"));
-    session.accept(Accepted::Client {
-        stream: UnixStream::from(file),
-        process: None,
-    });
+    let stream = UnixStream::from(file);
+    let caller = atomos_peer::Caller::of(&stream);
+    session.accept(Accepted::Client { stream, caller });
     session.accept(Accepted::Refused {
         pause: Duration::from_millis(10),
         said: None,
@@ -1247,13 +1247,14 @@ fn what_the_socket_brings_is_served_or_said() {
         String::from("shut"),
     )));
     let (client, server) = UnixStream::pair().expect("a socket pair");
+    let caller = atomos_peer::Caller::of(&server);
     session.accept(Accepted::Client {
         stream: server,
-        process: None,
+        caller,
     });
     let said = named(session.take_said());
     // The file's peer cannot be told by the kernel: it is judged a public
-    // client, and said so, before the display refuses to watch it; then
+    // client, and said so, before the loop refuses to watch it; then
     // the socket's refusal, its accepting again and its end, as the socket
     // said them, with the catalogue's messages the socket's loop named.
     let messages: Vec<(Priority, &str)> = said
@@ -1279,9 +1280,7 @@ fn what_the_socket_brings_is_served_or_said() {
     let mut queue = connection.new_event_queue::<Synced>();
     let _sync = connection.display().sync(&queue.handle(), ());
     connection.flush().expect("sent");
-    session
-        .dispatch_clients(now_us().expect("the clock"))
-        .expect("the client read");
+    session_loop.dispatched(&mut session, now_us().expect("the clock"));
     session.flush();
     let mut synced = Synced(false);
     queue.blocking_dispatch(&mut synced).expect("answered");
@@ -1298,9 +1297,10 @@ fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
     for _ in 0..quota::CONNECTIONS_PER_PROCESS + 2 {
         let (client, server) = UnixStream::pair().expect("a socket pair");
         kept.push(client);
+        let caller = atomos_peer::Caller::of(&server);
         session.accept(Accepted::Client {
             stream: server,
-            process: None,
+            caller,
         });
     }
     let said = named(session.take_said());

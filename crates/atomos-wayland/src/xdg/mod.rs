@@ -896,7 +896,7 @@ mod tests {
 
     #[test]
     fn a_handle_whose_role_state_is_of_another_role_answers_nothing() {
-        let display = Display::<()>::new(crate::quota::IDS).expect("a display");
+        let display = Display::<()>::new(crate::quota::IDS);
         let handle = display.handle();
         let surface = WlSurface::from_id(&handle, ObjectId::null()).expect("an inert object");
         let serials = Arc::new(SerialCounter::new());

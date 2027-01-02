@@ -686,10 +686,7 @@ fn a_key_held_before_the_question_shows_never_reaches_it() {
     });
     // Mapped, its first frame not yet drawn: a key pressed now is before it.
     let now = now_us().expect("the clock");
-    world
-        .session
-        .dispatch_clients(now)
-        .expect("the clients read");
+    world.dispatch_once(now);
     assert!(world.session.desktop().is_prompting());
     assert!(world.session.desktop().awaits_prompt_frame().is_some());
     world.session.input(
@@ -1266,6 +1263,9 @@ fn the_focused_application_is_told_by_its_process_s_pidfd() {
         Some(&Value::Bool(false))
     );
     assert!(descriptors.is_empty());
+    // The window's client connected by a process of the test's own, which
+    // the kernel names as the session accepts the connection.
+    let held = world.as_held();
     let _app = world.shown(40, 30, RED);
     let (presence, descriptors) = daemon.next_of(&mut world, "Presence");
     assert_eq!(presence.parameters.get("focused"), Some(&Value::Bool(true)));
@@ -1278,7 +1278,7 @@ fn the_focused_application_is_told_by_its_process_s_pidfd() {
     .expect("the pidfd's information");
     assert!(
         info.lines()
-            .any(|line| line == format!("Pid:\t{}", std::process::id())),
+            .any(|line| line == format!("Pid:\t{}", held.id())),
         "{info}"
     );
     // Told once a change: nothing more comes while nothing changes.
@@ -1535,4 +1535,11 @@ proptest! {
             .collect();
         prop_assert_eq!(told, refused);
     }
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

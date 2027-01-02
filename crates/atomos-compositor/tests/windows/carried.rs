@@ -414,10 +414,7 @@ impl Driven {
     fn exchange(&mut self, world: &mut World<Planed>, client: Option<&Window>) {
         let now = world.now_us();
         world.connection.flush().expect("the requests sent");
-        world
-            .session
-            .dispatch_clients(now)
-            .expect("the clients read");
+        world.dispatch_once(now);
         if let Some(guard) = world.connection.prepare_read() {
             // Nothing to read is not an error here.
             let _read = guard.read();
@@ -437,10 +434,7 @@ impl Driven {
             let _frame = window.surface.frame(&world.handle(), ());
             window.surface.commit();
             world.connection.flush().expect("the callback asked");
-            world
-                .session
-                .dispatch_clients(now)
-                .expect("the clients read");
+            world.dispatch_once(now);
             return;
         }
         self.drawn += 1;
@@ -451,10 +445,7 @@ impl Driven {
         let _frame = window.surface.frame(&world.handle(), ());
         window.surface.commit();
         world.connection.flush().expect("the frame sent");
-        world
-            .session
-            .dispatch_clients(now)
-            .expect("the clients read");
+        world.dispatch_once(now);
     }
 }
 

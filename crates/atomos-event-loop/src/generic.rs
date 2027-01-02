@@ -4,7 +4,8 @@
 //! writing or both, or a hang-up alone, level-triggered, a pause that
 //! leaves the epoll set rather than registering with no interest, the
 //! holder's end that changes the interest at once (atomos-reactor's former
-//! `Duplex`), and a loop woken alone among the loops that wait on one file.
+//! `Duplex`), a loop woken alone among the loops that wait on one file, and
+//! a descriptor told by its edges.
 //!
 //! A descriptor as a source: its readiness handed to the callback.
 
@@ -16,17 +17,19 @@ use std::rc::Rc;
 use atomos_syscall::event::epoll;
 use atomos_syscall_process::Errno;
 
+use crate::poll::Mode;
 use crate::token::{Token, TokenFactory};
 use crate::{Error, EventSource, Interest, Poll, PostAction, Readiness};
 
 /// A descriptor waited for until it is ready for what its [`Interest`]
 /// says -- something to read, unless it is told otherwise --,
-/// level-triggered: the callback is handed what it is ready for, a
-/// [`Readiness`], at every dispatch while it is, or while it hung up or
-/// failed, and reads or writes it from where it holds it. The callback
-/// fails with `E`, the source's error, which the loop's dispatch returns.
-/// It is the one kind of source a descriptor is (decision 0149, as amended
-/// 2026-12-26): a listening socket, a connection, a pipe.
+/// level-triggered unless it is told by its edges ([`Generic::edge`]): the
+/// callback is handed what it is ready for, a [`Readiness`], at every
+/// dispatch while it is, or while it hung up or failed, and reads or
+/// writes it from where it holds it. The callback fails with `E`, the
+/// source's error, which the loop's dispatch returns. It is the one kind
+/// of source a descriptor is (decision 0149, as amended 2026-12-26): a
+/// listening socket, a connection, a pipe.
 ///
 /// What it waits for is a descriptor open as long as the source: `F` holds
 /// one, which I/O safety keeps open until `F` is dropped, so a closed
@@ -74,8 +77,9 @@ struct Watched {
     /// What it is watched for: something to read, room to write, both,
     /// or neither -- its hang-up alone.
     interest: Cell<Interest>,
-    /// Whether it is woken alone among the loops that wait on its file.
-    exclusive: Cell<bool>,
+    /// Whether it is woken alone among the loops that wait on its file,
+    /// and whether it is told by its edges.
+    mode: Cell<Mode>,
     /// The loop it is registered with, while it is.
     registration: RefCell<Option<Registration>>,
 }
@@ -99,17 +103,17 @@ impl Watched {
             && interest != self.interest.get()
         {
             let (epoll, token) = (Rc::clone(&registration.epoll), registration.token);
-            if self.exclusive.get() {
+            let mode = self.mode.get();
+            let watched = Poll::watched(token, interest, mode);
+            if mode.exclusive {
                 // An exclusive watch is never changed, only made anew
                 // (epoll_ctl(2): `EINVAL`): out of the set until it is.
                 epoll::delete(&epoll, file).map_err(Error::kernel("epoll_ctl"))?;
                 registration.in_set = false;
-                let watched = Poll::watched_alone(token, interest);
                 epoll::add(&epoll, file, watched).map_err(Error::kernel("epoll_ctl"))?;
                 registration.in_set = true;
             } else {
-                epoll::modify(&epoll, file, Poll::watched(token, interest))
-                    .map_err(Error::kernel("epoll_ctl"))?;
+                epoll::modify(&epoll, file, watched).map_err(Error::kernel("epoll_ctl"))?;
             }
         }
         self.interest.set(interest);
@@ -156,7 +160,7 @@ impl<F: AsFd, E> Generic<F, E> {
             paused: false,
             watched: Rc::new(Watched {
                 interest: Cell::new(interest),
-                exclusive: Cell::new(false),
+                mode: Cell::new(Mode::default()),
                 registration: RefCell::new(None),
             }),
             error: PhantomData,
@@ -176,7 +180,25 @@ impl<F: AsFd, E> Generic<F, E> {
     /// in the kernel's set, only made anew.
     #[must_use]
     pub fn exclusive(self) -> Self {
-        self.watched.exclusive.set(true);
+        self.watched.mode.set(Mode {
+            exclusive: true,
+            ..self.watched.mode.get()
+        });
+        self
+    }
+
+    /// Told by its edges, from its next registration on: once each time it
+    /// becomes ready for its interest, rather than at every dispatch while
+    /// it is (`EPOLLET`) -- a connection watched for its peer's reading,
+    /// whose room to write the kernel tells anew each time the peer reads,
+    /// however much room it had before. What it is ready for and was told
+    /// is not told again until it becomes ready anew.
+    #[must_use]
+    pub fn edge(self) -> Self {
+        self.watched.mode.set(Mode {
+            edge: true,
+            ..self.watched.mode.get()
+        });
         self
     }
 
@@ -210,17 +232,17 @@ impl<F: AsFd, E> Generic<F, E> {
     /// says -- `in_set` where it is in the set now.
     fn place(&self, poll: &Poll, token: Token, in_set: bool) -> Result<(), Errno> {
         let interest = self.watched.interest.get();
-        match (in_set, self.paused, self.watched.exclusive.get()) {
-            (true, false, false) => poll.modify(&self.file, token, interest),
+        let mode = self.watched.mode.get();
+        match (in_set, self.paused, mode.exclusive) {
+            (true, false, false) => poll.modify(&self.file, token, interest, mode),
             (true, false, true) => {
                 // Out of the set until its exclusive watch is made anew.
                 poll.delete(&self.file)?;
                 self.watched.left_set();
-                poll.add_exclusive(&self.file, token, interest)
+                poll.add(&self.file, token, interest, mode)
             }
             (true, true, _) => poll.delete(&self.file),
-            (false, false, false) => poll.add(&self.file, token, interest),
-            (false, false, true) => poll.add_exclusive(&self.file, token, interest),
+            (false, false, _) => poll.add(&self.file, token, interest, mode),
             (false, true, _) => Ok(()),
         }
     }
@@ -773,5 +795,67 @@ mod tests {
             .register(&mut poll, &mut tokens(6))
             .expect("registered");
         assert_eq!(recorded(&poll, plain.get_ref()), Some(READS));
+    }
+
+    /// `EPOLLET`, as epoll's record of a watch shows it.
+    const EDGE: u32 = 1 << 31;
+
+    /// `EPOLLOUT`, and `EPOLLERR` and `EPOLLHUP`, which `epoll_ctl(2)`
+    /// adds to every watch: a watch for room to write, as epoll records it.
+    const ROOM: u32 = WRITES | 0x8 | 0x10;
+
+    /// Verifies: REQ-SERVING-1. Technique: state-transition. Oracle:
+    /// specification (epoll(7): an edge-triggered watch is told as its
+    /// file becomes ready; unix(7)'s writer is woken for room as its peer
+    /// reads; `proc(5)`'s fdinfo).
+    ///
+    /// A source told by its edges is told its room once, then not again
+    /// while nothing changes, and once more each time its peer reads what
+    /// it was sent -- as the kernel records it, `EPOLLET` with its
+    /// interest, kept as its holder changes that and beside an exclusive
+    /// watch. One not told so is told at every wait.
+    #[test]
+    fn a_source_told_by_its_edges_is_told_once_each_time_its_peer_reads() {
+        let mut poll = Poll::new().expect("a poll");
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        let mut writer = ours.try_clone().expect("a second descriptor of ours");
+        let ours = Rc::new(OwnedFd::from(ours));
+        let mut source = Readable::with_interest(Rc::clone(&ours), Interest::WRITE).edge();
+        source
+            .register(&mut poll, &mut tokens(1))
+            .expect("registered");
+        assert_eq!(recorded(&poll, &*ours), Some(EDGE | ROOM));
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), WRITABLE)]);
+        assert_eq!(told(&mut poll), []);
+        // Written to, and read by its peer: told again, once.
+        writer.write_all(b"x").expect("written");
+        assert_eq!(told(&mut poll), []);
+        let mut read = [0; 1];
+        assert_eq!(theirs.read(&mut read).expect("read"), 1);
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), WRITABLE)]);
+        assert_eq!(told(&mut poll), []);
+        // Its holder's change keeps its edges; the change itself tells what
+        // it is ready for, once.
+        let holder = source.watching();
+        holder.watch(Interest::BOTH).expect("watched");
+        assert_eq!(recorded(&poll, &*ours), Some(EDGE | READS | WRITES));
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), WRITABLE)]);
+        assert_eq!(told(&mut poll), []);
+        // Exclusive as well: both, as recorded.
+        let (other, _other_writer) = std::io::pipe().expect("a pipe");
+        let other = Rc::new(OwnedFd::from(other));
+        let mut both = Readable::new(Rc::clone(&other)).exclusive().edge();
+        both.register(&mut poll, &mut tokens(2))
+            .expect("registered");
+        assert_eq!(recorded(&poll, &*other), Some(EXCLUSIVE | EDGE | READS));
+        // Level-triggered, the same room is told at every wait.
+        let (plain, _plain_peer) = UnixStream::pair().expect("a pair");
+        let mut plain = Readable::with_interest(plain, Interest::WRITE);
+        plain
+            .register(&mut poll, &mut tokens(3))
+            .expect("registered");
+        for _ in 0..2 {
+            assert_eq!(told(&mut poll), [(Token::first(3, 0), WRITABLE)]);
+        }
     }
 }

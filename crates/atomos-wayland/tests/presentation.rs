@@ -324,8 +324,7 @@ fn feedback_outlives_the_object_that_made_it() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
-        .expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS);
     let state = PresentationState::new::<Server>(&display.handle());
     let info = display
         .handle()
