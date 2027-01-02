@@ -55,7 +55,9 @@ None.
 
 ## Names
 
-None.
+- `fish-shell:crates/widecharwidth/src/widechar_width.rs` `WcLookupTable::new` -> `src/widechar_width.rs` `LOOKUP_TABLE`
+- `fish-shell:crates/widecharwidth/src/widechar_width.rs` `test` -> `src/widechar_width.rs` `tests`
+- `fish-shell:crates/widecharwidth/src/widechar_width.rs` `basics` -> `src/widechar_width.rs` `each_kind_of_character_has_its_width_class`
 
 ## Not taken
 
@@ -64,5 +66,5 @@ None.
 ## Files
 
 - `fish-shell:crates/widecharwidth/LICENSE` -> `LICENSE` -- unchanged, digest `be1a271c6228efd8855c612e2800360c8acd6c02a3c51d2a33c73ef132976704`
-- `fish-shell:crates/widecharwidth/src/lib.rs` -> `src/lib.rs` -- unchanged but for format
-- `fish-shell:crates/widecharwidth/src/widechar_width.rs` -> `src/widechar_width.rs` -- unchanged but for format
+- `fish-shell:crates/widecharwidth/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); the crate-wide allowance of every warning cut and the two lints the generated tables' form trips expected on their module alone, the public items named instead of re-exported by a glob, and a documentation example added: the crate is held to the workspace's lints (§5d rule 23), an item has one public path (§5d rule 11), and a crate's root shows an example its doc tests run (§5d rule 5)
+- `fish-shell:crates/widecharwidth/src/widechar_width.rs` -> `src/widechar_width.rs` -- its items documented, its tables kept as the generator writes them, the lookup table built at compile time into the static `LOOKUP_TABLE` instead of at its first use and its field private, the unused `width_unicode_8_or_earlier` and `width_unicode_9_or_later` cut, and its test named as the sentence it proves, beside a test of the table against the tables and one of the table built while the test runs against the static: every item says what it is (§5d rule 13), a table is built once and never at run time, code no member calls is cut, and tests are named by what they show

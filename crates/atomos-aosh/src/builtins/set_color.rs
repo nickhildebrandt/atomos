@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/set_color.rs`; its colour listing a type
 //! of its own, its assertion and translation cut, its names by atomos's rules
 //! and tests added.
@@ -9,7 +9,7 @@
 //! (`doc_src/cmds/set_color.rst`). Its options are read by `text_face`,
 //! which the Shell's colour variables share.
 
-use atomos_aosh_color::{Color, NAMED_COLOURS};
+use atomos_aosh_colour::{Colour, NAMED_COLOURS};
 use atomos_aosh_widestring::bytes2wcstring;
 
 use super::prelude::*;
@@ -18,8 +18,7 @@ use crate::{
     error_format,
     terminal::Outputter,
     text_face::{
-        ParseError, ParsedArgs, PrintColoursArgs, TextFace, TextStyling,
-        parse_text_face_and_options,
+        self, ParsedArgs, PrintColoursArgs, TextFace, TextStyling, parse_text_face_and_options,
     },
 };
 
@@ -29,8 +28,8 @@ struct ColourList<'names> {
     names: &'names [&'names wstr],
     styled: bool,
     style: TextStyling,
-    background: Option<Color>,
-    underline_colour: Option<Color>,
+    background: Option<Colour>,
+    underline_colour: Option<Colour>,
 }
 
 impl ColourList<'_> {
@@ -38,9 +37,9 @@ impl ColourList<'_> {
     fn write_name(&self, out: &mut Outputter, name: &wstr) {
         if self.styled {
             out.set_text_face(TextFace::new(
-                Color::from_wstr(name).unwrap_or(Color::None),
-                self.background.unwrap_or(Color::None),
-                self.underline_colour.unwrap_or(Color::None),
+                Colour::from_wstr(name).unwrap_or(Colour::None),
+                self.background.unwrap_or(Colour::None),
+                self.underline_colour.unwrap_or(Colour::None),
                 self.style,
             ));
         }
@@ -62,7 +61,7 @@ impl ColourList<'_> {
                 let mut text = bytes2wcstring(line.contents());
                 for alias in NAMED_COLOURS
                     .iter()
-                    .filter(|named| named.alias && named.idx == main.idx)
+                    .filter(|named| named.alias && named.index == main.index)
                 {
                     let mut written = Outputter::new_buffering();
                     self.write_name(&mut written, alias.name);
@@ -106,7 +105,7 @@ pub fn set_color(
         Ok(ParsedArgs::PrintColours(PrintColoursArgs {
             fg_args,
             bg,
-            underline_colour: underline_colour,
+            underline_colour,
             style,
         })) => {
             let list = ColourList {
@@ -135,9 +134,9 @@ pub fn set_color(
     // modes, and so does "set_color reset" (undocumented).
     out.set_text_face_no_magic(
         TextFace::new(
-            specified_face.fg.unwrap_or(Color::None),
-            specified_face.bg.unwrap_or(Color::None),
-            specified_face.underline_colour.unwrap_or(Color::None),
+            specified_face.fg.unwrap_or(Colour::None),
+            specified_face.bg.unwrap_or(Colour::None),
+            specified_face.underline_colour.unwrap_or(Colour::None),
             specified_face.style,
         ),
         specified_face.reset,
@@ -158,25 +157,27 @@ pub fn set_color(
 /// Says why the arguments were refused; a missing argument of
 /// `--background` or `--underline-color` quietly, as a missing colour of
 /// `set_color` itself is.
-fn refuse(parser: &Parser, streams: &mut IoStreams, argv: &[&wstr], error: &ParseError<'_>) {
+fn refuse(parser: &Parser, streams: &mut IoStreams, argv: &[&wstr], error: &text_face::Error<'_>) {
     let message = match *error {
-        ParseError::MissingOptArg => return,
-        ParseError::UnexpectedOptArg(option_index) => {
+        text_face::Error::MissingOptArg => return,
+        text_face::Error::UnexpectedOptArg(option_index) => {
             error_format!(Error::UNEXP_OPT_ARG, argv[option_index]).full_trailer(parser)
         }
-        ParseError::InvalidOptArg(name, value) => {
+        text_face::Error::InvalidOptArg(name, value) => {
             error_format!("%s: invalid option argument: %s", name, value)
         }
-        ParseError::UnknownColour(arg) => error_format!("Unknown color '%s'", arg),
-        ParseError::UnknownUnderlineStyle(arg) => error_format!("invalid underline style: %s", arg),
-        ParseError::UnknownOption(unknown_option_index) => {
+        text_face::Error::UnknownColour(arg) => error_format!("Unknown color '%s'", arg),
+        text_face::Error::UnknownUnderlineStyle(arg) => {
+            error_format!("invalid underline style: %s", arg)
+        }
+        text_face::Error::UnknownOption(unknown_option_index) => {
             error_format!(Error::UNKNOWN_OPT, argv[unknown_option_index]).full_trailer(parser)
         }
-        ParseError::InvalidFgArgCombination => error_format!(
+        text_face::Error::InvalidFgArgCombination => error_format!(
             "%s: option cannot be used with a non-option argument",
             "--foreground"
         ),
-        ParseError::InvalidFgPrintColourCombination => {
+        text_face::Error::InvalidFgPrintColourCombination => {
             error_format!(Error::COMBO_EXCLUSIVE, "--foreground", "--print-colors")
         }
     };

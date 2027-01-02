@@ -1,22 +1,38 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/common/src/lib.rs`; the Apple exception of the
 //! console check cut and the help sections read from the Shell crate's
-//! `share/`.
+//! `share/`, its items documented and named by atomos's rules, its errors'
+//! `Result`s written with both parameters, an unknown escape style a typed
+//! error, its write and read retries parted from their calls for their
+//! tests, its `unwrap`s made constructions that cannot fail, the sorted-table check's comparison a `const fn`, its
+//! scoped values given a `Debug`, and its tests named as the sentences they
+//! prove.
+//!
+//! The Shell's common ground: escaping and unescaping its text in the styles
+//! `string escape` names, the scoped restoring of a value, and the few calls
+//! on the terminal and on descriptors every part of it makes.
+//!
+//! ```
+//! use atomos_aosh_common::{
+//!     EscapeStringStyle, UnescapeStringStyle, escape, escape_string, unescape_string,
+//! };
+//! use atomos_aosh_widestring::L;
+//!
+//! assert_eq!(escape(L!("two words")), "'two words'");
+//! let name = escape_string(L!("a1 b2"), EscapeStringStyle::Var);
+//! assert_eq!(name, "a1_20_b2");
+//! assert_eq!(
+//!     unescape_string(&name, UnescapeStringStyle::Var).as_deref(),
+//!     Some(L!("a1 b2"))
+//! );
+//! ```
 
-use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
-use atomos_aosh_widestring::{
-    ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE, ASCII_MAX, BRACE_BEGIN, BRACE_END, BRACE_SEP,
-    BRACE_SPACE, BYTE_MAX, HOME_DIRECTORY, INTERNAL_SEPARATOR, L, PROCESS_EXPAND_SELF,
-    PROCESS_EXPAND_SELF_STR, SLICE_BEGIN, SLICE_END, UCS2_MAX, VARIABLE_EXPAND,
-    VARIABLE_EXPAND_SINGLE, WExt as _, WString, bytes2wcstring, decode_byte_from_char,
-    fish_reserved_codepoint, wcs2bytes, wstr,
-};
-use libc::{SIG_IGN, SIGTTOU, STDERR_FILENO, STDIN_FILENO, STDOUT_FILENO};
-use nix::unistd;
 use std::{
     cell::{Cell, RefCell},
-    env,
+    cmp, env,
+    ffi::OsStr,
+    fmt,
     io::Read,
     mem,
     ops::{Deref, DerefMut},
@@ -29,20 +45,41 @@ use std::{
         Arc, LazyLock,
         atomic::{AtomicI32, AtomicU32, Ordering},
     },
-    time,
+    time::{self, Duration},
 };
 
+use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
+use atomos_aosh_widestring::{
+    ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE, ASCII_MAX, BRACE_BEGIN, BRACE_END, BRACE_SEP,
+    BRACE_SPACE, BYTE_MAX, HOME_DIRECTORY, INTERNAL_SEPARATOR, L, PROCESS_EXPAND_SELF,
+    PROCESS_EXPAND_SELF_STR, SLICE_BEGIN, SLICE_END, UCS2_MAX, VARIABLE_EXPAND,
+    VARIABLE_EXPAND_SINGLE, WExt as _, WString, bytes2wcstring, decode_byte_from_char,
+    fish_reserved_codepoint, wcs2bytes, wstr,
+};
+use libc::{SIG_IGN, SIGTTOU, STDERR_FILENO, STDIN_FILENO, STDOUT_FILENO};
+use nix::unistd;
+
+/// The process's standard input, borrowed for the calls that take a descriptor.
 pub const STDIN_FD: BorrowedFd = unsafe { BorrowedFd::borrow_raw(STDIN_FILENO) };
+/// The process's standard output, borrowed for the calls that take a descriptor.
 pub const STDOUT_FD: BorrowedFd = unsafe { BorrowedFd::borrow_raw(STDOUT_FILENO) };
+/// The process's standard error, borrowed for the calls that take a descriptor.
 pub const STDERR_FD: BorrowedFd = unsafe { BorrowedFd::borrow_raw(STDERR_FILENO) };
 
+/// The name of this package, as Cargo gives it.
 pub const PACKAGE_NAME: &str = env!("CARGO_PKG_NAME");
 
+/// The ways [`escape_string`] escapes a text, the styles `string escape --style` names.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum EscapeStringStyle {
+    /// For a script: what `eval` reads back as the text, with the options of the flags.
     Script(EscapeFlags),
+    /// For a URL: each byte of the UTF-8 that a URL may not hold written as `%` and its hex.
     Url,
+    /// For a variable's name: each byte that is no ASCII letter or digit written as `_`, its
+    /// hex and `_`, and an underscore doubled.
     Var,
+    /// For a PCRE2 regular expression: each character PCRE2 reserves preceded by a backslash.
     Regex,
 }
 
@@ -52,23 +89,33 @@ impl Default for EscapeStringStyle {
     }
 }
 
+/// A word that names no style of escaping: neither `script`, `var` and `url`, nor, for
+/// escaping alone, `regex`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("Invalid escape style")]
+pub struct UnknownStyle;
+
 impl TryFrom<&wstr> for EscapeStringStyle {
-    type Error = &'static wstr;
+    type Error = UnknownStyle;
     fn try_from(s: &wstr) -> Result<Self, Self::Error> {
-        use EscapeStringStyle::*;
+        use EscapeStringStyle::{Regex, Url, Var};
         match s {
             s if s == "script" => Ok(Self::default()),
             s if s == "var" => Ok(Var),
             s if s == "url" => Ok(Url),
             s if s == "regex" => Ok(Regex),
-            _ => Err(L!("Invalid escape style")),
+            _ => Err(UnknownStyle),
         }
     }
 }
 
 /// Options for the [`escape_string()`] function. These are only applicable when the escape style is
 /// [`EscapeStringStyle::Script`].
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "five options of a script's escape that a caller sets each by its name and in any combination, no states of one machine"
+)]
 pub struct EscapeFlags {
     /// Do not escape special fish syntax characters like the semicolon. Only escape non-printable
     /// characters and backslashes.
@@ -84,10 +131,15 @@ pub struct EscapeFlags {
     pub comma: bool,
 }
 
+/// The ways [`unescape_string`] reads a text back, the inverses of [`EscapeStringStyle`]'s
+/// but `Regex`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UnescapeStringStyle {
+    /// A script's word, quotes and escapes read with the options of the flags.
     Script(UnescapeFlags),
+    /// A URL's `%` and hex of each byte.
     Url,
+    /// A variable's name's `_`, hex and `_` of each byte and its doubled underscores.
     Var,
 }
 
@@ -98,20 +150,24 @@ impl Default for UnescapeStringStyle {
 }
 
 impl TryFrom<&wstr> for UnescapeStringStyle {
-    type Error = &'static wstr;
+    type Error = UnknownStyle;
     fn try_from(s: &wstr) -> Result<Self, Self::Error> {
-        use UnescapeStringStyle::*;
+        use UnescapeStringStyle::{Url, Var};
         match s {
             s if s == "script" => Ok(Self::default()),
             s if s == "var" => Ok(Var),
             s if s == "url" => Ok(Url),
-            _ => Err(L!("Invalid escape style")),
+            _ => Err(UnknownStyle),
         }
     }
 }
 
-/// Options for unescape_string functions.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
+/// Options for the `unescape_string` functions.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four options of a script's unescape that a caller sets each by its name and in any combination, no states of one machine"
+)]
 pub struct UnescapeFlags {
     /// Escape special fish syntax characters like the semicolon.
     pub special: bool,
@@ -122,12 +178,15 @@ pub struct UnescapeFlags {
     /// Begin unescaping inside a double-quoted string.
     pub initial_double_quotes: bool,
 }
+
 /// Replace special characters with backslash escape sequences. Newline is replaced with `\n`, etc.
+#[must_use]
 pub fn escape(s: &wstr) -> WString {
     escape_string(s, EscapeStringStyle::Script(EscapeFlags::default()))
 }
 
 /// Replace special characters with backslash escape sequences. Newline is replaced with `\n`, etc.
+#[must_use]
 pub fn escape_string(s: &wstr, style: EscapeStringStyle) -> WString {
     match style {
         EscapeStringStyle::Script(flags) => escape_string_script(s, flags),
@@ -138,6 +197,10 @@ pub fn escape_string(s: &wstr, style: EscapeStringStyle) -> WString {
 }
 
 /// Escape a string in a fashion suitable for using in fish script.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over the characters, each class an arm of one match that shares the pass's counts of quotes and dollars; fish's own"
+)]
 fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
     let escape_printables = !flags.no_printables;
     let escape_comma = flags.comma;
@@ -167,11 +230,10 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
         if let Some(val) = decode_byte_from_char(c) {
             out += "\\X";
 
-            let nibble1 = val / 16;
-            let nibble2 = val % 16;
-
-            out.push(char::from_digit(nibble1.into(), 16).unwrap());
-            out.push(char::from_digit(nibble2.into(), 16).unwrap());
+            // The byte's two hexadecimal digits, in lowercase.
+            let (high, low) = byte_to_hex(val);
+            out.push(high.to_ascii_lowercase());
+            out.push(low.to_ascii_lowercase());
             need_escape = true;
             need_complex_escape = true;
             continue;
@@ -179,7 +241,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
         match c {
             '\t' => {
                 if symbolic {
-                    out.push('␉');
+                    out.push('\u{2409}'); // the symbol for horizontal tabulation
                 } else {
                     out += L!("\\t");
                 }
@@ -188,7 +250,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
             }
             '\n' => {
                 if symbolic {
-                    out.push('␤');
+                    out.push('\u{2424}'); // the symbol for newline
                 } else {
                     out += L!("\\n");
                 }
@@ -197,7 +259,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
             }
             '\x08' => {
                 if symbolic {
-                    out.push('␈');
+                    out.push('\u{2408}'); // the symbol for backspace
                 } else {
                     out += L!("\\b");
                 }
@@ -206,7 +268,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
             }
             '\r' => {
                 if symbolic {
-                    out.push('␍');
+                    out.push('\u{240D}'); // the symbol for carriage return
                 } else {
                     out += L!("\\r");
                 }
@@ -215,7 +277,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
             }
             '\x1B' => {
                 if symbolic {
-                    out.push('␛');
+                    out.push('\u{241B}'); // the symbol for escape
                 } else {
                     out += L!("\\e");
                 }
@@ -224,7 +286,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
             }
             '\x7F' => {
                 if symbolic {
-                    out.push('␡');
+                    out.push('\u{2421}'); // the symbol for delete
                 } else {
                     out += L!("\\x7f");
                 }
@@ -271,8 +333,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
                     || (c == '?' && no_qmark)
                     || (c == '#'
                         && i.checked_sub(1)
-                            .map(|previ| input.char_at(previ).is_alphanumeric())
-                            .unwrap_or_default());
+                            .is_some_and(|previous| input.char_at(previous).is_alphanumeric()));
                 if !char_is_normal {
                     need_escape = true;
                     if escape_printables {
@@ -286,15 +347,21 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
                 need_escape = true;
                 need_complex_escape = true;
 
+                // Each sum below is a character for every `cval` of this arm, so that no
+                // fallback is ever taken.
                 if symbolic {
-                    out.push(char::from_u32(0x2400 + cval).unwrap());
+                    // Unicode's control pictures, U+2400 to U+2419.
+                    out.push(char::from_u32(0x2400 + cval).unwrap_or(char::REPLACEMENT_CHARACTER));
                     continue;
                 }
 
                 if cval < 27 && cval != 0 {
                     out.push('\\');
                     out.push('c');
-                    out.push(char::from_u32(u32::from(b'a') + cval - 1).unwrap());
+                    out.push(
+                        char::from_u32(u32::from(b'a') + cval - 1)
+                            .unwrap_or(char::REPLACEMENT_CHARACTER),
+                    );
                     continue;
                 }
 
@@ -302,7 +369,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
                 out.push('\\');
                 out.push('x');
                 out.push(if cval > 15 { '1' } else { '0' });
-                out.push(char::from_digit(nibble, 16).unwrap());
+                out.push(char::from_digit(nibble, 16).unwrap_or(char::REPLACEMENT_CHARACTER));
             }
             _ => out.push(c),
         }
@@ -330,8 +397,9 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
 }
 
 /// Attempts to escape the string 'cmd' using the given quote type, as determined by the quote
-/// character. The quote can be a single quote or double quote, or L'\0' to indicate no quoting (and
-/// thus escaping should be with backslashes). Optionally do not escape tildes.
+/// character. The quote can be a single quote or double quote, or `None` to indicate no quoting
+/// (and thus escaping should be with backslashes). Optionally do not escape tildes.
+#[must_use]
 pub fn escape_string_with_quote(
     cmd: &wstr,
     quote: Option<char>,
@@ -401,13 +469,13 @@ fn byte_to_hex(byte: u8) -> (char, char) {
     (HEX[high as usize].into(), HEX[low as usize].into())
 }
 
-/// Escape a string in a fashion suitable for using as a URL. Store the result in out_str.
+/// Escape a string in a fashion suitable for using as a URL.
 fn escape_string_url(input: &wstr) -> WString {
     let narrow = wcs2bytes(input);
     let mut out = WString::new();
     for byte in narrow {
         if (byte & 0x80) == 0 {
-            let c = char::from_u32(u32::from(byte)).unwrap();
+            let c = char::from(byte);
             if c.is_alphanumeric() || b"/.~-_".contains(&byte) {
                 // The above characters don't need to be encoded.
                 out.push(c);
@@ -423,7 +491,7 @@ fn escape_string_url(input: &wstr) -> WString {
     out
 }
 
-/// Escape a string in a fashion suitable for using as a fish var name. Store the result in out_str.
+/// Escape a string in a fashion suitable for using as a fish var name.
 fn escape_string_var(input: &wstr) -> WString {
     let mut prev_was_hex_encoded = false;
     let narrow = wcs2bytes(input);
@@ -460,7 +528,7 @@ fn escape_string_var(input: &wstr) -> WString {
 
 /// Escapes a string for use in a regex string. Not safe for use with `eval` as only
 /// characters reserved by PCRE2 are escaped.
-/// \param in is the raw string to be searched for literally when substituted in a PCRE2 expression.
+/// `input` is the raw string to be searched for literally when substituted in a PCRE2 expression.
 fn escape_string_pcre2(input: &wstr) -> WString {
     let mut out = WString::new();
     out.reserve(input.len() + input.len() / 2);
@@ -489,19 +557,23 @@ fn escape_string_pcre2(input: &wstr) -> WString {
 
 /// Escape a string so that it may be inserted into a double-quoted string.
 /// This permits ownership transfer.
+#[must_use]
 pub fn escape_string_for_double_quotes(input: &wstr) -> WString {
     // We need to escape backslashes, double quotes, and dollars only.
     let mut result = input.to_owned();
-    let mut idx = result.len();
-    while idx > 0 {
-        idx -= 1;
-        if ['\\', '$', '"'].contains(&result.char_at(idx)) {
-            result.insert(idx, '\\');
+    let mut index = result.len();
+    while index > 0 {
+        index -= 1;
+        if ['\\', '$', '"'].contains(&result.char_at(index)) {
+            result.insert(index, '\\');
         }
     }
     result
 }
 
+/// The text `input` stands for, read in `style`, or `None` where it is no valid text of that
+/// style.
+#[must_use]
 pub fn unescape_string(input: &wstr, style: UnescapeStringStyle) -> Option<WString> {
     match style {
         UnescapeStringStyle::Script(flags) => unescape_string_internal(input, flags),
@@ -511,7 +583,18 @@ pub fn unescape_string(input: &wstr, style: UnescapeStringStyle) -> Option<WStri
 }
 
 /// Returns the unescaped version of input, or None on error.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one state machine over the three quoting modes, fish's own, whose arms share the loop's position, braces and result"
+)]
 fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WString> {
+    #[derive(PartialEq)]
+    enum Mode {
+        Unquoted,
+        SingleQuotes,
+        DoubleQuotes,
+    }
+
     let mut result = WString::new();
     result.reserve(input.len());
 
@@ -529,12 +612,6 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
     let mut potential_word_start = None;
 
     let mut errored = false;
-    #[derive(PartialEq)]
-    enum Mode {
-        Unquoted,
-        SingleQuotes,
-        DoubleQuotes,
-    }
     let mut mode = if flags.initial_double_quotes {
         Mode::DoubleQuotes
     } else {
@@ -577,7 +654,7 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                     && unescape_special
                     && input_position == 0
                     && input == PROCESS_EXPAND_SELF_STR =>
-                // Note that this only recognizes %self if the string is literally %self.
+                // Note that this only recognises %self if the string is literally %self.
                 // %self/foo will NOT match this.
                 {
                     to_append_or_none = Some(PROCESS_EXPAND_SELF);
@@ -618,7 +695,7 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                     // We can't parse them properly, but it shouldn't hurt,
                     // so we don't assert here.
                     // See fish-shell issue 4954.
-                    // assert(brace_count > 0 && "imbalanced brackets are a tokenizer error, we
+                    // assert(brace_count > 0 && "imbalanced brackets are a tokeniser error, we
                     // shouldn't be able to get here");
                     brace_count -= 1;
                     to_append_or_none = Some(BRACE_END);
@@ -639,7 +716,7 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                         // Remove all seps inside the current brace pair, so if we have a
                         // surrounding pair we only get seps inside *that*.
                         if !vars_or_seps.is_empty() {
-                            while vars_or_seps.last().map(|i| *i > brace).unwrap_or_default() {
+                            while vars_or_seps.last().is_some_and(|i| *i > brace) {
                                 vars_or_seps.pop();
                             }
                         }
@@ -686,14 +763,14 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                         input_position += 1; // skip over the backslash
                     }
                     '\0' => {
-                        if !allow_incomplete {
-                            errored = true;
-                        } else {
+                        if allow_incomplete {
                             // PCA this line had the following cryptic comment: 'We may ever escape
                             // a NULL character, but still appending a \ in case I am wrong.' Not
                             // sure what it means or the importance of this.
                             input_position += 1; /* Skip over the backslash */
                             to_append_or_none = Some('\\');
+                        } else {
+                            errored = true;
                         }
                     }
                     _ => {
@@ -722,10 +799,10 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                 '\\' => {
                     match input.char_at(input_position + 1) {
                         '\0' => {
-                            if !allow_incomplete {
-                                errored = true;
-                            } else {
+                            if allow_incomplete {
                                 to_append_or_none = Some('\0');
+                            } else {
+                                errored = true;
                             }
                         }
                         '\\' | '$' | '"' => {
@@ -792,7 +869,8 @@ fn unescape_string_url(input: &wstr) -> Option<WString> {
                 let d1 = c1.to_digit(16)?;
                 let c2 = input.char_at(i + 2);
                 let d2 = c2.to_digit(16)?; // also fails if '\0' i.e. premature end
-                result.push((16 * d1 + d2) as u8);
+                // Two hexadecimal digits are a byte: the `?` is never taken.
+                result.push(u8::try_from(16 * d1 + d2).ok()?);
                 i += 2;
             }
         } else {
@@ -829,7 +907,8 @@ fn unescape_string_var(input: &wstr) -> Option<WString> {
                 let d1 = c1.to_digit(16)?;
                 let c2 = input.char_at(i + 2);
                 let d2 = c2.to_digit(16)?; // also fails if '\0' i.e. premature end
-                result.push((16 * d1 + d2) as u8);
+                // Two hexadecimal digits are a byte: the `?` is never taken.
+                result.push(u8::try_from(16 * d1 + d2).ok()?);
                 i += 2;
                 prev_was_hex_encoded = true;
             }
@@ -847,6 +926,14 @@ fn unescape_string_var(input: &wstr) -> Option<WString> {
 
 /// Given a string starting with a backslash, read the escape as if it is unquoted, appending
 /// to result. Return the number of characters consumed, or none on error.
+///
+/// # Panics
+///
+/// Where `input` does not start with a backslash.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match over the escapes the language defines, each an arm, fish's own"
+)]
 pub fn unescape_one(
     input: &wstr,
     result: &mut WString,
@@ -865,7 +952,7 @@ pub fn unescape_one(
     let mut in_pos = 1;
 
     // For multibyte \X sequences.
-    let mut byte_buff: Vec<u8> = vec![];
+    let mut pending_bytes: Vec<u8> = vec![];
 
     loop {
         let c = input.char_at(in_pos);
@@ -916,7 +1003,7 @@ pub fn unescape_one(
 
                 for i in 0..chars {
                     let Some(d) = input.char_at(in_pos).to_digit(base) else {
-                        // If we have no digit, this is a tokenizer error.
+                        // If we have no digit, this is a tokeniser error.
                         if i == 0 {
                             errored = true;
                         }
@@ -930,10 +1017,11 @@ pub fn unescape_one(
                 if !errored && res <= u64::from(max_val) {
                     if byte_literal {
                         // Multibyte encodings necessitate that we keep adjacent byte escapes.
-                        // - `\Xc3\Xb6` is "ö", but only together.
+                        // - `\Xc3\Xb6` is "o" with a diaeresis (U+00F6), but only together.
                         // (this assumes a valid codepoint can't consist of multiple bytes
                         // that are valid on their own, which is true for UTF-8)
-                        byte_buff.push(res.try_into().unwrap());
+                        // `res` is at most `BYTE_MAX`: the fallback is never taken.
+                        pending_bytes.push(u8::try_from(res).unwrap_or(u8::MAX));
                         result_char_or_none = None;
                         if input[in_pos..].starts_with("\\X") || input[in_pos..].starts_with("\\x")
                         {
@@ -941,8 +1029,12 @@ pub fn unescape_one(
                             continue;
                         }
                     } else {
-                        result_char_or_none =
-                            Some(char::from_u32(res.try_into().unwrap()).unwrap_or('\u{FFFD}'));
+                        result_char_or_none = Some(
+                            u32::try_from(res)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .unwrap_or('\u{FFFD}'),
+                        );
                     }
                 } else {
                     errored = true;
@@ -966,8 +1058,10 @@ pub fn unescape_one(
                 // `\c<0x7f>` (lowercase version of `\c_`) is not supported since
                 // `0x7f` a control character to begin with.
                 if (u32::from('@')..0x7f).contains(&sequence_char) {
-                    let ctrl = char::from_u32(sequence_char % 32).unwrap();
-                    result_char_or_none = Some(ctrl);
+                    // A remainder of 32 is a character: the fallback is never taken.
+                    let control =
+                        char::from_u32(sequence_char % 32).unwrap_or(char::REPLACEMENT_CHARACTER);
+                    result_char_or_none = Some(control);
                 } else {
                     errored = true;
                 }
@@ -1012,8 +1106,8 @@ pub fn unescape_one(
             return None;
         }
 
-        if !byte_buff.is_empty() {
-            result.push_utfstr(&bytes2wcstring(&byte_buff));
+        if !pending_bytes.is_empty() {
+            result.push_utfstr(&bytes2wcstring(&pending_bytes));
         }
 
         break;
@@ -1035,24 +1129,31 @@ pub fn unescape_one(
 /// most common operating systems do not use them. The value is cached for the duration of the fish
 /// session. We err on the side of assuming it's not a console session. This approach isn't
 /// bullet-proof and that's OK.
+#[must_use]
 pub fn is_console_session() -> bool {
     // TODO(terminal-workaround)
     static IS_CONSOLE_SESSION: LazyLock<bool> = LazyLock::new(|| {
-        nix::unistd::ttyname(STDIN_FD).is_ok_and(|buf| {
-            // Check if the tty matches /dev/(console|dcons|tty[uv\d])
-            let is_console_tty = match buf.as_os_str().as_bytes() {
-                b"/dev/console" => true,
-                b"/dev/dcons" => true,
-                bytes => bytes
-                    .strip_prefix(b"/dev/tty")
-                    .is_some_and(|rest| matches!(rest.first(), Some(b'u' | b'v' | b'0'..=b'9'))),
-            };
-
-            // and that $TERM is simple, e.g. `xterm` or `vt100`, not `xterm-something` or `sun-color`.
-            is_console_tty && env::var_os("TERM").is_none_or(|t| !t.as_bytes().contains(&b'-'))
+        nix::unistd::ttyname(STDIN_FD).is_ok_and(|path| {
+            is_console(path.as_os_str().as_bytes(), env::var_os("TERM").as_deref())
         })
     });
     *IS_CONSOLE_SESSION
+}
+
+/// Whether the terminal at `tty` with the `TERM` `term` is a console: [`is_console_session`]'s
+/// answer, apart from the standard input and the environment for its tests.
+fn is_console(tty: &[u8], term: Option<&OsStr>) -> bool {
+    // Check if the tty matches /dev/(console|dcons|tty[uv\d])
+    let is_console_tty = match tty {
+        b"/dev/console" | b"/dev/dcons" => true,
+        bytes => bytes
+            .strip_prefix(b"/dev/tty")
+            .is_some_and(|rest| matches!(rest.first(), Some(b'u' | b'v' | b'0'..=b'9'))),
+    };
+
+    // and that $TERM is simple, e.g. `xterm` or `vt100`, not `xterm-something` or
+    // `sun-color`.
+    is_console_tty && term.is_none_or(|t| !t.as_bytes().contains(&b'-'))
 }
 
 /// Exits without invoking destructors (via _exit), useful for code after fork.
@@ -1060,63 +1161,100 @@ pub fn exit_without_destructors(code: libc::c_int) -> ! {
     unsafe { libc::_exit(code) };
 }
 
-// Only pub for `src/common.rs`
+/// The character `read --silent` shows in place of each one typed, as a code point; only pub for
+/// the Shell's `src/common.rs`, which stores it from a `char`.
 pub static OBFUSCATION_READ_CHAR: AtomicU32 = AtomicU32::new(0);
 
+/// The character `read --silent` shows in place of each one typed, [`OBFUSCATION_READ_CHAR`]
+/// read back. A value stored there that is no code point reads as U+FFFD, the replacement
+/// character; the Shell stores only characters.
+#[must_use]
 pub fn get_obfuscation_read_char() -> char {
-    char::from_u32(OBFUSCATION_READ_CHAR.load(Ordering::Relaxed)).unwrap()
+    char::from_u32(OBFUSCATION_READ_CHAR.load(Ordering::Relaxed))
+        .unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
 /// Call read, blocking and repeating on EINTR. Exits on EAGAIN.
 /// Return the number of bytes read, or 0 on EOF, or an error.
-pub fn read_blocked(fd: RawFd, buf: &mut [u8]) -> nix::Result<usize> {
+///
+/// # Errors
+///
+/// The error of `read(2)` but `EINTR`, such as `EAGAIN` or `EBADF`.
+pub fn read_blocked(fd: RawFd, buffer: &mut [u8]) -> Result<usize, nix::Error> {
+    read_retrying(|| nix::unistd::read(unsafe { BorrowedFd::borrow_raw(fd) }, &mut *buffer))
+}
+
+/// What `read` answers, asked again as long as it answers `EINTR`: the
+/// retry of [`read_blocked`], apart from the call so that a test can hand
+/// it the answers a signal would make.
+fn read_retrying(mut read: impl FnMut() -> Result<usize, nix::Error>) -> Result<usize, nix::Error> {
     loop {
-        let res = nix::unistd::read(unsafe { BorrowedFd::borrow_raw(fd) }, buf);
-        if let Err(nix::Error::EINTR) = res {
-            continue;
+        match read() {
+            Err(nix::Error::EINTR) => {}
+            result => return result,
         }
-        return res;
     }
 }
 
+/// Reading that an interruption ends: for a read a signal is meant to stop.
 pub trait ReadExt {
     /// Like [`std::io::Read::read_to_end`], but does not retry on EINTR.
-    fn read_to_end_interruptible(&mut self, buf: &mut Vec<u8>) -> std::io::Result<()>;
+    ///
+    /// # Errors
+    ///
+    /// The error of the read that failed, an interruption among them.
+    fn read_to_end_interruptible(&mut self, buffer: &mut Vec<u8>) -> Result<(), std::io::Error>;
 }
 
 impl<T: Read + ?Sized> ReadExt for T {
-    fn read_to_end_interruptible(&mut self, buf: &mut Vec<u8>) -> std::io::Result<()> {
+    fn read_to_end_interruptible(&mut self, buffer: &mut Vec<u8>) -> Result<(), std::io::Error> {
         let mut chunk = [0_u8; 4096];
         loop {
             match self.read(&mut chunk)? {
                 0 => return Ok(()),
-                n => buf.extend_from_slice(&chunk[..n]),
+                n => buffer.extend_from_slice(&chunk[..n]),
             }
         }
     }
 }
 
 /// A rusty port of the C++ `write_loop()` function from `common.cpp`. This should be deprecated in
-/// favor of native rust read/write methods at some point.
-pub fn write_loop<Fd: AsRawFd>(fd: &Fd, buf: &[u8]) -> nix::Result<()> {
+/// favour of native rust read/write methods at some point.
+///
+/// # Errors
+///
+/// The error of `write(2)` but `EAGAIN` and `EINTR`, which it writes again after, such as
+/// `EBADF` or `EPIPE`.
+pub fn write_loop<Fd: AsRawFd>(fd: &Fd, bytes: &[u8]) -> Result<(), nix::Error> {
     let fd = fd.as_raw_fd();
+    write_all_retrying(bytes, |rest| {
+        unistd::write(unsafe { BorrowedFd::borrow_raw(fd) }, rest)
+    })
+}
+
+/// Hands `write` what of `bytes` is not written yet until all is, asking
+/// again after `EAGAIN` and `EINTR`: the loop of [`write_loop`], apart from
+/// the call so that a test can hand it the answers a full descriptor and a
+/// signal would make.
+fn write_all_retrying(
+    bytes: &[u8],
+    mut write: impl FnMut(&[u8]) -> Result<usize, nix::Error>,
+) -> Result<(), nix::Error> {
     let mut total = 0;
-    while total < buf.len() {
-        match unistd::write(unsafe { BorrowedFd::borrow_raw(fd) }, &buf[total..]) {
-            Ok(written) => {
-                total += written;
-            }
-            Err(err) => {
-                if matches!(err, nix::Error::EAGAIN | nix::Error::EINTR) {
-                    continue;
-                }
-                return Err(err);
-            }
+    while total < bytes.len() {
+        match write(&bytes[total..]) {
+            Ok(written) => total += written,
+            Err(nix::Error::EAGAIN | nix::Error::EINTR) => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(())
 }
 
+/// Whether `section` is a line of the help sections of the Shell's manual
+/// (`share/help_sections`): a `const fn`, so that [`help_section!`] checks it as the build
+/// compiles.
+#[must_use]
 pub const fn help_section_exists(section: &str) -> bool {
     let haystack = include_str!("../../atomos-aosh/share/help_sections");
     let needle = section;
@@ -1146,6 +1284,17 @@ pub const fn help_section_exists(section: &str) -> bool {
     false
 }
 
+/// The name of a section of the Shell's manual, checked to exist as the build compiles: the build
+/// fails on a name that is no section.
+///
+/// A macro, since only a `const` block written at the place of use makes the check happen at
+/// compile time: a `const fn` called where its result is used at run time is evaluated at run
+/// time, so that a wrong name would be found only once the help is asked for.
+///
+/// ```
+/// let section = atomos_aosh_common::help_section!("cmds/set");
+/// assert_eq!(section, "cmds/set");
+/// ```
 #[macro_export]
 macro_rules! help_section {
     ($section:expr) => {{
@@ -1160,14 +1309,23 @@ macro_rules! help_section {
 /// Stored in blocks to reference the file which created the block.
 pub type FilenameRef = Arc<WString>;
 
+/// A point in time: seconds since the Unix epoch.
 pub type Timepoint = f64;
 
-/// Return the number of seconds from the UNIX epoch, with subsecond precision. This function uses
-/// the gettimeofday function and will have the same precision as that function.
+/// Return the number of seconds from the UNIX epoch, negative before it, in whole seconds (fish
+/// 4.10.0's count: its upstream comment's "subsecond precision" is not what it computes).
+#[must_use]
 pub fn timef() -> Timepoint {
-    match time::SystemTime::now().duration_since(time::UNIX_EPOCH) {
-        Ok(difference) => difference.as_secs() as f64,
-        Err(until_epoch) => -(until_epoch.duration().as_secs() as f64),
+    seconds_since_epoch(time::SystemTime::now())
+}
+
+/// The whole seconds from the Unix epoch to `now`, negative before it: [`timef`]'s count, apart
+/// from the clock for its tests.
+fn seconds_since_epoch(now: time::SystemTime) -> Timepoint {
+    // A whole number of seconds as a `Duration`, its `f64` exact up to 2^53 seconds.
+    match now.duration_since(time::UNIX_EPOCH) {
+        Ok(difference) => Duration::from_secs(difference.as_secs()).as_secs_f64(),
+        Err(until_epoch) => -Duration::from_secs(until_epoch.duration().as_secs()).as_secs_f64(),
     }
 }
 
@@ -1181,6 +1339,8 @@ pub fn save_term_foreground_process_group() {
     INITIAL_FG_PROCESS_GROUP.store(unsafe { libc::tcgetpgrp(STDIN_FILENO) }, Ordering::Relaxed);
 }
 
+/// Give the terminal back to the process group that held it when the Shell started, as the
+/// Shell exits, where another holds it now.
 pub fn restore_term_foreground_process_group_for_exit() {
     // We wish to restore the tty to the initial owner. There's two ways this can go wrong:
     //  1. We may steal the tty from someone else (fish-shell issue 7060).
@@ -1200,9 +1360,15 @@ pub fn restore_term_foreground_process_group_for_exit() {
 }
 
 /// A wrapper around `Rc<Cell>` which supports modifying the contents, scoped to a region of code.
-/// This provides a somewhat nicer API than ScopedRefCell because you can directly modify the
+/// This provides a somewhat nicer API than `ScopedRefCell` because you can directly modify the
 /// value, instead of requiring an accessor function which returns a mutable reference to a field.
 pub struct ScopedCell<T>(Rc<Cell<T>>);
+
+impl<T: Copy + fmt::Debug> fmt::Debug for ScopedCell<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ScopedCell").field(&self.get()).finish()
+    }
+}
 
 impl<T> Deref for ScopedCell<T> {
     type Target = Cell<T>;
@@ -1213,11 +1379,12 @@ impl<T> Deref for ScopedCell<T> {
 }
 
 impl<T: Copy> ScopedCell<T> {
+    /// A cell holding `value`.
     pub fn new(value: T) -> Self {
         Self(Rc::new(Cell::new(value)))
     }
 
-    /// Temporarily modify a value in the ScopedCell, restoring it when the returned object is dropped.
+    /// Temporarily modify a value in the `ScopedCell`, restoring it when the returned object is dropped.
     ///
     /// This is useful when you want to apply a change for the duration of a scope
     /// without having to manually restore the previous value.
@@ -1252,7 +1419,7 @@ impl<T: Copy> ScopedCell<T> {
 
 /// A wrapper around `Rc<RefCell>` which supports modifying the contents, scoped to a region
 /// of code.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct ScopedRefCell<T>(Rc<RefCell<T>>);
 
 impl<T> Deref for ScopedRefCell<T> {
@@ -1264,11 +1431,12 @@ impl<T> Deref for ScopedRefCell<T> {
 }
 
 impl<T> ScopedRefCell<T> {
+    /// A cell holding `value`.
     pub fn new(value: T) -> Self {
         Self(Rc::new(RefCell::new(value)))
     }
 
-    /// Temporarily modify a field in the ScopedRefCell, restoring it when the returned guard is dropped.
+    /// Temporarily modify a field in the `ScopedRefCell`, restoring it when the returned guard is dropped.
     ///
     /// This is useful when you want to change part of a data structure for the duration of a scope,
     /// and automatically restore the original value afterward.
@@ -1309,7 +1477,7 @@ impl<T> ScopedRefCell<T> {
         })
     }
 
-    /// Convenience method for replacing the entire contents of the ScopedRefCell, restoring it when dropped.
+    /// Convenience method for replacing the entire contents of the `ScopedRefCell`, restoring it when dropped.
     ///
     /// Equivalent to `scoped_set(value, |s| s)`.
     ///
@@ -1339,7 +1507,7 @@ impl<T> ScopedRefCell<T> {
 ///
 /// Instead we have a `ScopeGuard` type that takes exclusive ownership of (a mutable reference to)
 /// the object to be managed. In lieu of keeping the original value around, we obtain a regular or
-/// mutable reference to it via ScopeGuard's [`Deref`] and [`DerefMut`] impls.
+/// mutable reference to it via `ScopeGuard`'s [`Deref`] and [`DerefMut`] impls.
 ///
 /// The `ScopeGuard` is considered to be the exclusively owner of the passed value for the
 /// duration of its lifetime. If you need to use the value again, use `ScopeGuard` to shadow the
@@ -1362,9 +1530,16 @@ pub struct ScopeGuard<T, F: FnOnce(T)>(Option<(T, F)>);
 
 impl<T, F: FnOnce(T)> ScopeGuard<T, F> {
     /// Creates a new `ScopeGuard` wrapping `value`. The `on_drop` callback is executed when the
-    /// ScopeGuard's lifetime expires or when it is manually dropped.
+    /// `ScopeGuard`'s lifetime expires or when it is manually dropped.
     pub fn new(value: T, on_drop: F) -> Self {
         Self(Some((value, on_drop)))
+    }
+}
+
+impl<T: fmt::Debug, F: FnOnce(T)> fmt::Debug for ScopeGuard<T, F> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let value = self.0.as_ref().map(|(value, _)| value);
+        f.debug_tuple("ScopeGuard").field(&value).finish()
     }
 }
 
@@ -1372,13 +1547,23 @@ impl<T, F: FnOnce(T)> Deref for ScopeGuard<T, F> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        &self.0.as_ref().unwrap().0
+        let Some((value, _)) = &self.0 else {
+            unreachable!(
+                "a guard's value is taken only by its drop, after which nothing derefs it"
+            );
+        };
+        value
     }
 }
 
 impl<T, F: FnOnce(T)> DerefMut for ScopeGuard<T, F> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0.as_mut().unwrap().0
+        let Some((value, _)) = &mut self.0 else {
+            unreachable!(
+                "a guard's value is taken only by its drop, after which nothing derefs it"
+            );
+        };
+        value
     }
 }
 
@@ -1390,12 +1575,41 @@ impl<T, F: FnOnce(T)> Drop for ScopeGuard<T, F> {
     }
 }
 
+/// Compiles only where `T` is `Send`: a static check, `const _: () = assert_send::<T>();`.
 pub const fn assert_send<T: Send>() {}
+
+/// Compiles only where `T` is `Sync`: a static check, `const _: () = assert_sync::<T>();`.
 pub const fn assert_sync<T: Sync>() {}
+
+/// The order of two slices of characters: character by character, then the shorter first, as
+/// `Ord` orders slices. A `const fn`, so that [`assert_sorted_by_name!`] compares a table's
+/// names as the build compiles.
+#[must_use]
+pub const fn compare_char_slices(left: &[char], right: &[char]) -> cmp::Ordering {
+    let mut index = 0;
+    while index < left.len() && index < right.len() {
+        if left[index] < right[index] {
+            return cmp::Ordering::Less;
+        }
+        if left[index] > right[index] {
+            return cmp::Ordering::Greater;
+        }
+        index += 1;
+    }
+    if left.len() < right.len() {
+        cmp::Ordering::Less
+    } else if left.len() > right.len() {
+        cmp::Ordering::Greater
+    } else {
+        cmp::Ordering::Equal
+    }
+}
 
 /// Asserts that a slice is alphabetically sorted by a <code>&[wstr]</code> `name` field.
 ///
-/// Mainly useful for static asserts/const eval.
+/// Mainly useful for static asserts/const eval. A macro, since the field it reads is named at
+/// the place of use, for tables of any type, and no `const fn` can take a field's name; the
+/// comparison itself is the function [`compare_char_slices`].
 ///
 /// # Panics
 ///
@@ -1407,14 +1621,14 @@ pub const fn assert_sync<T: Sync>() {}
 /// use atomos_aosh_widestring::{L, wstr};
 /// use atomos_aosh_common::assert_sorted_by_name;
 ///
-/// const COLORS: &[(&wstr, u32)] = &[
+/// const COLOURS: &[(&wstr, u32)] = &[
 ///     // must be in alphabetical order
 ///     (L!("blue"), 0x0000ff),
 ///     (L!("green"), 0x00ff00),
 ///     (L!("red"), 0xff0000),
 /// ];
 ///
-/// assert_sorted_by_name!(COLORS, 0);
+/// assert_sorted_by_name!(COLOURS, 0);
 /// ```
 ///
 /// While this example would fail to compile:
@@ -1423,46 +1637,27 @@ pub const fn assert_sync<T: Sync>() {}
 /// use atomos_aosh_widestring::{L, wstr};
 /// use atomos_aosh_common::assert_sorted_by_name;
 ///
-/// const COLORS: &[(&wstr, u32)] = &[
+/// const COLOURS: &[(&wstr, u32)] = &[
 ///     // not in alphabetical order
 ///     (L!("green"), 0x00ff00),
 ///     (L!("blue"), 0x0000ff),
 ///     (L!("red"), 0xff0000),
 /// ];
 ///
-/// assert_sorted_by_name!(COLORS, 0);
+/// assert_sorted_by_name!(COLOURS, 0);
 /// ```
 #[macro_export]
 macro_rules! assert_sorted_by_name {
     ($slice:expr, $field:tt) => {
         const _: () = {
-            use std::cmp::Ordering;
-
-            // ugly const eval workarounds below.
-            const fn cmp_i32(lhs: i32, rhs: i32) -> Ordering {
-                match lhs - rhs {
-                    ..=-1 => Ordering::Less,
-                    0 => Ordering::Equal,
-                    1.. => Ordering::Greater,
-                }
-            }
-
-            const fn cmp_slice(s1: &[char], s2: &[char]) -> Ordering {
-                let mut i = 0;
-                while i < s1.len() && i < s2.len() {
-                    match cmp_i32(s1[i] as i32, s2[i] as i32) {
-                        Ordering::Equal => i += 1,
-                        other => return other,
-                    }
-                }
-                cmp_i32(s1.len() as i32, s2.len() as i32)
-            }
-
             let mut i = 1;
             while i < $slice.len() {
                 let prev = $slice[i - 1].$field.as_char_slice();
                 let cur = $slice[i].$field.as_char_slice();
-                if matches!(cmp_slice(prev, cur), Ordering::Greater) {
+                if matches!(
+                    $crate::compare_char_slices(prev, cur),
+                    ::std::cmp::Ordering::Greater
+                ) {
                     panic!("array must be sorted");
                 }
                 i += 1;
@@ -1470,16 +1665,19 @@ macro_rules! assert_sorted_by_name {
         };
     };
     ($slice:expr) => {
-        assert_sorted_by_name!($slice, name);
+        $crate::assert_sorted_by_name!($slice, name);
     };
 }
 
+/// An entry of a table sorted by name, which [`get_by_sorted_name`] finds by it.
 pub trait Named {
+    /// The entry's name, by which its table is sorted.
     fn name(&self) -> &'static wstr;
 }
 
 /// Return a reference to the first entry with the given name, assuming the entries are sorted by
 /// name. Return None if not found.
+#[must_use]
 pub fn get_by_sorted_name<T: Named>(name: &wstr, vals: &'static [T]) -> Option<&'static T> {
     match vals.binary_search_by_key(&name, |val| val.name()) {
         Ok(index) => Some(&vals[index]),
@@ -1489,6 +1687,7 @@ pub fn get_by_sorted_name<T: Named>(name: &wstr, vals: &'static [T]) -> Option<&
 
 /// Given an input string, return a prefix of the string up to the first NUL character,
 /// or the entire string if there is no NUL character.
+#[must_use]
 pub fn truncate_at_nul(input: &wstr) -> &wstr {
     match input.chars().position(|c| c == '\0') {
         Some(nul_pos) => &input[..nul_pos],
@@ -1498,10 +1697,94 @@ pub fn truncate_at_nul(input: &wstr) -> &wstr {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::{
+        cell::Cell,
+        ffi::OsStr,
+        io::Read as _,
+        os::fd::AsRawFd as _,
+        sync::atomic::{AtomicUsize, Ordering},
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
 
+    use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
+    use atomos_aosh_util::{RngExt as _, SmallRng, property};
+    use atomos_aosh_widestring::{
+        ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE, BRACE_BEGIN, BRACE_END, BRACE_SEP,
+        INTERNAL_SEPARATOR, L, VARIABLE_EXPAND, WString, bytes2wcstring, wcs2bytes, wstr,
+    };
+    use nix::fcntl::{FcntlArg, OFlag, fcntl};
+
+    use super::{
+        EscapeFlags, EscapeStringStyle, Named, OBFUSCATION_READ_CHAR, ReadExt as _, ScopeGuard,
+        ScopedCell, ScopedRefCell, UnescapeFlags, UnescapeStringStyle, UnknownStyle,
+        compare_char_slices, escape, escape_string, escape_string_for_double_quotes,
+        escape_string_with_quote, get_by_sorted_name, get_obfuscation_read_char,
+        help_section_exists, is_console, read_blocked, read_retrying, seconds_since_epoch, timef,
+        truncate_at_nul, unescape_string, write_all_retrying, write_loop,
+    };
+
+    /// The script style with the default flags.
+    fn script() -> UnescapeStringStyle {
+        UnescapeStringStyle::Script(UnescapeFlags::default())
+    }
+
+    /// The script style that reads wildcards, braces and variables as the language's.
+    fn special() -> UnescapeStringStyle {
+        UnescapeStringStyle::Script(UnescapeFlags {
+            special: true,
+            ..UnescapeFlags::default()
+        })
+    }
+
+    /// Asserts that `text`, escaped in `escape_style`, reads back as `text` in `unescape_style`.
+    fn assert_round_trip(
+        text: &wstr,
+        escape_style: EscapeStringStyle,
+        unescape_style: UnescapeStringStyle,
+    ) {
+        let escaped = escape_string(text, escape_style);
+        assert_eq!(
+            unescape_string(&escaped, unescape_style).as_deref(),
+            Some(text),
+            "{escaped:?} of {text:?}"
+        );
+    }
+
+    /// The texts the escapes are tried on: each class of character the script style treats
+    /// apart, and bytes that are no UTF-8.
+    fn texts() -> Vec<WString> {
+        let mut texts: Vec<WString> = [
+            "",
+            "plain",
+            "two words",
+            "it's",
+            "\"quoted\"",
+            "$HOME",
+            "a\tb\nc\r\x08",
+            "~user",
+            "#comment",
+            "a#b",
+            "back\\slash",
+            "\x01\x1b\x7f\0",
+            "brace{a,b}",
+            "star*",
+            "q?",
+            "a,b",
+            "\u{e9}t\u{e9}",
+        ]
+        .iter()
+        .map(WString::from_str)
+        .collect();
+        texts.push(bytes2wcstring(b"caf\xe9 \xff"));
+        texts
+    }
+
+    /// Verifies: REQ-SHELL-459. Technique: state-transition. Oracle: specification.
+    ///
+    /// A change of a scoped cell holds while its guard lives and the value before it returns
+    /// when the guard is dropped.
     #[test]
-    fn test_scoped_cell() {
+    fn a_scoped_cell_change_ends_with_its_guard() {
         let cell = ScopedCell::new(42);
 
         {
@@ -1512,9 +1795,13 @@ mod tests {
         assert_eq!(cell.get(), 42);
     }
 
+    /// Verifies: REQ-SHELL-459. Technique: state-transition. Oracle: specification.
+    ///
+    /// A field set and a whole value replaced in a scoped `RefCell` hold while their guards
+    /// live, and the values before them return when the guards are dropped.
     #[test]
-    fn test_scoped_refcell() {
-        #[derive(Debug, PartialEq, Clone)]
+    fn a_scoped_ref_cell_restores_a_field_and_a_whole_value() {
+        #[derive(Debug, Clone, PartialEq)]
         struct Data {
             x: i32,
             y: i32,
@@ -1535,10 +1822,14 @@ mod tests {
         assert_eq!(*cell.borrow(), Data { x: 1, y: 2 });
     }
 
+    /// Verifies: REQ-SHELL-459. Technique: state-transition. Oracle: specification.
+    ///
+    /// A scope guard calls its callback once, when it is dropped, with the value as the guard
+    /// left it, and not before.
     #[test]
-    fn test_scope_guard() {
-        let relaxed = std::sync::atomic::Ordering::Relaxed;
-        let counter = std::sync::atomic::AtomicUsize::new(0);
+    fn a_scope_guard_calls_its_callback_once_when_dropped() {
+        let relaxed = Ordering::Relaxed;
+        let counter = AtomicUsize::new(0);
         {
             let guard = ScopeGuard::new(123, |arg| {
                 assert_eq!(arg, 123);
@@ -1558,33 +1849,652 @@ mod tests {
             drop(guard);
             assert_eq!(counter.load(relaxed), 2);
         }
+        // The value is used and changed through the guard.
+        let seen = Cell::new(0);
+        {
+            let mut guard = ScopeGuard::new(1, |arg| seen.set(arg));
+            *guard += 1;
+            assert_eq!(*guard, 2);
+        }
+        assert_eq!(seen.get(), 2);
     }
 
+    /// Verifies: REQ-SHELL-468. Technique: partition. Oracle: specification.
+    ///
+    /// A scoped cell, a scoped `RefCell` and a scope guard show the value they hold in their
+    /// `Debug` text.
     #[test]
-    fn test_truncate_at_nul() {
+    fn scoped_values_show_what_they_hold_in_their_debug_text() {
+        assert_eq!(format!("{:?}", ScopedCell::new(5)), "ScopedCell(5)");
+        assert!(format!("{:?}", ScopedRefCell::new(6)).contains('6'));
+        let guard = ScopeGuard::new(7, |_| {});
+        assert_eq!(format!("{guard:?}"), "ScopeGuard(Some(7))");
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// A text ends at its first NUL, and a text without one is whole.
+    #[test]
+    fn a_text_ends_at_its_first_nul() {
         assert_eq!(truncate_at_nul(L!("abc\0def")), L!("abc"));
         assert_eq!(truncate_at_nul(L!("abc")), L!("abc"));
         assert_eq!(truncate_at_nul(L!("\0abc")), L!(""));
     }
 
+    /// Verifies: REQ-SHELL-329, REQ-SHELL-330. Technique: partition. Oracle: relation.
+    ///
+    /// Each text escaped for a script reads back as itself, with quotes and without, its
+    /// commas escaped or not -- bytes that are no UTF-8 among them.
+    #[test]
+    fn a_script_escape_reads_back_as_its_text() {
+        let unquoted = EscapeFlags {
+            no_quoted: true,
+            ..EscapeFlags::default()
+        };
+        let commas = EscapeFlags {
+            comma: true,
+            ..EscapeFlags::default()
+        };
+        for text in texts() {
+            assert_round_trip(&text, EscapeStringStyle::default(), script());
+            assert_round_trip(&text, EscapeStringStyle::Script(unquoted), script());
+            assert_round_trip(&text, EscapeStringStyle::Script(commas), script());
+        }
+        let bytes = bytes2wcstring(b"\xff");
+        assert_eq!(escape(&bytes), "\\Xff");
+        let read = unescape_string(&escape(&bytes), script()).unwrap_or_default();
+        assert_eq!(wcs2bytes(&read), b"\xff");
+    }
+
+    /// A text of up to 12 characters the escapes must carry: the language's
+    /// own characters (quotes, `$`, `\`, `~`, `#`, braces, wildcards, `,`,
+    /// space), control characters and NUL, letters, a character beyond ASCII,
+    /// and bytes that are no UTF-8 (kept as characters of the Shell's range).
+    fn drawn_text(random: &mut SmallRng) -> WString {
+        const SPECIALS: &[u8] = b" \t\n\r\x07\x08\x1b\x7f\0'\"$\\~#{},*?()[]<>&|;%^@!=-_./";
+        let mut bytes = Vec::new();
+        for _ in 0..random.random_range(0..=12) {
+            match random.random_range(0..6) {
+                0 | 1 => bytes.push(SPECIALS[random.random_range(0..SPECIALS.len())]),
+                2 => bytes.push(random.random_range(b'a'..=b'z')),
+                3 => bytes.extend_from_slice("\u{e9}".as_bytes()),
+                4 => bytes.push(random.random_range(0x80..=0xff)),
+                _ => bytes.push(random.random()),
+            }
+        }
+        bytes2wcstring(&bytes)
+    }
+
+    /// Verifies: REQ-SHELL-329, REQ-SHELL-330. Technique: property (texts of the language's
+    /// characters, controls, NUL and bytes that are no UTF-8). Oracle: relation (a text
+    /// escaped in a style reads back as itself in the same style).
+    #[test]
+    fn every_text_escaped_in_a_style_reads_back_as_itself() {
+        let unquoted = EscapeFlags {
+            no_quoted: true,
+            ..EscapeFlags::default()
+        };
+        let commas = EscapeFlags {
+            comma: true,
+            ..EscapeFlags::default()
+        };
+        let styles = [
+            (EscapeStringStyle::default(), script()),
+            (EscapeStringStyle::Script(unquoted), script()),
+            (EscapeStringStyle::Script(commas), script()),
+            (EscapeStringStyle::Var, UnescapeStringStyle::Var),
+            (EscapeStringStyle::Url, UnescapeStringStyle::Url),
+        ];
+        property(
+            "every_text_escaped_in_a_style_reads_back_as_itself",
+            drawn_text,
+            |text| {
+                for (escape_style, unescape_style) in styles {
+                    let escaped = escape_string(text, escape_style);
+                    let read = unescape_string(&escaped, unescape_style);
+                    if read.as_deref() != Some(&**text) {
+                        return Err(format!(
+                            "{escape_style:?} wrote {escaped:?}, read back as {read:?}"
+                        ));
+                    }
+                }
+                Ok(())
+            },
+        );
+    }
+
+    /// Verifies: REQ-SHELL-329. Technique: partition. Oracle: relation.
+    ///
+    /// Each text escaped as a variable's name or a URL reads back as itself in the same style.
+    #[test]
+    fn a_variable_name_and_a_url_escape_read_back_as_their_text() {
+        for text in texts() {
+            assert_round_trip(&text, EscapeStringStyle::Var, UnescapeStringStyle::Var);
+            assert_round_trip(&text, EscapeStringStyle::Url, UnescapeStringStyle::Url);
+        }
+    }
+
+    /// Verifies: REQ-SHELL-143, REQ-SHELL-329. Technique: partition. Oracle: specification.
+    ///
+    /// The examples of `string escape`'s documentation: a bell as `\cg`, and `a1 b2` and the
+    /// character U+6161 as a variable's name with each other byte as `_`, hex and `_`; a URL
+    /// keeps its letters and `/.~-_` and writes other bytes as `%` and hex; a regular
+    /// expression's reserved characters take a backslash.
+    #[test]
+    fn the_documented_escapes_of_each_style() {
+        assert_eq!(escape(L!("\x07")), "\\cg");
+        assert_eq!(
+            escape_string(L!("a1 b2\u{6161}"), EscapeStringStyle::Var),
+            "a1_20_b2_E6_85_A1_"
+        );
+        assert_eq!(escape_string(L!("a_b"), EscapeStringStyle::Var), "a__b");
+        assert_eq!(
+            escape_string(L!("a b/c.d~e-f_g\u{e9}"), EscapeStringStyle::Url),
+            "a%20b/c.d~e-f_g%C3%A9"
+        );
+        assert_eq!(
+            escape_string(L!("a.b*c\n(d)-[e]"), EscapeStringStyle::Regex),
+            "a\\.b\\*c\\n\\(d\\)\\-\\[e\\]"
+        );
+        assert_eq!(escape(L!("\0")), "\\x00");
+        assert_eq!(escape(L!("a#b")), "a#b");
+        assert_eq!(escape(L!("#b")), "'#b'");
+        assert_eq!(escape(L!("")), "''");
+    }
+
+    /// Verifies: REQ-SHELL-143. Technique: partition (the error as a caller propagates it
+    /// and as a person reads it). Oracle: specification (§5d rule 22: a library's error is
+    /// a `std::error::Error` that says its fault).
+    #[test]
+    fn an_unknown_style_is_an_error_that_says_so() {
+        let error: Box<dyn std::error::Error> = EscapeStringStyle::try_from(L!("bogus"))
+            .map(|_style| ())
+            .expect_err("no style is named bogus")
+            .into();
+        assert_eq!(error.to_string(), "Invalid escape style");
+        assert!(error.source().is_none());
+    }
+
+    /// Verifies: REQ-SHELL-143. Technique: partition. Oracle: specification.
+    ///
+    /// Only the documented styles are known by name, `regex` for escaping alone.
+    #[test]
+    fn only_the_documented_styles_are_known_by_name() {
+        assert_eq!(
+            EscapeStringStyle::try_from(L!("script")),
+            Ok(EscapeStringStyle::default())
+        );
+        assert_eq!(
+            EscapeStringStyle::try_from(L!("var")),
+            Ok(EscapeStringStyle::Var)
+        );
+        assert_eq!(
+            EscapeStringStyle::try_from(L!("url")),
+            Ok(EscapeStringStyle::Url)
+        );
+        assert_eq!(
+            EscapeStringStyle::try_from(L!("regex")),
+            Ok(EscapeStringStyle::Regex)
+        );
+        assert_eq!(EscapeStringStyle::try_from(L!("bogus")), Err(UnknownStyle));
+        assert_eq!(UnescapeStringStyle::try_from(L!("script")), Ok(script()));
+        assert_eq!(
+            UnescapeStringStyle::try_from(L!("var")),
+            Ok(UnescapeStringStyle::Var)
+        );
+        assert_eq!(
+            UnescapeStringStyle::try_from(L!("url")),
+            Ok(UnescapeStringStyle::Url)
+        );
+        assert_eq!(
+            UnescapeStringStyle::try_from(L!("regex")),
+            Err(UnknownStyle)
+        );
+    }
+
+    /// Verifies: REQ-SHELL-143. Technique: boundary. Oracle: specification.
+    ///
+    /// `string unescape` leaves out what is no escape of its style: a URL's `%` without two
+    /// hexadecimal digits or a character beyond ASCII, a variable name's `_` at its end or
+    /// before one digit only; a doubled `%` or `_` is the character itself.
+    #[test]
+    fn what_is_no_escape_of_its_style_reads_as_none() {
+        let url = |text| unescape_string(text, UnescapeStringStyle::Url);
+        assert_eq!(url(L!("%zz")), None);
+        assert_eq!(url(L!("%")), None);
+        assert_eq!(url(L!("%4")), None);
+        assert_eq!(url(L!("\u{e9}")), None);
+        assert_eq!(url(L!("%%")).as_deref(), Some(L!("%")));
+        assert_eq!(url(L!("a%20b")).as_deref(), Some(L!("a b")));
+
+        let var = |text| unescape_string(text, UnescapeStringStyle::Var);
+        assert_eq!(var(L!("a_")), None);
+        assert_eq!(var(L!("_4")), None);
+        assert_eq!(var(L!("\u{e9}")), None);
+        assert_eq!(var(L!("__")).as_deref(), Some(L!("_")));
+        assert_eq!(var(L!("a_20_b")).as_deref(), Some(L!("a b")));
+    }
+
+    /// Verifies: REQ-SHELL-329. Technique: partition. Oracle: relation.
+    ///
+    /// An escape for a quote suits it: inside single quotes a single quote and a backslash take
+    /// a backslash, inside double quotes also a dollar, and a newline closes and reopens the
+    /// quote around `\n`; each reads back as its text between its quotes.
+    #[test]
+    fn an_escape_for_a_quote_reads_back_between_its_quotes() {
+        assert_eq!(
+            escape_string_with_quote(L!("a'b\\"), Some('\''), EscapeFlags::default()),
+            "a\\'b\\\\"
+        );
+        assert_eq!(
+            escape_string_with_quote(L!("$x\"y"), Some('"'), EscapeFlags::default()),
+            "\\$x\\\"y"
+        );
+        assert_eq!(
+            escape_string_with_quote(L!("a\nb"), Some('\''), EscapeFlags::default()),
+            "a'\\n'b"
+        );
+        assert_eq!(
+            escape_string_with_quote(L!("a b"), None, EscapeFlags::default()),
+            escape(L!("a b"))
+        );
+        for text in texts() {
+            for quote in ['\'', '"'] {
+                let mut quoted = WString::new();
+                quoted.push(quote);
+                quoted.push_utfstr(&escape_string_with_quote(
+                    &text,
+                    Some(quote),
+                    EscapeFlags::default(),
+                ));
+                quoted.push(quote);
+                assert_eq!(
+                    unescape_string(&quoted, script()).as_deref(),
+                    Some(text.as_ref()),
+                    "{quoted:?}"
+                );
+            }
+            let mut quoted = WString::from_str("\"");
+            quoted.push_utfstr(&escape_string_for_double_quotes(&text));
+            quoted.push('"');
+            assert_eq!(
+                unescape_string(&quoted, script()).as_deref(),
+                Some(text.as_ref()),
+                "{quoted:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-134. Technique: partition. Oracle: specification.
+    ///
+    /// A symbolic escape shows each control character as its control picture: U+2400 and on
+    /// for the C0 controls, U+2421 for delete.
+    #[test]
+    fn a_symbolic_escape_shows_control_characters_as_their_pictures() {
+        let symbolic = EscapeStringStyle::Script(EscapeFlags {
+            symbolic: true,
+            no_printables: true,
+            ..EscapeFlags::default()
+        });
+        assert_eq!(
+            escape_string(L!("\t\n\x08\r\x1b\x7f\x01\x19\0"), symbolic),
+            "\u{2409}\u{2424}\u{2408}\u{240d}\u{241b}\u{2421}\u{2401}\u{2419}\u{2400}"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-449. Technique: decision-table. Oracle: specification.
+    ///
+    /// An unescaped `*` is a wildcard, `**` the recursive one, and `?` one only while
+    /// `qmark-noglob` is off; their backslash-escaped forms are the characters themselves.
+    /// Escaping writes a wildcard back as its character and quotes a literal `*`.
+    #[test]
+    fn unescaped_wildcards_are_wildcards_and_escaped_ones_characters() {
+        let read = |text| unescape_string(text, special()).unwrap_or_default();
+        assert_eq!(read(L!("*")), WString::from_chars([ANY_STRING]));
+        assert_eq!(read(L!("**")), WString::from_chars([ANY_STRING_RECURSIVE]));
+        assert_eq!(
+            read(L!("\\*")),
+            WString::from_chars([INTERNAL_SEPARATOR, '*'])
+        );
+        with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, false, || {
+            assert_eq!(read(L!("?")), WString::from_chars([ANY_CHAR]));
+            assert_eq!(escape(L!("?")), "'?'");
+        });
+        with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, true, || {
+            assert_eq!(read(L!("?")), L!("?"));
+            assert_eq!(escape(L!("?")), "?");
+        });
+        assert_eq!(
+            escape(&WString::from_chars([
+                ANY_STRING_RECURSIVE,
+                ANY_STRING,
+                ANY_CHAR
+            ])),
+            "***?"
+        );
+        assert_eq!(escape(L!("*")), "'*'");
+    }
+
+    /// Verifies: REQ-SHELL-47. Technique: decision-table. Oracle: specification.
+    ///
+    /// A brace pair is read as an expansion only with a comma or a variable between its braces;
+    /// one with a single item is literal text, its spaces kept.
+    #[test]
+    fn a_brace_pair_expands_only_with_a_comma_or_a_variable() {
+        let read = |text| unescape_string(text, special()).unwrap_or_default();
+        assert_eq!(
+            read(L!("{a,b}")),
+            WString::from_chars([BRACE_BEGIN, 'a', BRACE_SEP, 'b', BRACE_END])
+        );
+        assert_eq!(read(L!("{a}")), L!("{a}"));
+        assert_eq!(read(L!("{a b}")), L!("{a b}"));
+        assert_eq!(
+            read(L!("{x,{a}}")),
+            WString::from_chars([BRACE_BEGIN, 'x', BRACE_SEP, '{', 'a', '}', BRACE_END])
+        );
+        assert_eq!(
+            read(L!("{$x}")),
+            WString::from_chars([BRACE_BEGIN, VARIABLE_EXPAND, 'x', BRACE_END])
+        );
+    }
+
+    /// Verifies: REQ-SHELL-5. Technique: boundary. Oracle: specification.
+    ///
+    /// A backslash that ends the text inside quotes is an unterminated escape, read only where
+    /// incomplete escapes are allowed.
+    #[test]
+    fn a_backslash_at_the_end_inside_quotes_needs_incomplete_escapes() {
+        let incomplete = UnescapeStringStyle::Script(UnescapeFlags {
+            incomplete: true,
+            ..UnescapeFlags::default()
+        });
+        assert_eq!(unescape_string(L!("'a\\"), script()), None);
+        assert_eq!(
+            unescape_string(L!("'a\\"), incomplete).as_deref(),
+            Some(L!("a\\"))
+        );
+        assert_eq!(unescape_string(L!("\"a\\"), script()), None);
+        assert!(unescape_string(L!("\"a\\"), incomplete).is_some());
+        assert_eq!(
+            unescape_string(L!("'it\\'s'"), script()).as_deref(),
+            Some(L!("it's"))
+        );
+    }
+
+    /// Verifies: REQ-SHELL-332, REQ-SHELL-402. Technique: decision-table
+    /// (each kind of terminal path by a `TERM` absent, simple and with a
+    /// `-`). Oracle: specification (a console is `/dev/console`, `/dev/dcons`
+    /// or `/dev/tty` and `u`, `v` or a digit, with a `TERM` without `-`).
+    #[test]
+    fn a_console_is_a_virtual_console_path_with_a_simple_or_no_term() {
+        let consoles: [&[u8]; 5] = [
+            b"/dev/console",
+            b"/dev/dcons",
+            b"/dev/tty1",
+            b"/dev/ttyu0",
+            b"/dev/ttyv0",
+        ];
+        let others: [&[u8]; 4] = [b"/dev/ttyS0", b"/dev/tty", b"/dev/pts/0", b"/dev/consoles"];
+        let simple = Some(OsStr::new("vt100"));
+        let compound = Some(OsStr::new("xterm-256color"));
+        for tty in consoles {
+            assert!(is_console(tty, None), "{tty:?}");
+            assert!(is_console(tty, simple), "{tty:?}");
+            assert!(!is_console(tty, compound), "{tty:?}");
+        }
+        for tty in others {
+            for term in [None, simple, compound] {
+                assert!(!is_console(tty, term), "{tty:?} {term:?}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-SHELL-461. Technique: boundary values (the epoch, a
+    /// time a second and a half on either side of it). Oracle: specification
+    /// (whole seconds, signed by the side of the epoch).
+    #[test]
+    fn a_time_point_counts_whole_seconds_from_the_epoch_on_either_side() {
+        let off = Duration::from_millis(1_500);
+        assert_eq!(seconds_since_epoch(UNIX_EPOCH).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(
+            seconds_since_epoch(UNIX_EPOCH + off).to_bits(),
+            1.0_f64.to_bits()
+        );
+        assert_eq!(
+            seconds_since_epoch(UNIX_EPOCH - off).to_bits(),
+            (-1.0_f64).to_bits()
+        );
+    }
+
+    /// Verifies: REQ-SHELL-461. Technique: boundary. Oracle: observation.
+    ///
+    /// The time point is the system clock's whole seconds since the Unix epoch, read between two
+    /// readings of the clock taken around it.
+    #[test]
+    fn the_time_point_is_the_clocks_whole_seconds_since_the_epoch() {
+        let seconds = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("the clock reads after 1970")
+                .as_secs()
+        };
+        let before = seconds();
+        let now = Duration::try_from_secs_f64(timef()).expect("the clock reads after 1970");
+        let after = seconds();
+        assert_eq!(now.subsec_nanos(), 0, "{now:?}");
+        assert!(
+            before <= now.as_secs() && now.as_secs() <= after,
+            "{before} <= {now:?} <= {after}"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-332, REQ-SHELL-402. Technique: partition. Oracle: specification.
+    ///
+    /// The character hidden input is shown as reads back as it was stored, `*` or U+25CF, and a
+    /// stored value that is no character as U+FFFD.
+    #[test]
+    fn the_hidden_input_character_reads_back_as_stored() {
+        let stored = OBFUSCATION_READ_CHAR.load(Ordering::Relaxed);
+        for shown in ['*', '\u{25cf}'] {
+            OBFUSCATION_READ_CHAR.store(u32::from(shown), Ordering::Relaxed);
+            assert_eq!(get_obfuscation_read_char(), shown);
+        }
+        OBFUSCATION_READ_CHAR.store(0xD800, Ordering::Relaxed);
+        assert_eq!(get_obfuscation_read_char(), char::REPLACEMENT_CHARACTER);
+        OBFUSCATION_READ_CHAR.store(stored, Ordering::Relaxed);
+    }
+
+    /// Verifies: REQ-SHELL-24. Technique: boundary. Oracle: specification.
+    ///
+    /// Character slices order character by character, then the shorter first; a table sorted
+    /// by that order finds each of its entries by name and nothing else.
+    #[test]
+    fn a_table_sorted_by_name_finds_each_entry_by_it() {
+        struct Entry(&'static wstr);
+        impl Named for Entry {
+            fn name(&self) -> &'static wstr {
+                self.0
+            }
+        }
+        const TABLE: &[Entry] = &[Entry(L!("ab")), Entry(L!("abc")), Entry(L!("b"))];
+        crate::assert_sorted_by_name!(TABLE, 0);
+
+        let order = |left: &str, right: &str| {
+            let left: Vec<char> = left.chars().collect();
+            let right: Vec<char> = right.chars().collect();
+            compare_char_slices(&left, &right)
+        };
+        assert_eq!(order("ab", "ab"), std::cmp::Ordering::Equal);
+        assert_eq!(order("ab", "abc"), std::cmp::Ordering::Less);
+        assert_eq!(order("abc", "ab"), std::cmp::Ordering::Greater);
+        assert_eq!(order("b", "abc"), std::cmp::Ordering::Greater);
+        assert_eq!(order("abc", "b"), std::cmp::Ordering::Less);
+        assert_eq!(order("", ""), std::cmp::Ordering::Equal);
+        for entry in TABLE {
+            assert!(get_by_sorted_name(entry.0, TABLE).is_some_and(|found| found.0 == entry.0));
+        }
+        assert!(get_by_sorted_name(L!("a"), TABLE).is_none());
+    }
+
+    /// Verifies: REQ-SHELL-462. Technique: boundary. Oracle: specification.
+    ///
+    /// A help section exists only as a whole line of the manual's list, not as part of one, and
+    /// the checked name is given back.
+    #[test]
+    fn a_help_section_exists_only_as_a_whole_line() {
+        assert!(help_section_exists("cmds/set"));
+        assert!(help_section_exists("cmds/_"));
+        assert!(!help_section_exists("cmds/se"));
+        assert!(!help_section_exists("cmds/set "));
+        assert!(!help_section_exists("cmds/nonesuch"));
+        assert_eq!(crate::help_section!("cmds/abbr"), "cmds/abbr");
+    }
+
+    /// Verifies: REQ-SHELL-463. Technique: fault-injection (the answers of a write a
+    /// signal interrupts, of a full descriptor and of a short write, then of a closed
+    /// reader). Oracle: specification (POSIX `write`: `EINTR` and `EAGAIN` write nothing, a
+    /// short write wrote a part; the loop writes on until every byte is written).
+    #[test]
+    fn a_write_goes_on_after_eintr_eagain_and_short_writes_and_stops_at_other_errors() {
+        let mut answers = vec![
+            Err(nix::Error::EINTR),
+            Ok(2),
+            Err(nix::Error::EAGAIN),
+            Err(nix::Error::EINTR),
+            Ok(1),
+            Ok(3),
+        ]
+        .into_iter();
+        let mut written = Vec::new();
+        let result = write_all_retrying(b"abcdef", |rest| {
+            let answer = answers
+                .next()
+                .expect("the loop asks no more than the script answers");
+            if let Ok(count) = answer {
+                written.extend_from_slice(&rest[..count]);
+            }
+            answer
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(written, b"abcdef");
+        assert_eq!(answers.next(), None, "every answer was asked for");
+
+        let mut asked = 0;
+        let refused = write_all_retrying(b"abc", |_rest| {
+            asked += 1;
+            if asked == 1 {
+                Err(nix::Error::EINTR)
+            } else {
+                Err(nix::Error::EPIPE)
+            }
+        });
+        assert_eq!(refused, Err(nix::Error::EPIPE));
+        assert_eq!(
+            asked, 2,
+            "the loop stops at the first error other than EAGAIN and EINTR"
+        );
+        assert_eq!(
+            write_all_retrying(b"", |_rest| Err(nix::Error::EPIPE)),
+            Ok(())
+        );
+    }
+
+    /// Verifies: REQ-SHELL-463. Technique: fault-injection (reads a signal interrupts,
+    /// then a read that answers; a descriptor with nothing to read). Oracle: specification
+    /// (POSIX `read`: `EINTR` read nothing and is asked again; `EAGAIN` is the caller's).
+    #[test]
+    fn a_read_is_asked_again_after_eintr_alone() {
+        let mut answers = [Err(nix::Error::EINTR), Err(nix::Error::EINTR), Ok(5)].into_iter();
+        assert_eq!(
+            read_retrying(|| answers
+                .next()
+                .expect("the loop asks no more than the script answers")),
+            Ok(5)
+        );
+        assert_eq!(answers.next(), None);
+
+        let mut asked = 0;
+        let result = read_retrying(|| {
+            asked += 1;
+            Err(nix::Error::EAGAIN)
+        });
+        assert_eq!(result, Err(nix::Error::EAGAIN));
+        assert_eq!(asked, 1, "EAGAIN is handed back, not waited out");
+    }
+
+    /// Verifies: REQ-SHELL-463. Technique: fault-injection (a non-blocking pipe written
+    /// past its capacity, so that the descriptor answers `EAGAIN` until a reader drains
+    /// it). Oracle: specification (every byte written arrives, in order).
+    #[test]
+    fn a_full_non_blocking_pipe_is_written_whole_as_its_reader_drains_it() {
+        let (reader, writer) = nix::unistd::pipe().expect("a pipe is made");
+        fcntl(&writer, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))
+            .expect("the writer is made non-blocking");
+        let drained = std::thread::spawn(move || {
+            let mut read = Vec::new();
+            std::fs::File::from(reader)
+                .read_to_end(&mut read)
+                .expect("the pipe is read to its end");
+            read
+        });
+        // Four times the 64 KiB a Linux pipe holds by default.
+        let bytes: Vec<u8> = (0..4 * 65_536_u32).map(|at| at.to_le_bytes()[0]).collect();
+        write_loop(&writer, &bytes).expect("every byte is written");
+        drop(writer);
+        assert!(drained.join().expect("the reader ends") == bytes);
+    }
+
+    /// Verifies: REQ-SHELL-463. Technique: fault-injection. Oracle: specification.
+    ///
+    /// Bytes written whole to a pipe are read back as written, and a descriptor that cannot be
+    /// written or read is said as its error.
+    #[test]
+    fn bytes_written_to_a_pipe_read_back_and_a_bad_descriptor_fails() {
+        let (reader, writer) = nix::unistd::pipe().expect("a pipe is made");
+        write_loop(&writer, b"hello").expect("the pipe takes five bytes");
+        let mut buffer = [0_u8; 16];
+        let count = read_blocked(reader.as_raw_fd(), &mut buffer).expect("the pipe is read");
+        assert_eq!(&buffer[..count], b"hello");
+
+        assert_eq!(write_loop(&reader, b"x"), Err(nix::Error::EBADF));
+        assert_eq!(
+            read_blocked(writer.as_raw_fd(), &mut buffer),
+            Err(nix::Error::EBADF)
+        );
+
+        let mut read = Vec::new();
+        (&b"all of it"[..])
+            .read_to_end_interruptible(&mut read)
+            .expect("a slice is read");
+        assert_eq!(read, b"all of it");
+    }
+
     mod unescape_one {
-        use super::*;
+        use atomos_aosh_widestring::{L, WString, bytes2wcstring, wstr};
 
+        use super::super::unescape_one;
+
+        /// Asserts that `escaped` is one whole escape that reads as `expected`.
         fn test_good(escaped: &wstr, expected: &wstr) {
-            let mut unesc = WString::new();
-            let r = unescape_one(escaped, &mut unesc, false, false);
-            assert_eq!(r, Some(escaped.len()));
-            assert_eq!(unesc, expected, "{escaped} -> {:?}", unesc);
+            let mut unescaped = WString::new();
+            let consumed = unescape_one(escaped, &mut unescaped, false, false);
+            assert_eq!(consumed, Some(escaped.len()));
+            assert_eq!(unescaped, expected, "{escaped} -> {unescaped:?}");
         }
 
+        /// Asserts that `escaped` is no escape.
         fn test_bad(escaped: &wstr) {
-            let mut unesc = WString::new();
-            let r = unescape_one(escaped, &mut unesc, false, false);
-            assert_eq!(r, None, "{escaped} -> {:?}", unesc);
+            let mut unescaped = WString::new();
+            let consumed = unescape_one(escaped, &mut unescaped, false, false);
+            assert_eq!(consumed, None, "{escaped} -> {unescaped:?}");
         }
 
+        /// Verifies: REQ-SHELL-143. Technique: boundary. Oracle: specification.
+        ///
+        /// `\c` and a character from `@` to `~` is the control character of its place in its
+        /// row of 32; any other character after it is no escape.
         #[test]
-        fn control() {
+        fn a_control_escape_names_the_control_character_of_its_letter() {
             test_bad(L!("\\c?"));
             test_good(L!("\\c@"), L!("\x00"));
             test_good(L!("\\cA"), L!("\x01"));
@@ -1593,6 +2503,49 @@ mod tests {
             test_good(L!("\\ca"), L!("\x01"));
             test_bad(L!("\\c\x7f"));
             test_bad(L!("\\c\u{0080}"));
+        }
+
+        /// Verifies: REQ-SHELL-143, REQ-SHELL-330. Technique: boundary. Oracle: specification.
+        ///
+        /// A numeric escape names its character -- octal up to `\177`, `\u` four hexadecimal
+        /// digits, `\U` eight up to the last code point -- or, as `\x` and `\X`, a byte, adjacent
+        /// bytes read together as UTF-8; a value beyond its bound, no digit at all and a
+        /// character the Shell reserves are no escape.
+        #[test]
+        fn a_numeric_escape_names_its_character_or_byte() {
+            test_good(L!("\\101"), L!("A"));
+            test_good(L!("\\177"), L!("\x7f"));
+            test_bad(L!("\\200"));
+            test_good(L!("\\x41"), L!("A"));
+            test_good(L!("\\X41"), L!("A"));
+            test_good(L!("\\xc3\\xb6"), L!("\u{f6}"));
+            test_good(L!("\\xff"), &bytes2wcstring(b"\xff"));
+            test_bad(L!("\\xZZ"));
+            test_good(L!("\\u00e9"), L!("\u{e9}"));
+            test_good(L!("\\U0001F600"), L!("\u{1f600}"));
+            test_good(L!("\\U0010FFFF"), L!("\u{10ffff}"));
+            test_bad(L!("\\U00110000"));
+            test_bad(L!("\\uFDD0"));
+        }
+
+        /// Verifies: REQ-SHELL-143. Technique: partition. Oracle: specification.
+        ///
+        /// Each letter escape names its character, a backslash before a newline joins the lines,
+        /// another character after a backslash is itself, and a backslash at the end is
+        /// unterminated.
+        #[test]
+        fn a_letter_escape_names_its_character() {
+            test_good(L!("\\a"), L!("\x07"));
+            test_good(L!("\\b"), L!("\x08"));
+            test_good(L!("\\e"), L!("\x1b"));
+            test_good(L!("\\f"), L!("\x0c"));
+            test_good(L!("\\n"), L!("\n"));
+            test_good(L!("\\r"), L!("\r"));
+            test_good(L!("\\t"), L!("\t"));
+            test_good(L!("\\v"), L!("\x0b"));
+            test_good(L!("\\\n"), L!(""));
+            test_good(L!("\\q"), L!("q"));
+            test_bad(L!("\\"));
         }
     }
 }

@@ -1,75 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/tests.rs`; the wide-string tests
-//! always run; the i586 exemptions cut.
+//! always run; the i586 exemptions cut; its macros written as functions,
+//! its tests named as the sentences they prove, its non-ASCII text written
+//! as escapes, and its comparisons with the C library ignored as the
+//! measurements they are.
+//!
+//! The tests of printf as a whole: each conversion with its flags, field
+//! width and precision, its refusals, the locale, and `sprintf!`.
 
-use crate::arg::ToArg;
-use crate::locale::{C_LOCALE, EN_US_LOCALE, Locale};
-use crate::{Error, FormatString as _, sprintf_locale};
 use std::f64::consts::{E, PI, TAU};
 use std::ffi::CStr;
 use std::fmt;
 
-// sprintf, checking length
-macro_rules! sprintf_check {
-    (
-        $fmt:expr, // format string
-        $($arg:expr),* // arguments
-        $(,)? // optional trailing comma
-    ) => {
-        {
-            use unicode_width::UnicodeWidthStr as _;
-            let mut target = String::new();
-            let mut args = [$($arg.to_arg()),*];
-            let len = $crate::printf_c_locale(
-                &mut target,
-                $fmt.as_ref() as &str,
-                &mut args,
-            ).expect("printf failed");
-            assert_eq!(len, target.width(), "Wrong length returned");
-            target
-        }
-    };
-}
+use unicode_width::UnicodeWidthStr as _;
+use widestring::{Utf32String, utf32str};
 
-macro_rules! assert_fmt {
-    ($fmt:expr $(, $arg:expr)* => $expected:expr) => {
-        assert_eq!(sprintf_check!($fmt, $($arg),*), $expected)
-    };
-}
-
-macro_rules! assert_fmt1 {
-    ($fmt:expr, $arg:expr, $expected:expr) => {
-        assert_fmt!($fmt, $arg => $expected)
-    };
-}
-
-// sprintf, except we expect to return an error.
-macro_rules! sprintf_err {
-    ($fmt:expr, $($arg:expr),* => $expected:expr) => {
-        {
-            let err = $crate::printf_c_locale(
-                &mut NullOutput,
-                $fmt.as_ref() as &str,
-                &mut [$($arg.to_arg()),*],
-            ).unwrap_err();
-            assert_eq!(err, $expected, "Wrong error returned: {:?}", err);
-        }
-    };
-}
-
-// sprintf, except we throw away the output and return only the count.
-macro_rules! sprintf_count {
-    ($fmt:expr $(, $arg:expr)*) => {
-        {
-            $crate::printf_c_locale(
-                &mut NullOutput,
-                $fmt,
-                &mut [$($arg.to_arg()),*],
-            ).expect("printf failed")
-        }
-    };
-}
+use crate::locale::{C_LOCALE, EN_US_LOCALE, Locale};
+use crate::{Arg, Error, FormatString, ToArg, printf_c_locale, sprintf_locale};
 
 // Null writer which ignores all input.
 struct NullOutput;
@@ -79,20 +27,65 @@ impl fmt::Write for NullOutput {
     }
 }
 
-#[test]
-fn smoke() {
-    assert_fmt!("Hello, %s!", "world"  => "Hello, world!");
-    assert_fmt!("Hello, %ls!", "world" => "Hello, world!"); // length modifier
-    assert_fmt!("Hello, world! %d %%%%", 3 => "Hello, world! 3 %%");
-    assert_fmt!("" => "");
+/// What `format` makes of `args` in the C locale, the width printf answers
+/// held to the width of what it wrote.
+#[track_caller]
+fn formatted(format: &str, args: &mut [Arg<'_>]) -> String {
+    let mut target = String::new();
+    let width = printf_c_locale(&mut target, format, args).expect("printf formats its arguments");
+    assert_eq!(
+        width,
+        target.width(),
+        "the width printf answers for {format:?}"
+    );
+    target
 }
 
+/// Asserts that `format` makes `expected` of `args` in the C locale.
+#[track_caller]
+fn formats(format: &str, args: &mut [Arg<'_>], expected: &str) {
+    assert_eq!(formatted(format, args), expected, "{format:?}");
+}
+
+/// Asserts that printf refuses `format` with `args` as `expected`.
+#[track_caller]
+fn refuses(format: &str, args: &mut [Arg<'_>], expected: &Error) {
+    let error = printf_c_locale(&mut NullOutput, format, args)
+        .expect_err("printf refuses the format or its arguments");
+    assert_eq!(&error, expected, "{format:?}");
+}
+
+/// The width printf answers for `format` and `args`, its output thrown
+/// away.
+#[track_caller]
+fn width_of(format: impl FormatString, args: &mut [Arg<'_>]) -> usize {
+    printf_c_locale(&mut NullOutput, format, args).expect("printf formats its arguments")
+}
+
+/// Verifies: REQ-SHELL-224. Technique: partition (text, a string, an
+/// integer, a doubled percent sign, nothing). Oracle: specification (ISO C
+/// 7.21.6.1, fprintf).
 #[test]
-fn test_format_string_str() {
+fn a_format_writes_its_text_its_conversions_and_its_percent_signs() {
+    formats("Hello, %s!", &mut ["world".to_arg()], "Hello, world!");
+    formats("Hello, %ls!", &mut ["world".to_arg()], "Hello, world!"); // length modifier
+    formats(
+        "Hello, world! %d %%%%",
+        &mut [3.to_arg()],
+        "Hello, world! 3 %%",
+    );
+    formats("", &mut [], "");
+}
+
+/// Verifies: REQ-SHELL-224. Technique: partition (text, a directive,
+/// percent signs doubled and alone). Oracle: specification (ISO C
+/// 7.21.6.1p3: ordinary characters copied unchanged, `%%` written as `%`).
+#[test]
+fn a_narrow_format_is_read_by_characters_up_to_each_directive() {
     let mut s: &str = "hello%world%%%%%";
-    assert!(!s.is_empty());
-    for (idx, c) in s.char_indices() {
-        assert_eq!(s.at(idx), Some(c));
+    assert_ne!(s, "");
+    for (index, c) in s.char_indices() {
+        assert_eq!(s.at(index), Some(c));
     }
     assert_eq!(s.at(s.chars().count()), None);
 
@@ -104,18 +97,19 @@ fn test_format_string_str() {
     assert_eq!(s.take_literal(&mut buffer), "world%%");
 
     s.advance_by(1); // advancing over one more %
-    assert!(s.is_empty()); // remaining content is empty
+    assert_eq!(s, ""); // remaining content is empty
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (text, a directive,
+/// percent signs doubled and alone). Oracle: specification (ISO C
+/// 7.21.6.1p3: ordinary characters copied unchanged, `%%` written as `%`).
 #[test]
-fn test_format_string_wstr() {
-    use widestring::Utf32String;
-
+fn a_wide_format_is_read_by_characters_up_to_each_directive() {
     let utf32: Utf32String = Utf32String::from_str("hello%world%%%%%");
     let mut s = utf32.as_utfstr();
 
-    for (idx, c) in s.char_indices() {
-        assert_eq!(s.at(idx), Some(c));
+    for (index, c) in s.char_indices() {
+        assert_eq!(s.at(index), Some(c));
     }
     assert_eq!(s.at(s.chars().count()), None);
 
@@ -130,530 +124,676 @@ fn test_format_string_wstr() {
     assert!(s.is_empty()); // remaining content is empty
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (ASCII digits, a sign, a
+/// character of four bytes). Oracle: specification (ISO C 7.21.6.1p14: the
+/// count of characters transmitted).
 #[test]
-fn test_char_counts() {
+fn printf_answers_the_count_of_characters_written_not_of_bytes() {
     // printf returns the number of characters, not the number of bytes.
-    assert_eq!(sprintf_count!("%d", 123), 3);
-    assert_eq!(sprintf_count!("%d", -123), 4);
-    assert_eq!(sprintf_count!("\u{1F680}"), 1);
+    assert_eq!(width_of("%d", &mut [123.to_arg()]), 3);
+    assert_eq!(width_of("%d", &mut [(-123).to_arg()]), 4);
+    assert_eq!(width_of("\u{1F680}", &mut []), 1);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (ASCII digits, a sign, a
+/// character outside the Basic Multilingual Plane). Oracle: specification
+/// (ISO C 7.21.6.1p14: the count of characters transmitted).
 #[test]
-fn test_wide_char_counts() {
-    use widestring::utf32str;
-
+fn printf_of_a_wide_format_answers_the_count_of_characters_written() {
     // printf returns the number of characters, not the number of bytes.
-    assert_eq!(sprintf_count!(utf32str!("%d"), 123), 3);
-    assert_eq!(sprintf_count!(utf32str!("%d"), -123), 4);
-    assert_eq!(sprintf_count!(utf32str!("\u{1F680}")), 1);
+    assert_eq!(width_of(utf32str!("%d"), &mut [123.to_arg()]), 3);
+    assert_eq!(width_of(utf32str!("%d"), &mut [(-123).to_arg()]), 4);
+    assert_eq!(width_of(utf32str!("\u{1F680}"), &mut []), 1);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: boundary (the precision 0). Oracle:
+/// specification (ISO C 7.21.6.1p8, `e`: no decimal point where the
+/// precision is zero and `#` not given).
 #[test]
-fn test1() {
+fn zero_of_precision_zero_in_exponent_style_has_no_decimal_point() {
     // A convenient place to isolate a single test, e.g. cargo test -- test1
-    assert_fmt!("%.0e", 0 => "0e+00");
+    formats("%.0e", &mut [0.to_arg()], "0e+00");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (after a conversion, a
+/// padded one with a percent sign, text, a percent sign alone). Oracle:
+/// specification (ISO C 7.21.6.1p8, `n`: the count of characters written so
+/// far, nothing written).
 #[test]
-fn test_n() {
+fn the_count_conversion_stores_the_characters_written_so_far() {
     // Test that the %n specifier correctly stores the number of characters written.
     let mut count: usize = 0;
-    assert_fmt!("%d%n", 123, &mut count => "123");
+    formats("%d%n", &mut [123.to_arg(), (&mut count).to_arg()], "123");
     assert_eq!(count, 3);
 
-    assert_fmt!("%256d%%%n", 123, &mut count => format!("{:>256}%", 123));
+    formats(
+        "%256d%%%n",
+        &mut [123.to_arg(), (&mut count).to_arg()],
+        &format!("{:>256}%", 123),
+    );
     assert_eq!(count, 257);
 
-    assert_fmt!("%d %s%n", 123, "hello", &mut count => "123 hello");
+    formats(
+        "%d %s%n",
+        &mut [123.to_arg(), "hello".to_arg(), (&mut count).to_arg()],
+        "123 hello",
+    );
     assert_eq!(count, 3 + 1 + 5);
 
-    assert_fmt!("%%%n", &mut count => "%");
+    formats("%%%n", &mut [(&mut count).to_arg()], "%");
     assert_eq!(count, 1);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (text, nothing, percent
+/// signs doubled at the start, middle and end). Oracle: specification (ISO
+/// C 7.21.6.1p3 and p8, `%`).
 #[test]
-fn test_plain() {
-    assert_fmt!("abc" => "abc");
-    assert_fmt!("" => "");
-    assert_fmt!("%%" => "%");
-    assert_fmt!("%% def" => "% def");
-    assert_fmt!("abc %%" => "abc %");
-    assert_fmt!("abc %% def" => "abc % def");
-    assert_fmt!("abc %%%% def" => "abc %% def");
-    assert_fmt!("%%%%%%" => "%%%");
+fn a_format_without_conversions_is_copied_with_each_double_percent_halved() {
+    formats("abc", &mut [], "abc");
+    formats("", &mut [], "");
+    formats("%%", &mut [], "%");
+    formats("%% def", &mut [], "% def");
+    formats("abc %%", &mut [], "abc %");
+    formats("abc %% def", &mut [], "abc % def");
+    formats("abc %%%% def", &mut [], "abc %% def");
+    formats("%%%%%%", &mut [], "%%%");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition, boundary (a precision of
+/// 0, below, at and above the length; either adjustment). Oracle:
+/// specification (ISO C 7.21.6.1p8, `s`: the precision the most characters
+/// written).
 #[test]
-fn test_str() {
-    assert_fmt!("hello %s", "world" => "hello world");
-    assert_fmt!("hello %%%s", "world" => "hello %world");
-    assert_fmt!("%10s", "world" => "     world");
-    assert_fmt!("%.4s", "world" => "worl");
-    assert_fmt!("%10.4s", "world" => "      worl");
-    assert_fmt!("%-10.4s", "world" => "worl      ");
-    assert_fmt!("%-10s", "world" => "world     ");
+fn strings_are_padded_to_their_width_and_cut_at_their_precision() {
+    formats("hello %s", &mut ["world".to_arg()], "hello world");
+    formats("hello %%%s", &mut ["world".to_arg()], "hello %world");
+    formats("%10s", &mut ["world".to_arg()], "     world");
+    formats("%.4s", &mut ["world".to_arg()], "worl");
+    formats("%10.4s", &mut ["world".to_arg()], "      worl");
+    formats("%-10.4s", &mut ["world".to_arg()], "worl      ");
+    formats("%-10s", &mut ["world".to_arg()], "world     ");
 
-    assert_fmt!("test %% with string: %s yay\n", "FOO" => "test % with string: FOO yay\n");
-    assert_fmt!("test char %c", '~' => "test char ~");
+    formats(
+        "test %% with string: %s yay\n",
+        &mut ["FOO".to_arg()],
+        "test % with string: FOO yay\n",
+    );
+    formats("test char %c", &mut ['~'.to_arg()], "test char ~");
 
-    assert_fmt!("%.0s", "test" => "");
-    assert_fmt!("%.1s", "test" => "t");
-    assert_fmt!("%.3s", "test" => "tes");
-    assert_fmt!("%5.3s", "test" => "  tes");
-    assert_fmt!("%.4s", "test" => "test");
-    assert_fmt!("%.100s", "test" => "test");
+    formats("%.0s", &mut ["test".to_arg()], "");
+    formats("%.1s", &mut ["test".to_arg()], "t");
+    formats("%.3s", &mut ["test".to_arg()], "tes");
+    formats("%5.3s", &mut ["test".to_arg()], "  tes");
+    formats("%.4s", &mut ["test".to_arg()], "test");
+    formats("%.100s", &mut ["test".to_arg()], "test");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: combinatorial (the flags `-`, `+`,
+/// space and `0` with widths below, at and above the length), boundary (the
+/// precision 0 of zero). Oracle: specification (ISO C 7.21.6.1p6 and p8,
+/// `d`, `i` and `u`).
 #[test]
-fn test_int() {
-    assert_fmt!("% 0*i", 23125, 17 => format!(" {:023124}", 17));
-    assert_fmt!("% 010i", 23125 => " 000023125");
-    assert_fmt!("% 10i", 23125 => "     23125");
-    assert_fmt!("% 5i", 23125 => " 23125");
-    assert_fmt!("% 4i", 23125 => " 23125");
-    assert_fmt!("%- 010i", 23125 => " 23125    ");
-    assert_fmt!("%- 10i", 23125 => " 23125    ");
-    assert_fmt!("%- 5i", 23125 => " 23125");
-    assert_fmt!("%- 4i", 23125 => " 23125");
-    assert_fmt!("%+ 010i", 23125 => "+000023125");
-    assert_fmt!("%+ 10i", 23125 => "    +23125");
-    assert_fmt!("%+ 5i", 23125 => "+23125");
-    assert_fmt!("%+ 4i", 23125 => "+23125");
-    assert_fmt!("%-010i", 23125 => "23125     ");
-    assert_fmt!("%-10i", 23125 => "23125     ");
-    assert_fmt!("%-5i", 23125 => "23125");
-    assert_fmt!("%-4i", 23125 => "23125");
+fn signed_and_unsigned_integers_take_their_flags_width_and_precision() {
+    formats(
+        "% 0*i",
+        &mut [23125.to_arg(), 17.to_arg()],
+        &format!(" {:023124}", 17),
+    );
+    formats("% 010i", &mut [23125.to_arg()], " 000023125");
+    formats("% 10i", &mut [23125.to_arg()], "     23125");
+    formats("% 5i", &mut [23125.to_arg()], " 23125");
+    formats("% 4i", &mut [23125.to_arg()], " 23125");
+    formats("%- 010i", &mut [23125.to_arg()], " 23125    ");
+    formats("%- 10i", &mut [23125.to_arg()], " 23125    ");
+    formats("%- 5i", &mut [23125.to_arg()], " 23125");
+    formats("%- 4i", &mut [23125.to_arg()], " 23125");
+    formats("%+ 010i", &mut [23125.to_arg()], "+000023125");
+    formats("%+ 10i", &mut [23125.to_arg()], "    +23125");
+    formats("%+ 5i", &mut [23125.to_arg()], "+23125");
+    formats("%+ 4i", &mut [23125.to_arg()], "+23125");
+    formats("%-010i", &mut [23125.to_arg()], "23125     ");
+    formats("%-10i", &mut [23125.to_arg()], "23125     ");
+    formats("%-5i", &mut [23125.to_arg()], "23125");
+    formats("%-4i", &mut [23125.to_arg()], "23125");
 
-    assert_fmt!("%d", 12 => "12");
-    assert_fmt!("%d", -123 => "-123");
-    assert_fmt!("~%d~", 148 => "~148~");
-    assert_fmt!("00%dxx", -91232 => "00-91232xx");
-    assert_fmt!("%x", -9232 => "ffffffffffffdbf0");
-    assert_fmt!("%X", 432 => "1B0");
-    assert_fmt!("%09X", 432 => "0000001B0");
-    assert_fmt!("%9X", 432 => "      1B0");
-    assert_fmt!("%+9X", 492 => "      1EC");
-    assert_fmt!("% #9x", 4589 => "   0x11ed");
-    assert_fmt!("%2o", 4 => " 4");
-    assert_fmt!("% 12d", -4 => "          -4");
-    assert_fmt!("% 12d", 48 => "          48");
+    formats("%d", &mut [12.to_arg()], "12");
+    formats("%d", &mut [(-123).to_arg()], "-123");
+    formats("~%d~", &mut [148.to_arg()], "~148~");
+    formats("00%dxx", &mut [(-91232).to_arg()], "00-91232xx");
+    formats("%x", &mut [(-9232).to_arg()], "ffffffffffffdbf0");
+    formats("%X", &mut [432.to_arg()], "1B0");
+    formats("%09X", &mut [432.to_arg()], "0000001B0");
+    formats("%9X", &mut [432.to_arg()], "      1B0");
+    formats("%+9X", &mut [492.to_arg()], "      1EC");
+    formats("% #9x", &mut [4589.to_arg()], "   0x11ed");
+    formats("%2o", &mut [4.to_arg()], " 4");
+    formats("% 12d", &mut [(-4).to_arg()], "          -4");
+    formats("% 12d", &mut [48.to_arg()], "          48");
     // with length modifier
-    assert_fmt!("%ld", -4_i64 => "-4");
-    assert_fmt!("%lld", -4_i64 => "-4");
-    assert_fmt!("%lX", -4_i64 => "FFFFFFFFFFFFFFFC");
-    assert_fmt!("%ld", 48_i64 => "48");
-    assert_fmt!("%lld", 48_i64 => "48");
-    assert_fmt!("%-8hd", -12_i16 => "-12     ");
+    formats("%ld", &mut [(-4_i64).to_arg()], "-4");
+    formats("%lld", &mut [(-4_i64).to_arg()], "-4");
+    formats("%lX", &mut [(-4_i64).to_arg()], "FFFFFFFFFFFFFFFC");
+    formats("%ld", &mut [48_i64.to_arg()], "48");
+    formats("%lld", &mut [48_i64.to_arg()], "48");
+    formats("%-8hd", &mut [(-12_i16).to_arg()], "-12     ");
 
-    assert_fmt!("%u", 12 => "12");
-    assert_fmt!("~%u~", 148 => "~148~");
-    assert_fmt!("00%uxx", 91232 => "0091232xx");
-    assert_fmt!("%x", 9232 => "2410");
-    assert_fmt!("%9X", 492 => "      1EC");
-    assert_fmt!("% 12u", 4 => "           4");
-    assert_fmt!("% 12u", 48 => "          48");
+    formats("%u", &mut [12.to_arg()], "12");
+    formats("~%u~", &mut [148.to_arg()], "~148~");
+    formats("00%uxx", &mut [91232.to_arg()], "0091232xx");
+    formats("%x", &mut [9232.to_arg()], "2410");
+    formats("%9X", &mut [492.to_arg()], "      1EC");
+    formats("% 12u", &mut [4.to_arg()], "           4");
+    formats("% 12u", &mut [48.to_arg()], "          48");
     // with length modifier
-    assert_fmt!("%lu", 4_u64 => "4");
-    assert_fmt!("%llu", 4_u64 => "4");
-    assert_fmt!("%lX", 4_u64 => "4");
-    assert_fmt!("%lu", 48_u64 => "48");
-    assert_fmt!("%llu", 48_u64 => "48");
-    assert_fmt!("%-8hu", 12_u16 => "12      ");
+    formats("%lu", &mut [4_u64.to_arg()], "4");
+    formats("%llu", &mut [4_u64.to_arg()], "4");
+    formats("%lX", &mut [4_u64.to_arg()], "4");
+    formats("%lu", &mut [48_u64.to_arg()], "48");
+    formats("%llu", &mut [48_u64.to_arg()], "48");
+    formats("%-8hu", &mut [12_u16.to_arg()], "12      ");
 
     // Gross combinations of padding and precision.
-    assert_fmt!("%30d", 1234565678 => "                    1234565678");
-    assert_fmt!("%030d", 1234565678 => "000000000000000000001234565678");
-    assert_fmt!("%30.20d", 1234565678 => "          00000000001234565678");
+    formats(
+        "%30d",
+        &mut [1_234_565_678.to_arg()],
+        "                    1234565678",
+    );
+    formats(
+        "%030d",
+        &mut [1_234_565_678.to_arg()],
+        "000000000000000000001234565678",
+    );
+    formats(
+        "%30.20d",
+        &mut [1_234_565_678.to_arg()],
+        "          00000000001234565678",
+    );
     // Here we specify both a precision and request zero-padding.
     // "If a precision is given with a numeric conversion (d, i, o, u, x, and X), the 0 flag is ignored."
-    assert_fmt!("%030.20d", 1234565678 => "          00000000001234565678");
-    assert_fmt!("%030.0d", 1234565678 => "                    1234565678");
+    formats(
+        "%030.20d",
+        &mut [1_234_565_678.to_arg()],
+        "          00000000001234565678",
+    );
+    formats(
+        "%030.0d",
+        &mut [1_234_565_678.to_arg()],
+        "                    1234565678",
+    );
 
     // width, precision, alignment
-    assert_fmt1!("%04d", 12, "0012");
-    assert_fmt1!("%.3d", 12, "012");
-    assert_fmt1!("%3d", 12, " 12");
-    assert_fmt1!("%-3d", 12, "12 ");
-    assert_fmt1!("%+3d", 12, "+12");
-    assert_fmt1!("%+-5d", 12, "+12  ");
-    assert_fmt1!("%+- 5d", 12, "+12  ");
-    assert_fmt1!("%- 5d", 12, " 12  ");
-    assert_fmt1!("% d", 12, " 12");
-    assert_fmt1!("%0-5d", 12, "12   ");
-    assert_fmt1!("%-05d", 12, "12   ");
+    formats("%04d", &mut [12.to_arg()], "0012");
+    formats("%.3d", &mut [12.to_arg()], "012");
+    formats("%3d", &mut [12.to_arg()], " 12");
+    formats("%-3d", &mut [12.to_arg()], "12 ");
+    formats("%+3d", &mut [12.to_arg()], "+12");
+    formats("%+-5d", &mut [12.to_arg()], "+12  ");
+    formats("%+- 5d", &mut [12.to_arg()], "+12  ");
+    formats("%- 5d", &mut [12.to_arg()], " 12  ");
+    formats("% d", &mut [12.to_arg()], " 12");
+    formats("%0-5d", &mut [12.to_arg()], "12   ");
+    formats("%-05d", &mut [12.to_arg()], "12   ");
 
     // ...explicit precision of 0 shall be no characters except for alt-octal.
-    assert_fmt1!("%.0d", 0, "");
-    assert_fmt1!("%.0o", 0, "");
-    assert_fmt1!("%#.0d", 0, "");
-    assert_fmt1!("%#.0o", 0, "0");
-    assert_fmt1!("%#.0x", 0, "");
+    formats("%.0d", &mut [0.to_arg()], "");
+    formats("%.0o", &mut [0.to_arg()], "");
+    formats("%#.0d", &mut [0.to_arg()], "");
+    formats("%#.0o", &mut [0.to_arg()], "0");
+    formats("%#.0x", &mut [0.to_arg()], "");
 
     // ...but it still has to honor width and flags.
-    assert_fmt1!("%2.0u", 0, "  ");
-    assert_fmt1!("%02.0u", 0, "  ");
-    assert_fmt1!("%2.0d", 0, "  ");
-    assert_fmt1!("%02.0d", 0, "  ");
-    assert_fmt1!("% .0d", 0, " ");
-    assert_fmt1!("%+.0d", 0, "+");
+    formats("%2.0u", &mut [0.to_arg()], "  ");
+    formats("%02.0u", &mut [0.to_arg()], "  ");
+    formats("%2.0d", &mut [0.to_arg()], "  ");
+    formats("%02.0d", &mut [0.to_arg()], "  ");
+    formats("% .0d", &mut [0.to_arg()], " ");
+    formats("%+.0d", &mut [0.to_arg()], "+");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: combinatorial (the flags with
+/// widths), boundary (zero and one, with the precisions 0 and 1). Oracle:
+/// specification (ISO C 7.21.6.1p6, `#`: a first digit 0 for `o`).
 #[test]
-fn test_octal() {
-    assert_fmt!("% 010o", 23125 => "0000055125");
-    assert_fmt!("% 10o", 23125 => "     55125");
-    assert_fmt!("% 5o", 23125 => "55125");
-    assert_fmt!("% 4o", 23125 => "55125");
-    assert_fmt!("%- 010o", 23125 => "55125     ");
-    assert_fmt!("%- 10o", 23125 => "55125     ");
-    assert_fmt!("%- 5o", 23125 => "55125");
-    assert_fmt!("%- 4o", 23125 => "55125");
-    assert_fmt!("%+ 010o", 23125 => "0000055125");
-    assert_fmt!("%+ 10o", 23125 => "     55125");
-    assert_fmt!("%+ 5o", 23125 => "55125");
-    assert_fmt!("%+ 4o", 23125 => "55125");
-    assert_fmt!("%-010o", 23125 => "55125     ");
-    assert_fmt!("%-10o", 23125 => "55125     ");
-    assert_fmt!("%-5o", 23125 => "55125");
-    assert_fmt!("%-4o", 23125 => "55125");
-    assert_fmt1!("%o", 15, "17");
-    assert_fmt1!("%#o", 15, "017");
-    assert_fmt1!("%#o", 0, "0");
-    assert_fmt1!("%#.0o", 0, "0");
-    assert_fmt1!("%#.1o", 0, "0");
-    assert_fmt1!("%#o", 1, "01");
-    assert_fmt1!("%#.0o", 1, "01");
-    assert_fmt1!("%#.1o", 1, "01");
-    assert_fmt1!("%#04o", 1, "0001");
-    assert_fmt1!("%#04.0o", 1, "  01");
-    assert_fmt1!("%#04.1o", 1, "  01");
-    assert_fmt1!("%04o", 1, "0001");
-    assert_fmt1!("%04.0o", 1, "   1");
-    assert_fmt1!("%04.1o", 1, "   1");
+fn octal_integers_take_their_flags_width_and_alternative_form() {
+    formats("% 010o", &mut [23125.to_arg()], "0000055125");
+    formats("% 10o", &mut [23125.to_arg()], "     55125");
+    formats("% 5o", &mut [23125.to_arg()], "55125");
+    formats("% 4o", &mut [23125.to_arg()], "55125");
+    formats("%- 010o", &mut [23125.to_arg()], "55125     ");
+    formats("%- 10o", &mut [23125.to_arg()], "55125     ");
+    formats("%- 5o", &mut [23125.to_arg()], "55125");
+    formats("%- 4o", &mut [23125.to_arg()], "55125");
+    formats("%+ 010o", &mut [23125.to_arg()], "0000055125");
+    formats("%+ 10o", &mut [23125.to_arg()], "     55125");
+    formats("%+ 5o", &mut [23125.to_arg()], "55125");
+    formats("%+ 4o", &mut [23125.to_arg()], "55125");
+    formats("%-010o", &mut [23125.to_arg()], "55125     ");
+    formats("%-10o", &mut [23125.to_arg()], "55125     ");
+    formats("%-5o", &mut [23125.to_arg()], "55125");
+    formats("%-4o", &mut [23125.to_arg()], "55125");
+    formats("%o", &mut [15.to_arg()], "17");
+    formats("%#o", &mut [15.to_arg()], "017");
+    formats("%#o", &mut [0.to_arg()], "0");
+    formats("%#.0o", &mut [0.to_arg()], "0");
+    formats("%#.1o", &mut [0.to_arg()], "0");
+    formats("%#o", &mut [1.to_arg()], "01");
+    formats("%#.0o", &mut [1.to_arg()], "01");
+    formats("%#.1o", &mut [1.to_arg()], "01");
+    formats("%#04o", &mut [1.to_arg()], "0001");
+    formats("%#04.0o", &mut [1.to_arg()], "  01");
+    formats("%#04.1o", &mut [1.to_arg()], "  01");
+    formats("%04o", &mut [1.to_arg()], "0001");
+    formats("%04.0o", &mut [1.to_arg()], "   1");
+    formats("%04.1o", &mut [1.to_arg()], "   1");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: combinatorial (the flags, `#` among
+/// them, with widths, in either case). Oracle: specification (ISO C
+/// 7.21.6.1p6, `#`: `0x` or `0X` before a nonzero value).
 #[test]
-fn test_hex() {
-    assert_fmt!("% 010x", 23125 => "0000005a55");
-    assert_fmt!("% 10x", 23125 => "      5a55");
-    assert_fmt!("% 5x", 23125 => " 5a55");
-    assert_fmt!("% 4x", 23125 => "5a55");
-    assert_fmt!("%- 010x", 23125 => "5a55      ");
-    assert_fmt!("%- 10x", 23125 => "5a55      ");
-    assert_fmt!("%- 5x", 23125 => "5a55 ");
-    assert_fmt!("%- 4x", 23125 => "5a55");
-    assert_fmt!("%+ 010x", 23125 => "0000005a55");
-    assert_fmt!("%+ 10x", 23125 => "      5a55");
-    assert_fmt!("%+ 5x", 23125 => " 5a55");
-    assert_fmt!("%+ 4x", 23125 => "5a55");
-    assert_fmt!("%-010x", 23125 => "5a55      ");
-    assert_fmt!("%-10x", 23125 => "5a55      ");
-    assert_fmt!("%-5x", 23125 => "5a55 ");
-    assert_fmt!("%-4x", 23125 => "5a55");
+fn hexadecimal_integers_take_their_flags_width_case_and_alternative_form() {
+    formats("% 010x", &mut [23125.to_arg()], "0000005a55");
+    formats("% 10x", &mut [23125.to_arg()], "      5a55");
+    formats("% 5x", &mut [23125.to_arg()], " 5a55");
+    formats("% 4x", &mut [23125.to_arg()], "5a55");
+    formats("%- 010x", &mut [23125.to_arg()], "5a55      ");
+    formats("%- 10x", &mut [23125.to_arg()], "5a55      ");
+    formats("%- 5x", &mut [23125.to_arg()], "5a55 ");
+    formats("%- 4x", &mut [23125.to_arg()], "5a55");
+    formats("%+ 010x", &mut [23125.to_arg()], "0000005a55");
+    formats("%+ 10x", &mut [23125.to_arg()], "      5a55");
+    formats("%+ 5x", &mut [23125.to_arg()], " 5a55");
+    formats("%+ 4x", &mut [23125.to_arg()], "5a55");
+    formats("%-010x", &mut [23125.to_arg()], "5a55      ");
+    formats("%-10x", &mut [23125.to_arg()], "5a55      ");
+    formats("%-5x", &mut [23125.to_arg()], "5a55 ");
+    formats("%-4x", &mut [23125.to_arg()], "5a55");
 
-    assert_fmt!("%# 010x", 23125 => "0x00005a55");
-    assert_fmt!("%# 10x", 23125 => "    0x5a55");
-    assert_fmt!("%# 5x", 23125 => "0x5a55");
-    assert_fmt!("%# 4x", 23125 => "0x5a55");
-    assert_fmt!("%#- 010x", 23125 => "0x5a55    ");
-    assert_fmt!("%#- 10x", 23125 => "0x5a55    ");
-    assert_fmt!("%#- 5x", 23125 => "0x5a55");
-    assert_fmt!("%#- 4x", 23125 => "0x5a55");
-    assert_fmt!("%#+ 010x", 23125 => "0x00005a55");
-    assert_fmt!("%#+ 10x", 23125 => "    0x5a55");
-    assert_fmt!("%#+ 5x", 23125 => "0x5a55");
-    assert_fmt!("%#+ 4x", 23125 => "0x5a55");
-    assert_fmt!("%#-010x", 23125 => "0x5a55    ");
-    assert_fmt!("%#-10x", 23125 => "0x5a55    ");
-    assert_fmt!("%#-5x", 23125 => "0x5a55");
-    assert_fmt!("%#-4x", 23125 => "0x5a55");
+    formats("%# 010x", &mut [23125.to_arg()], "0x00005a55");
+    formats("%# 10x", &mut [23125.to_arg()], "    0x5a55");
+    formats("%# 5x", &mut [23125.to_arg()], "0x5a55");
+    formats("%# 4x", &mut [23125.to_arg()], "0x5a55");
+    formats("%#- 010x", &mut [23125.to_arg()], "0x5a55    ");
+    formats("%#- 10x", &mut [23125.to_arg()], "0x5a55    ");
+    formats("%#- 5x", &mut [23125.to_arg()], "0x5a55");
+    formats("%#- 4x", &mut [23125.to_arg()], "0x5a55");
+    formats("%#+ 010x", &mut [23125.to_arg()], "0x00005a55");
+    formats("%#+ 10x", &mut [23125.to_arg()], "    0x5a55");
+    formats("%#+ 5x", &mut [23125.to_arg()], "0x5a55");
+    formats("%#+ 4x", &mut [23125.to_arg()], "0x5a55");
+    formats("%#-010x", &mut [23125.to_arg()], "0x5a55    ");
+    formats("%#-10x", &mut [23125.to_arg()], "0x5a55    ");
+    formats("%#-5x", &mut [23125.to_arg()], "0x5a55");
+    formats("%#-4x", &mut [23125.to_arg()], "0x5a55");
 
-    assert_fmt!("% 010X", 23125 => "0000005A55");
-    assert_fmt!("% 10X", 23125 => "      5A55");
-    assert_fmt!("% 5X", 23125 => " 5A55");
-    assert_fmt!("% 4X", 23125 => "5A55");
-    assert_fmt!("%- 010X", 23125 => "5A55      ");
-    assert_fmt!("%- 10X", 23125 => "5A55      ");
-    assert_fmt!("%- 5X", 23125 => "5A55 ");
-    assert_fmt!("%- 4X", 23125 => "5A55");
-    assert_fmt!("%+ 010X", 23125 => "0000005A55");
-    assert_fmt!("%+ 10X", 23125 => "      5A55");
-    assert_fmt!("%+ 5X", 23125 => " 5A55");
-    assert_fmt!("%+ 4X", 23125 => "5A55");
-    assert_fmt!("%-010X", 23125 => "5A55      ");
-    assert_fmt!("%-10X", 23125 => "5A55      ");
-    assert_fmt!("%-5X", 23125 => "5A55 ");
-    assert_fmt!("%-4X", 23125 => "5A55");
+    formats("% 010X", &mut [23125.to_arg()], "0000005A55");
+    formats("% 10X", &mut [23125.to_arg()], "      5A55");
+    formats("% 5X", &mut [23125.to_arg()], " 5A55");
+    formats("% 4X", &mut [23125.to_arg()], "5A55");
+    formats("%- 010X", &mut [23125.to_arg()], "5A55      ");
+    formats("%- 10X", &mut [23125.to_arg()], "5A55      ");
+    formats("%- 5X", &mut [23125.to_arg()], "5A55 ");
+    formats("%- 4X", &mut [23125.to_arg()], "5A55");
+    formats("%+ 010X", &mut [23125.to_arg()], "0000005A55");
+    formats("%+ 10X", &mut [23125.to_arg()], "      5A55");
+    formats("%+ 5X", &mut [23125.to_arg()], " 5A55");
+    formats("%+ 4X", &mut [23125.to_arg()], "5A55");
+    formats("%-010X", &mut [23125.to_arg()], "5A55      ");
+    formats("%-10X", &mut [23125.to_arg()], "5A55      ");
+    formats("%-5X", &mut [23125.to_arg()], "5A55 ");
+    formats("%-4X", &mut [23125.to_arg()], "5A55");
 
-    assert_fmt!("%#x", 234834 => "0x39552");
-    assert_fmt!("%#X", 234834 => "0X39552");
-    assert_fmt!("%#.10o", 54834 => "0000153062");
+    formats("%#x", &mut [234_834.to_arg()], "0x39552");
+    formats("%#X", &mut [234_834.to_arg()], "0X39552");
+    formats("%#.10o", &mut [54834.to_arg()], "0000153062");
 
-    assert_fmt1!("%x", 63, "3f");
-    assert_fmt1!("%#x", 63, "0x3f");
-    assert_fmt1!("%X", 63, "3F");
+    formats("%x", &mut [63.to_arg()], "3f");
+    formats("%#x", &mut [63.to_arg()], "0x3f");
+    formats("%X", &mut [63.to_arg()], "3F");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (no width, a width, a
+/// width adjusted to the left). Oracle: specification (ISO C 7.21.6.1p8,
+/// `c`).
 #[test]
-fn test_char() {
-    assert_fmt!("%c", 'a' => "a");
-    assert_fmt!("%10c", 'a' => "         a");
-    assert_fmt!("%-10c", 'a' => "a         ");
+fn a_character_is_padded_to_its_width_on_either_side() {
+    formats("%c", &mut ['a'.to_arg()], "a");
+    formats("%10c", &mut ['a'.to_arg()], "         a");
+    formats("%-10c", &mut ['a'.to_arg()], "a         ");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (the null pointer,
+/// another). Oracle: specification (ISO C 7.21.6.1p8, `p`: written in a
+/// manner the implementation defines, here as musl writes it).
 #[test]
-fn test_ptr() {
-    assert_fmt!("%p", core::ptr::null::<()>() => "0");
+fn a_pointer_is_written_in_hexadecimal_and_null_as_zero() {
+    formats("%p", &mut [core::ptr::null::<()>().to_arg()], "0");
 
-    let tmp = core::ptr::without_provenance::<()>(0xDEADBEEF);
-    assert_fmt!("%p", tmp => "0xdeadbeef");
+    let tmp = core::ptr::without_provenance::<()>(0xDEAD_BEEF);
+    formats("%p", &mut [tmp.to_arg()], "0xdeadbeef");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (zero in each style),
+/// boundary (ties, values not exact as doubles, the largest whole numbers,
+/// the smallest normal doubles). Oracle: specification (ISO C 7.21.6.1p8,
+/// `a`, `e`, `f` and `g`, and p13: rounded correctly, as the rounding mode
+/// rounds).
 #[test]
-fn test_float() {
+fn floating_numbers_are_rounded_as_the_rounding_mode_rounds() {
     // Basic form, handling of exponent/precision for 0
-    assert_fmt1!("%a", 0.0, "0x0p+0");
-    assert_fmt1!("%e", 0.0, "0.000000e+00");
-    assert_fmt1!("%f", 0.0, "0.000000");
-    assert_fmt1!("%g", 0.0, "0");
-    assert_fmt1!("%#g", 0.0, "0.00000");
+    formats("%a", &mut [0.0.to_arg()], "0x0p+0");
+    formats("%e", &mut [0.0.to_arg()], "0.000000e+00");
+    formats("%f", &mut [0.0.to_arg()], "0.000000");
+    formats("%g", &mut [0.0.to_arg()], "0");
+    formats("%#g", &mut [0.0.to_arg()], "0.00000");
     // with length modifier
-    assert_fmt1!("%la", 0.0, "0x0p+0");
-    assert_fmt1!("%le", 0.0, "0.000000e+00");
-    assert_fmt1!("%lf", 0.0, "0.000000");
-    assert_fmt1!("%lg", 0.0, "0");
-    assert_fmt1!("%#lg", 0.0, "0.00000");
+    formats("%la", &mut [0.0.to_arg()], "0x0p+0");
+    formats("%le", &mut [0.0.to_arg()], "0.000000e+00");
+    formats("%lf", &mut [0.0.to_arg()], "0.000000");
+    formats("%lg", &mut [0.0.to_arg()], "0");
+    formats("%#lg", &mut [0.0.to_arg()], "0.00000");
 
     // rounding
-    assert_fmt1!("%f", 1.1, "1.100000");
-    assert_fmt1!("%f", 1.2, "1.200000");
-    assert_fmt1!("%f", 1.3, "1.300000");
-    assert_fmt1!("%f", 1.4, "1.400000");
-    assert_fmt1!("%f", 1.5, "1.500000");
-    assert_fmt1!("%.4f", 1.06125, "1.0613"); /* input is not representible exactly as double */
-    assert_fmt1!("%.4f", 1.03125, "1.0312"); /* 0x1.08p0 */
-    assert_fmt1!("%.2f", 1.375, "1.38");
-    assert_fmt1!("%.1f", 1.375, "1.4");
-    assert_fmt1!("%.1lf", 1.375, "1.4"); // length modifier
-    assert_fmt1!("%.15f", 1.1, "1.100000000000000");
-    assert_fmt1!("%.16f", 1.1, "1.1000000000000001");
-    assert_fmt1!("%.17f", 1.1, "1.10000000000000009");
-    assert_fmt1!("%.2e", 1500001.0, "1.50e+06");
-    assert_fmt1!("%.2e", 1505000.0, "1.50e+06");
-    assert_fmt1!("%.2e", 1505000.0000009537, "1.51e+06");
-    assert_fmt1!("%.2e", 1505001.0, "1.51e+06");
-    assert_fmt1!("%.2e", 1506000.0, "1.51e+06");
+    formats("%f", &mut [1.1.to_arg()], "1.100000");
+    formats("%f", &mut [1.2.to_arg()], "1.200000");
+    formats("%f", &mut [1.3.to_arg()], "1.300000");
+    formats("%f", &mut [1.4.to_arg()], "1.400000");
+    formats("%f", &mut [1.5.to_arg()], "1.500000");
+    formats("%.4f", &mut [1.06125.to_arg()], "1.0613"); /* input is not representible exactly as double */
+    formats("%.4f", &mut [1.03125.to_arg()], "1.0312"); /* 0x1.08p0 */
+    formats("%.2f", &mut [1.375.to_arg()], "1.38");
+    formats("%.1f", &mut [1.375.to_arg()], "1.4");
+    formats("%.1lf", &mut [1.375.to_arg()], "1.4"); // length modifier
+    formats("%.15f", &mut [1.1.to_arg()], "1.100000000000000");
+    formats("%.16f", &mut [1.1.to_arg()], "1.1000000000000001");
+    formats("%.17f", &mut [1.1.to_arg()], "1.10000000000000009");
+    formats("%.2e", &mut [1_500_001.0.to_arg()], "1.50e+06");
+    formats("%.2e", &mut [1_505_000.0.to_arg()], "1.50e+06");
+    formats("%.2e", &mut [1_505_000.000_000_953_7.to_arg()], "1.51e+06");
+    formats("%.2e", &mut [1_505_001.0.to_arg()], "1.51e+06");
+    formats("%.2e", &mut [1_506_000.0.to_arg()], "1.51e+06");
 
     // pi in double precision, printed to a few extra places
-    assert_fmt1!("%.15f", PI, "3.141592653589793");
-    assert_fmt1!("%.18f", PI, "3.141592653589793116");
+    formats("%.15f", &mut [PI.to_arg()], "3.141592653589793");
+    formats("%.18f", &mut [PI.to_arg()], "3.141592653589793116");
 
     // exact conversion of large integers
-    assert_fmt1!(
+    formats(
         "%.0f",
-        340282366920938463463374607431768211456.0,
-        "340282366920938463463374607431768211456"
+        &mut [340_282_366_920_938_463_463_374_607_431_768_211_456.0.to_arg()],
+        "340282366920938463463374607431768211456",
     );
 
     let tiny = f64::exp2(-1021.0);
-    assert_fmt1!("%.1022f", tiny, format!("{:.1022}", tiny));
+    formats("%.1022f", &mut [tiny.to_arg()], &format!("{tiny:.1022}"));
 
     let tiny = f64::exp2(-1022.0);
-    assert_fmt1!("%.1022f", tiny, format!("{:.1022}", tiny));
+    formats("%.1022f", &mut [tiny.to_arg()], &format!("{tiny:.1022}"));
 
-    assert_fmt1!("%.12g", 1000000000005.0, "1e+12");
-    assert_fmt1!("%.12g", 100000000002500.0, "1.00000000002e+14");
+    formats("%.12g", &mut [1_000_000_000_005.0.to_arg()], "1e+12");
+    formats(
+        "%.12g",
+        &mut [100_000_000_002_500.0.to_arg()],
+        "1.00000000002e+14",
+    );
 
-    assert_fmt1!("%.50g", 100000000000000.5, "100000000000000.5");
-    assert_fmt1!("%.50g", 987654321098765.0, "987654321098765");
-    assert_fmt1!("%.1f", 123123123123123.0, "123123123123123.0");
-    assert_fmt1!("%g", 999999999.0, "1e+09");
-    assert_fmt1!("%.3e", 999999999.75, "1.000e+09");
-
-    assert_fmt!("%f", 1234f64 => "1234.000000");
-    assert_fmt!("%.5f", 1234f64 => "1234.00000");
-    assert_fmt!("%.*f", 6, 1234.56f64 => "1234.560000");
-    assert_fmt!("%f", -46.38 => "-46.380000");
-    assert_fmt!("%012.3f", 1.2 => "00000001.200");
-    assert_fmt!("%012.3e", 1.7 => "0001.700e+00");
-    assert_fmt!("%e", 1e300 => "1.000000e+300");
-    assert_fmt!("%012.3g%%!", 2.6 => "0000000002.6%!");
-    assert_fmt!("%012.5G", -2.69 => "-00000002.69");
-    assert_fmt!("%+7.4f", 42.785 => "+42.7850");
-    assert_fmt!("{}% 7.4E", 493.12 => "{} 4.9312E+02");
-    assert_fmt!("% 7.4E", -120.3 => "-1.2030E+02");
-    assert_fmt!("%-10F", f64::INFINITY => "INF       ");
-    assert_fmt!("%+010F", f64::INFINITY => "      +INF");
-    assert_fmt!("% f", f64::NAN => " nan");
-    assert_fmt!("%+f", f64::NAN => "+nan");
-    assert_fmt!("%.1f", 999.99 => "1000.0");
-    assert_fmt!("%.1f", 9.99 => "10.0");
-    assert_fmt!("%.1e", 9.99 => "1.0e+01");
-    assert_fmt!("%.2f", 9.99 => "9.99");
-    assert_fmt!("%.2e", 9.99 => "9.99e+00");
-    assert_fmt!("%.3f", 9.99 => "9.990");
-    assert_fmt!("%.3e", 9.99 => "9.990e+00");
-    assert_fmt!("%.1g", 9.99 => "1e+01");
-    assert_fmt!("%.1G", 9.99 => "1E+01");
-    assert_fmt!("%.1f", 2.99 => "3.0");
-    assert_fmt!("%.1e", 2.99 => "3.0e+00");
-    assert_fmt!("%.1g", 2.99 => "3");
-    assert_fmt!("%.1f", 2.599 => "2.6");
-    assert_fmt!("%.1e", 2.599 => "2.6e+00");
-
-    assert_fmt!("%30.15f", 1234565678.0 => "    1234565678.000000000000000");
-    assert_fmt!("%030.15f", 1234565678.0 => "00001234565678.000000000000000");
-
-    assert_fmt!("%05.3a", 123.456 => "0x1.eddp+6");
-    assert_fmt!("%05.3A", 123.456 => "0X1.EDDP+6");
-
-    // Regression test using smallest denormal.
-    assert_fmt!("%.0f", f64::from_bits(1) => "0");
-    assert_fmt!("%.1f", f64::from_bits(1) => "0.0");
-
-    // More regression tests.
-    assert_fmt!("%0.6f", 1e15 => "1000000000000000.000000");
-    assert_fmt!("%.0e", 0 => "0e+00");
+    formats(
+        "%.50g",
+        &mut [100_000_000_000_000.5.to_arg()],
+        "100000000000000.5",
+    );
+    formats(
+        "%.50g",
+        &mut [987_654_321_098_765.0.to_arg()],
+        "987654321098765",
+    );
+    formats(
+        "%.1f",
+        &mut [123_123_123_123_123.0.to_arg()],
+        "123123123123123.0",
+    );
+    formats("%g", &mut [999_999_999.0.to_arg()], "1e+09");
+    formats("%.3e", &mut [999_999_999.75.to_arg()], "1.000e+09");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (each style with the
+/// flags `0`, `+`, space and `-`, infinities and NaN), boundary (carries
+/// into a new digit, the smallest subnormal). Oracle: specification (ISO C
+/// 7.21.6.1p6 and p8, `a`, `e`, `f` and `g`).
 #[test]
-fn test_float_g() {
+fn floating_numbers_take_their_flags_width_and_precision_in_each_style() {
+    formats("%f", &mut [1234f64.to_arg()], "1234.000000");
+    formats("%.5f", &mut [1234f64.to_arg()], "1234.00000");
+    formats(
+        "%.*f",
+        &mut [6.to_arg(), 1234.56f64.to_arg()],
+        "1234.560000",
+    );
+    formats("%f", &mut [(-46.38).to_arg()], "-46.380000");
+    formats("%012.3f", &mut [1.2.to_arg()], "00000001.200");
+    formats("%012.3e", &mut [1.7.to_arg()], "0001.700e+00");
+    formats("%e", &mut [1e300.to_arg()], "1.000000e+300");
+    formats("%012.3g%%!", &mut [2.6.to_arg()], "0000000002.6%!");
+    formats("%012.5G", &mut [(-2.69).to_arg()], "-00000002.69");
+    formats("%+7.4f", &mut [42.785.to_arg()], "+42.7850");
+    formats("{}% 7.4E", &mut [493.12.to_arg()], "{} 4.9312E+02");
+    formats("% 7.4E", &mut [(-120.3).to_arg()], "-1.2030E+02");
+    formats("%-10F", &mut [f64::INFINITY.to_arg()], "INF       ");
+    formats("%+010F", &mut [f64::INFINITY.to_arg()], "      +INF");
+    formats("% f", &mut [f64::NAN.to_arg()], " nan");
+    formats("%+f", &mut [f64::NAN.to_arg()], "+nan");
+    formats("%.1f", &mut [999.99.to_arg()], "1000.0");
+    formats("%.1f", &mut [9.99.to_arg()], "10.0");
+    formats("%.1e", &mut [9.99.to_arg()], "1.0e+01");
+    formats("%.2f", &mut [9.99.to_arg()], "9.99");
+    formats("%.2e", &mut [9.99.to_arg()], "9.99e+00");
+    formats("%.3f", &mut [9.99.to_arg()], "9.990");
+    formats("%.3e", &mut [9.99.to_arg()], "9.990e+00");
+    formats("%.1g", &mut [9.99.to_arg()], "1e+01");
+    formats("%.1G", &mut [9.99.to_arg()], "1E+01");
+    formats("%.1f", &mut [2.99.to_arg()], "3.0");
+    formats("%.1e", &mut [2.99.to_arg()], "3.0e+00");
+    formats("%.1g", &mut [2.99.to_arg()], "3");
+    formats("%.1f", &mut [2.599.to_arg()], "2.6");
+    formats("%.1e", &mut [2.599.to_arg()], "2.6e+00");
+
+    formats(
+        "%30.15f",
+        &mut [1_234_565_678.0.to_arg()],
+        "    1234565678.000000000000000",
+    );
+    formats(
+        "%030.15f",
+        &mut [1_234_565_678.0.to_arg()],
+        "00001234565678.000000000000000",
+    );
+
+    formats("%05.3a", &mut [123.456.to_arg()], "0x1.eddp+6");
+    formats("%05.3A", &mut [123.456.to_arg()], "0X1.EDDP+6");
+
+    // Regression test using smallest denormal.
+    formats("%.0f", &mut [f64::from_bits(1).to_arg()], "0");
+    formats("%.1f", &mut [f64::from_bits(1).to_arg()], "0.0");
+
+    // More regression tests.
+    formats("%0.6f", &mut [1e15.to_arg()], "1000000000000000.000000");
+    formats("%.0e", &mut [0.to_arg()], "0e+00");
+}
+
+/// Verifies: REQ-SHELL-224. Technique: boundary (the exponents -5, -4 and
+/// the precision about each value), partition (with `#` and without).
+/// Oracle: specification (ISO C 7.21.6.1p8, `g`: style `e` below the
+/// exponent -4 and from the precision, trailing zeros removed but under
+/// `#`).
+#[test]
+fn the_general_style_chooses_its_notation_and_precision_as_c_does() {
     // correctness in DBL_DIG places
-    assert_fmt1!("%.15g", 1.23456789012345, "1.23456789012345");
+    formats(
+        "%.15g",
+        &mut [1.234_567_890_123_45.to_arg()],
+        "1.23456789012345",
+    );
 
     // correct choice of notation for %g
-    assert_fmt1!("%g", 0.0001, "0.0001");
-    assert_fmt1!("%g", 0.00001, "1e-05");
-    assert_fmt1!("%g", 123456, "123456");
-    assert_fmt1!("%g", 1234567, "1.23457e+06");
-    assert_fmt1!("%.7g", 1234567, "1234567");
-    assert_fmt1!("%.7g", 12345678, "1.234568e+07");
-    assert_fmt1!("%.8g", 0.1, "0.1");
-    assert_fmt1!("%.9g", 0.1, "0.1");
-    assert_fmt1!("%.10g", 0.1, "0.1");
-    assert_fmt1!("%.11g", 0.1, "0.1");
+    formats("%g", &mut [0.0001.to_arg()], "0.0001");
+    formats("%g", &mut [0.00001.to_arg()], "1e-05");
+    formats("%g", &mut [123_456.to_arg()], "123456");
+    formats("%g", &mut [1_234_567.to_arg()], "1.23457e+06");
+    formats("%.7g", &mut [1_234_567.to_arg()], "1234567");
+    formats("%.7g", &mut [12_345_678.to_arg()], "1.234568e+07");
+    formats("%.8g", &mut [0.1.to_arg()], "0.1");
+    formats("%.9g", &mut [0.1.to_arg()], "0.1");
+    formats("%.10g", &mut [0.1.to_arg()], "0.1");
+    formats("%.11g", &mut [0.1.to_arg()], "0.1");
 
     // %g with precisions
-    assert_fmt1!("%.5g", 12345, "12345");
-    assert_fmt1!("%.4g", 12345, "1.234e+04");
-    assert_fmt1!("%.3g", 12345, "1.23e+04");
-    assert_fmt1!("%.2g", 12345, "1.2e+04");
-    assert_fmt1!("%.1g", 12345, "1e+04");
-    assert_fmt1!("%.5g", 0.000123456, "0.00012346");
-    assert_fmt1!("%.4g", 0.000123456, "0.0001235");
-    assert_fmt1!("%.3g", 0.000123456, "0.000123");
-    assert_fmt1!("%.2g", 0.000123456, "0.00012");
-    assert_fmt1!("%.1g", 0.000123456, "0.0001");
-    assert_fmt1!("%.5g", 99999, "99999");
-    assert_fmt1!("%.4g", 99999, "1e+05");
-    assert_fmt1!("%.5g", 0.00001, "1e-05");
-    assert_fmt1!("%.6g", 0.00001, "1e-05");
+    formats("%.5g", &mut [12345.to_arg()], "12345");
+    formats("%.4g", &mut [12345.to_arg()], "1.234e+04");
+    formats("%.3g", &mut [12345.to_arg()], "1.23e+04");
+    formats("%.2g", &mut [12345.to_arg()], "1.2e+04");
+    formats("%.1g", &mut [12345.to_arg()], "1e+04");
+    formats("%.5g", &mut [0.000_123_456.to_arg()], "0.00012346");
+    formats("%.4g", &mut [0.000_123_456.to_arg()], "0.0001235");
+    formats("%.3g", &mut [0.000_123_456.to_arg()], "0.000123");
+    formats("%.2g", &mut [0.000_123_456.to_arg()], "0.00012");
+    formats("%.1g", &mut [0.000_123_456.to_arg()], "0.0001");
+    formats("%.5g", &mut [99999.to_arg()], "99999");
+    formats("%.4g", &mut [99999.to_arg()], "1e+05");
+    formats("%.5g", &mut [0.00001.to_arg()], "1e-05");
+    formats("%.6g", &mut [0.00001.to_arg()], "1e-05");
 
     // %g with precision and alt form
-    assert_fmt1!("%#.5g", 12345, "12345.");
-    assert_fmt1!("%#.4g", 12345, "1.234e+04");
-    assert_fmt1!("%#.3g", 12345, "1.23e+04");
-    assert_fmt1!("%#.2g", 12345, "1.2e+04");
-    assert_fmt1!("%#.1g", 12345, "1.e+04");
-    assert_fmt1!("%#.5g", 0.000123456, "0.00012346");
-    assert_fmt1!("%#.4g", 0.000123456, "0.0001235");
-    assert_fmt1!("%#.3g", 0.000123456, "0.000123");
-    assert_fmt1!("%#.2g", 0.000123456, "0.00012");
-    assert_fmt1!("%#.1g", 0.000123456, "0.0001");
-    assert_fmt1!("%#.5g", 99999, "99999.");
-    assert_fmt1!("%#.4g", 99999, "1.000e+05");
-    assert_fmt1!("%#.5g", 0.00001, "1.0000e-05");
-    assert_fmt1!("%#.6g", 0.00001, "1.00000e-05");
+    formats("%#.5g", &mut [12345.to_arg()], "12345.");
+    formats("%#.4g", &mut [12345.to_arg()], "1.234e+04");
+    formats("%#.3g", &mut [12345.to_arg()], "1.23e+04");
+    formats("%#.2g", &mut [12345.to_arg()], "1.2e+04");
+    formats("%#.1g", &mut [12345.to_arg()], "1.e+04");
+    formats("%#.5g", &mut [0.000_123_456.to_arg()], "0.00012346");
+    formats("%#.4g", &mut [0.000_123_456.to_arg()], "0.0001235");
+    formats("%#.3g", &mut [0.000_123_456.to_arg()], "0.000123");
+    formats("%#.2g", &mut [0.000_123_456.to_arg()], "0.00012");
+    formats("%#.1g", &mut [0.000_123_456.to_arg()], "0.0001");
+    formats("%#.5g", &mut [99999.to_arg()], "99999.");
+    formats("%#.4g", &mut [99999.to_arg()], "1.000e+05");
+    formats("%#.5g", &mut [0.00001.to_arg()], "1.0000e-05");
+    formats("%#.6g", &mut [0.00001.to_arg()], "1.00000e-05");
 
     // 'g' specifier changes meaning of precision to number of sigfigs.
     // This applies both to explicit precision, and the default precision, which is 6.
-    assert_fmt!("%.1g", 2.599 => "3");
-    assert_fmt!("%g", 3.0 => "3");
-    assert_fmt!("%G", 3.0 => "3");
-    assert_fmt!("%g", 1234234.532234234 => "1.23423e+06");
-    assert_fmt!("%g", 23490234723.234239 => "2.34902e+10");
-    assert_fmt!("%G", 23490234723.234239 => "2.34902E+10");
+    formats("%.1g", &mut [2.599.to_arg()], "3");
+    formats("%g", &mut [3.0.to_arg()], "3");
+    formats("%G", &mut [3.0.to_arg()], "3");
+    formats("%g", &mut [1_234_234.532_234_234.to_arg()], "1.23423e+06");
+    formats("%g", &mut [23_490_234_723.234_239.to_arg()], "2.34902e+10");
+    formats("%G", &mut [23_490_234_723.234_239.to_arg()], "2.34902E+10");
 
-    assert_fmt!("%g", 0.0 => "0");
-    assert_fmt!("%G", 0.0 => "0");
+    formats("%g", &mut [0.0.to_arg()], "0");
+    formats("%G", &mut [0.0.to_arg()], "0");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: boundary (each precision from 0 to
+/// 20 of one value, zero of the precisions 0 to 3), partition (adjusted to
+/// the left). Oracle: specification (ISO C 7.21.6.1p8, `a`: one hexadecimal
+/// digit before the point, the precision the digits after it).
 #[test]
-fn test_float_hex() {
-    assert_fmt1!("%.0a", 0.0, "0x0p+0");
-    assert_fmt1!("%.1a", 0.0, "0x0.0p+0");
-    assert_fmt1!("%.2a", 0.0, "0x0.00p+0");
-    assert_fmt1!("%.3a", 0.0, "0x0.000p+0");
+fn hexadecimal_floating_numbers_are_rounded_to_their_precision() {
+    formats("%.0a", &mut [0.0.to_arg()], "0x0p+0");
+    formats("%.1a", &mut [0.0.to_arg()], "0x0.0p+0");
+    formats("%.2a", &mut [0.0.to_arg()], "0x0.00p+0");
+    formats("%.3a", &mut [0.0.to_arg()], "0x0.000p+0");
 
     // Test mixed precision and padding with left-adjust.
-    assert_fmt!("%-10.5a", 1.23456 => "0x1.3c0c2p+0");
-    assert_fmt!("%-15.3a", -123.456 => "-0x1.eddp+6    ");
-    assert_fmt!("%-20.1a", 0.00001234 => "0x1.ap-17           ");
+    formats("%-10.5a", &mut [1.23456.to_arg()], "0x1.3c0c2p+0");
+    formats("%-15.3a", &mut [(-123.456).to_arg()], "-0x1.eddp+6    ");
+    formats(
+        "%-20.1a",
+        &mut [0.000_012_34.to_arg()],
+        "0x1.ap-17           ",
+    );
 
-    assert_fmt!("%.0a", PI => "0x2p+1");
-    assert_fmt!("%.1a", PI => "0x1.9p+1");
-    assert_fmt!("%.2a", PI => "0x1.92p+1");
-    assert_fmt!("%.3a", PI => "0x1.922p+1");
-    assert_fmt!("%.4a", PI => "0x1.9220p+1");
-    assert_fmt!("%.5a", PI => "0x1.921fbp+1");
-    assert_fmt!("%.6a", PI => "0x1.921fb5p+1");
-    assert_fmt!("%.7a", PI => "0x1.921fb54p+1");
-    assert_fmt!("%.8a", PI => "0x1.921fb544p+1");
-    assert_fmt!("%.9a", PI => "0x1.921fb5444p+1");
-    assert_fmt!("%.10a", PI => "0x1.921fb54443p+1");
-    assert_fmt!("%.11a", PI => "0x1.921fb54442dp+1");
-    assert_fmt!("%.12a", PI => "0x1.921fb54442d2p+1");
-    assert_fmt!("%.13a", PI => "0x1.921fb54442d18p+1");
-    assert_fmt!("%.14a", PI => "0x1.921fb54442d180p+1");
-    assert_fmt!("%.15a", PI => "0x1.921fb54442d1800p+1");
-    assert_fmt!("%.16a", PI => "0x1.921fb54442d18000p+1");
-    assert_fmt!("%.17a", PI => "0x1.921fb54442d180000p+1");
-    assert_fmt!("%.18a", PI => "0x1.921fb54442d1800000p+1");
-    assert_fmt!("%.19a", PI => "0x1.921fb54442d18000000p+1");
-    assert_fmt!("%.20a", PI => "0x1.921fb54442d180000000p+1");
+    formats("%.0a", &mut [PI.to_arg()], "0x2p+1");
+    formats("%.1a", &mut [PI.to_arg()], "0x1.9p+1");
+    formats("%.2a", &mut [PI.to_arg()], "0x1.92p+1");
+    formats("%.3a", &mut [PI.to_arg()], "0x1.922p+1");
+    formats("%.4a", &mut [PI.to_arg()], "0x1.9220p+1");
+    formats("%.5a", &mut [PI.to_arg()], "0x1.921fbp+1");
+    formats("%.6a", &mut [PI.to_arg()], "0x1.921fb5p+1");
+    formats("%.7a", &mut [PI.to_arg()], "0x1.921fb54p+1");
+    formats("%.8a", &mut [PI.to_arg()], "0x1.921fb544p+1");
+    formats("%.9a", &mut [PI.to_arg()], "0x1.921fb5444p+1");
+    formats("%.10a", &mut [PI.to_arg()], "0x1.921fb54443p+1");
+    formats("%.11a", &mut [PI.to_arg()], "0x1.921fb54442dp+1");
+    formats("%.12a", &mut [PI.to_arg()], "0x1.921fb54442d2p+1");
+    formats("%.13a", &mut [PI.to_arg()], "0x1.921fb54442d18p+1");
+    formats("%.14a", &mut [PI.to_arg()], "0x1.921fb54442d180p+1");
+    formats("%.15a", &mut [PI.to_arg()], "0x1.921fb54442d1800p+1");
+    formats("%.16a", &mut [PI.to_arg()], "0x1.921fb54442d18000p+1");
+    formats("%.17a", &mut [PI.to_arg()], "0x1.921fb54442d180000p+1");
+    formats("%.18a", &mut [PI.to_arg()], "0x1.921fb54442d1800000p+1");
+    formats("%.19a", &mut [PI.to_arg()], "0x1.921fb54442d18000000p+1");
+    formats("%.20a", &mut [PI.to_arg()], "0x1.921fb54442d180000000p+1");
 }
 
+/// Verifies: REQ-SHELL-224, REQ-SHELL-227. Technique: decision-table (each
+/// length modifier by each conversion). Oracle: specification (ISO C
+/// 7.21.6.1p7: the conversions each length modifier applies to).
 #[test]
-fn test_prefixes() {
+fn each_length_modifier_is_taken_where_c_allows_it_and_refused_elsewhere() {
     // Test the valid prefixes.
     // Note that we generally ignore prefixes, since we know the width of the actual passed-in type.
     // We don't test prefixed 'n'.
     // Integer prefixes.
     use Error::BadFormatString;
     for spec in "diouxX".chars() {
-        let expected = sprintf_check!(format!("%{}", spec), 5);
+        let expected = formatted(&format!("%{spec}"), &mut [5.to_arg()]);
         for prefix in ["", "h", "hh", "l", "ll", "z", "j", "t"] {
-            let actual = sprintf_check!(format!("%{}{}", prefix, spec), 5);
+            let actual = formatted(&format!("%{prefix}{spec}"), &mut [5.to_arg()]);
             assert_eq!(actual, expected);
         }
 
         for prefix in ["L", "B", "!"] {
-            sprintf_err!(format!("%{}{}", prefix, spec), 5 => BadFormatString);
+            refuses(
+                &format!("%{prefix}{spec}"),
+                &mut [5.to_arg()],
+                &BadFormatString,
+            );
         }
     }
 
     // Floating prefixes.
     for spec in "aAeEfFgG".chars() {
-        let expected = sprintf_check!(format!("%{}", spec), 5.0);
+        let expected = formatted(&format!("%{spec}"), &mut [5.0.to_arg()]);
         for prefix in ["", "l", "L"] {
-            let actual = sprintf_check!(format!("%{}{}", prefix, spec), 5.0);
+            let actual = formatted(&format!("%{prefix}{spec}"), &mut [5.0.to_arg()]);
             assert_eq!(actual, expected);
         }
 
         for prefix in ["h", "hh", "z", "j", "t", "!"] {
-            sprintf_err!(format!("%{}{}", prefix, spec), 5.0 => BadFormatString);
+            refuses(
+                &format!("%{prefix}{spec}"),
+                &mut [5.0.to_arg()],
+                &BadFormatString,
+            );
         }
     }
 
     // Character prefixes.
-    assert_eq!(sprintf_check!("%c", 'c'), "c");
-    assert_eq!(sprintf_check!("%lc", 'c'), "c");
-    assert_eq!(sprintf_check!("%s", "cs"), "cs");
-    assert_eq!(sprintf_check!("%ls", "cs"), "cs");
+    assert_eq!(formatted("%c", &mut ['c'.to_arg()]), "c");
+    assert_eq!(formatted("%lc", &mut ['c'.to_arg()]), "c");
+    assert_eq!(formatted("%s", &mut ["cs".to_arg()]), "cs");
+    assert_eq!(formatted("%ls", &mut ["cs".to_arg()]), "cs");
+
+    // A pointer takes no prefix.
+    for prefix in ["h", "l", "L"] {
+        refuses(&format!("%{prefix}p"), &mut [5.to_arg()], &BadFormatString);
+    }
 }
 
+/// Verifies: REQ-SHELL-464. Technique: partition (each form of the macro,
+/// with arguments, with none, with a trailing comma). Oracle: specification
+/// (ISO C 7.21.6.1, fprintf).
 #[test]
-fn test_crate_macros() {
+fn sprintf_formats_into_a_new_string_or_onto_a_target_with_or_without_arguments() {
     let mut target = String::new();
     crate::sprintf!(=> &mut target, "%d ok %d", 1, 2);
     assert_eq!(target, "1 ok 2");
@@ -674,172 +814,368 @@ fn test_crate_macros() {
     assert_eq!(target, "noargs2");
 }
 
+/// Verifies: REQ-SHELL-464. Technique: partition (a directive without its
+/// argument). Oracle: specification (ISO C 7.21.6.1p2: too few arguments
+/// are undefined; a `sprintf!` format is the program's own, and a misfit
+/// the program's error).
 #[test]
-#[allow(clippy::approx_constant)]
-fn negative_precision_width() {
-    assert_fmt!("%*s", -10, "hello" => "hello     ");
-    assert_fmt!("%*s", -5, "world" => "world");
-    assert_fmt!("%-*s", 10, "rust" => "rust      ");
-    assert_fmt!("%.*s", -3, "example" => "example");
-
-    assert_fmt!("%*d", -8, 456 => "456     ");
-    assert_fmt!("%*i", -4, -789 => "-789");
-    assert_fmt!("%-*o", 6, 123 => "173   ");
-    assert_fmt!("%.*x", -2, 255 => "ff");
-    assert_fmt!("%-*X", 7, 255 => "FF     ");
-    assert_fmt!("%.*u", -5, 5000 => "5000");
-
-    assert_fmt!("%*f", -12, 78.9 => "78.900000   ");
-    assert_fmt!("%*g", -10, 12345.678 => "12345.7   ");
-    assert_fmt!("%-*e", 15, 0.00012 => "1.200000e-04   ");
-    assert_fmt!("%-*e", -15, 0.00012 => "1.200000e-04   ");
-    assert_fmt!("%.*G", -2, 123.456 => "123.456");
-    assert_fmt!("%-*E", 14, 123456.789 => "1.234568E+05  ");
-    assert_fmt!("%-*E", -14, 123456.789 => "1.234568E+05  ");
-    assert_fmt!("%.*f", -6, 3.14159 => "3.141590");
-
-    assert_fmt!("%*.*f", -12, -6, 78.9 => "78.900000   ");
-    assert_fmt!("%*.*g", -10, -3, 12345.678 => "12345.7   ");
-    assert_fmt!("%*.*e", -15, -8, 0.00012 => "1.200000e-04   ");
-    assert_fmt!("%*.*E", -14, -4, 123456.789 => "1.234568E+05  ");
-
-    assert_fmt!("%*.*d", -6, -4, 2024 => "2024  ");
-    assert_fmt!("%*.*x", -8, -3, 255 => "ff      ");
-
-    assert_fmt!("%*.*f", -10, -2, 3.14159 => "3.141590  ");
-    assert_fmt!("%*.*g", -12, -5, 123.456 => "123.456     ");
-    assert_fmt!("%*.*e", -14, -3, 0.000789 => "7.890000e-04  ");
-    assert_fmt!("%*.*E", -16, -5, 98765.4321 => "9.876543E+04    ");
+#[should_panic(expected = "the format handed to sprintf! does not fit its arguments")]
+fn sprintf_panics_on_a_format_its_arguments_do_not_fit() {
+    let _ = crate::sprintf!("%d");
 }
 
+/// Verifies: REQ-SHELL-464. Technique: partition (each kind of error, and the
+/// output's refusal as its source). Oracle: specification (§5d rule 22: a
+/// library's error is a `std::error::Error` that says its fault, and keeps
+/// the error it was made from as its source).
 #[test]
-fn test_precision_overflow() {
+fn each_printf_error_says_its_fault_and_keeps_the_outputs_refusal() {
+    let faults = [
+        (Error::BadFormatString, "invalid format string"),
+        (Error::MissingArg, "too few arguments"),
+        (Error::ExtraArg, "too many arguments"),
+        (
+            Error::BadArgType,
+            "an argument's type does not match its conversion",
+        ),
+        (
+            Error::Overflow,
+            "a width or precision too large to represent",
+        ),
+    ];
+    for (error, said) in faults {
+        let error: Box<dyn std::error::Error> = error.into();
+        assert_eq!(error.to_string(), said);
+        assert!(error.source().is_none(), "{said}");
+    }
+    let refused: Box<dyn std::error::Error> = Error::from(fmt::Error).into();
+    assert_eq!(refused.to_string(), "the output refused the text");
+    assert!(
+        refused
+            .source()
+            .is_some_and(<dyn std::error::Error>::is::<fmt::Error>)
+    );
+}
+
+/// Verifies: REQ-SHELL-224. Technique: partition (a negative width, a
+/// negative precision and both, for strings, integers and floating
+/// numbers). Oracle: specification (ISO C 7.21.6.1p5: a negative field
+/// width argument is a `-` flag and a positive width, a negative precision
+/// argument is as if none were given).
+#[test]
+#[expect(
+    clippy::approx_constant,
+    reason = "3.14159 is an input upstream chose, and no value of pi is meant"
+)]
+fn a_negative_star_width_adjusts_left_and_a_negative_star_precision_is_none() {
+    formats("%*s", &mut [(-10).to_arg(), "hello".to_arg()], "hello     ");
+    formats("%*s", &mut [(-5).to_arg(), "world".to_arg()], "world");
+    formats("%-*s", &mut [10.to_arg(), "rust".to_arg()], "rust      ");
+    formats("%.*s", &mut [(-3).to_arg(), "example".to_arg()], "example");
+
+    formats("%*d", &mut [(-8).to_arg(), 456.to_arg()], "456     ");
+    formats("%*i", &mut [(-4).to_arg(), (-789).to_arg()], "-789");
+    formats("%-*o", &mut [6.to_arg(), 123.to_arg()], "173   ");
+    formats("%.*x", &mut [(-2).to_arg(), 255.to_arg()], "ff");
+    formats("%-*X", &mut [7.to_arg(), 255.to_arg()], "FF     ");
+    formats("%.*u", &mut [(-5).to_arg(), 5000.to_arg()], "5000");
+
+    formats("%*f", &mut [(-12).to_arg(), 78.9.to_arg()], "78.900000   ");
+    formats(
+        "%*g",
+        &mut [(-10).to_arg(), 12345.678.to_arg()],
+        "12345.7   ",
+    );
+    formats(
+        "%-*e",
+        &mut [15.to_arg(), 0.00012.to_arg()],
+        "1.200000e-04   ",
+    );
+    formats(
+        "%-*e",
+        &mut [(-15).to_arg(), 0.00012.to_arg()],
+        "1.200000e-04   ",
+    );
+    formats("%.*G", &mut [(-2).to_arg(), 123.456.to_arg()], "123.456");
+    formats(
+        "%-*E",
+        &mut [14.to_arg(), 123_456.789.to_arg()],
+        "1.234568E+05  ",
+    );
+    formats(
+        "%-*E",
+        &mut [(-14).to_arg(), 123_456.789.to_arg()],
+        "1.234568E+05  ",
+    );
+    formats("%.*f", &mut [(-6).to_arg(), 3.14159.to_arg()], "3.141590");
+
+    formats(
+        "%*.*f",
+        &mut [(-12).to_arg(), (-6).to_arg(), 78.9.to_arg()],
+        "78.900000   ",
+    );
+    formats(
+        "%*.*g",
+        &mut [(-10).to_arg(), (-3).to_arg(), 12345.678.to_arg()],
+        "12345.7   ",
+    );
+    formats(
+        "%*.*e",
+        &mut [(-15).to_arg(), (-8).to_arg(), 0.00012.to_arg()],
+        "1.200000e-04   ",
+    );
+    formats(
+        "%*.*E",
+        &mut [(-14).to_arg(), (-4).to_arg(), 123_456.789.to_arg()],
+        "1.234568E+05  ",
+    );
+
+    formats(
+        "%*.*d",
+        &mut [(-6).to_arg(), (-4).to_arg(), 2024.to_arg()],
+        "2024  ",
+    );
+    formats(
+        "%*.*x",
+        &mut [(-8).to_arg(), (-3).to_arg(), 255.to_arg()],
+        "ff      ",
+    );
+
+    formats(
+        "%*.*f",
+        &mut [(-10).to_arg(), (-2).to_arg(), 3.14159.to_arg()],
+        "3.141590  ",
+    );
+    formats(
+        "%*.*g",
+        &mut [(-12).to_arg(), (-5).to_arg(), 123.456.to_arg()],
+        "123.456     ",
+    );
+    formats(
+        "%*.*e",
+        &mut [(-14).to_arg(), (-3).to_arg(), 0.000_789.to_arg()],
+        "7.890000e-04  ",
+    );
+    formats(
+        "%*.*E",
+        &mut [(-16).to_arg(), (-5).to_arg(), 98765.4321.to_arg()],
+        "9.876543E+04    ",
+    );
+}
+
+/// Verifies: REQ-SHELL-227. Technique: boundary (`i32::MAX` + 1 and
+/// `usize::MAX`, written and taken by `*`). Oracle: invariant (a precision
+/// is an `int` in C: one beyond its range is refused, never wrapped).
+#[test]
+fn a_precision_beyond_the_largest_int_is_refused_as_overflow() {
     // Disallow precisions larger than i32::MAX.
-    sprintf_err!("%.*g", usize::MAX, 1.0 => Error::Overflow);
-    sprintf_err!("%.2147483648g", usize::MAX, 1.0 => Error::Overflow);
-    sprintf_err!("%.*g", i32::MAX as usize + 1, 1.0 => Error::Overflow);
-    sprintf_err!("%.2147483648g", i32::MAX as usize + 1, 1.0 => Error::Overflow);
+    refuses(
+        "%.*g",
+        &mut [usize::MAX.to_arg(), 1.0.to_arg()],
+        &Error::Overflow,
+    );
+    refuses(
+        "%.2147483648g",
+        &mut [usize::MAX.to_arg(), 1.0.to_arg()],
+        &Error::Overflow,
+    );
+    refuses(
+        "%.*g",
+        &mut [
+            (usize::try_from(i32::MAX).unwrap() + 1).to_arg(),
+            1.0.to_arg(),
+        ],
+        &Error::Overflow,
+    );
+    refuses(
+        "%.2147483648g",
+        &mut [
+            (usize::try_from(i32::MAX).unwrap() + 1).to_arg(),
+            1.0.to_arg(),
+        ],
+        &Error::Overflow,
+    );
 }
 
+/// Verifies: REQ-SHELL-224, REQ-SHELL-227. Technique: boundary (the
+/// precision `i32::MAX` and one beyond it). Oracle: specification (ISO C
+/// 7.21.6.1p8, `g`: trailing zeros removed, so a double is written in its
+/// exact digits).
 #[test]
-fn test_huge_precision_g() {
+fn the_largest_precision_in_general_style_writes_only_the_digits_there_are() {
     let f = 1e-100;
-    assert_eq!(sprintf_count!("%.2147483647g", f), 288);
-    assert_eq!(sprintf_count!("%.*g", i32::MAX, f), 288);
-    assert_fmt!("%.*g", i32::MAX, 2.0_f64.powi(-4) => "0.0625");
+    assert_eq!(width_of("%.2147483647g", &mut [f.to_arg()]), 288);
+    assert_eq!(width_of("%.*g", &mut [i32::MAX.to_arg(), f.to_arg()]), 288);
+    formats(
+        "%.*g",
+        &mut [i32::MAX.to_arg(), 2.0_f64.powi(-4).to_arg()],
+        "0.0625",
+    );
 
-    sprintf_err!("%.*g", usize::MAX, f => Error::Overflow);
-    sprintf_err!("%.2147483648g", f => Error::Overflow);
+    refuses(
+        "%.*g",
+        &mut [usize::MAX.to_arg(), f.to_arg()],
+        &Error::Overflow,
+    );
+    refuses("%.2147483648g", &mut [f.to_arg()], &Error::Overflow);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (a letter of one column,
+/// clusters of two columns, of two code points and of seven, a letter
+/// outside the Basic Multilingual Plane). Oracle: specification (fish
+/// 4.10.0: a precision counts the columns of whole grapheme clusters, and a
+/// field width columns).
 #[test]
-fn test_non_ascii() {
-    assert_fmt!("%3s", "ö" => "  ö");
-    assert_fmt!("%3s", "🇺🇳" => " 🇺🇳");
-    assert_fmt!("%.3s", "🇺🇳🇺🇳" => "🇺🇳");
-    assert_fmt!("%.3s", "a🇺🇳" => "a🇺🇳");
-    assert_fmt!("%.3s", "aa🇺🇳" => "aa");
-    assert_fmt!("%3.3s", "aa🇺🇳" => " aa");
-    assert_fmt!("%.1s", "𒈙a" => "𒈙");
-    assert_fmt!("%3.3s", "👨‍👨‍👧‍👧" => " 👨‍👨‍👧‍👧");
+fn strings_are_measured_and_cut_by_grapheme_clusters_and_their_columns() {
+    // LATIN SMALL LETTER O WITH DIAERESIS, one column; the flag of the
+    // United Nations (REGIONAL INDICATOR SYMBOL LETTERS U and N), one
+    // cluster of two columns; CUNEIFORM SIGN LUGAL OPPOSING LUGAL, a letter
+    // outside the Basic Multilingual Plane, of one column; and a family (MAN, MAN,
+    // GIRL, GIRL joined by ZERO WIDTH JOINERs), one cluster of two columns.
+    formats("%3s", &mut ["\u{f6}".to_arg()], "  \u{f6}");
+    formats(
+        "%3s",
+        &mut ["\u{1f1fa}\u{1f1f3}".to_arg()],
+        " \u{1f1fa}\u{1f1f3}",
+    );
+    formats(
+        "%.3s",
+        &mut ["\u{1f1fa}\u{1f1f3}\u{1f1fa}\u{1f1f3}".to_arg()],
+        "\u{1f1fa}\u{1f1f3}",
+    );
+    formats(
+        "%.3s",
+        &mut ["a\u{1f1fa}\u{1f1f3}".to_arg()],
+        "a\u{1f1fa}\u{1f1f3}",
+    );
+    formats("%.3s", &mut ["aa\u{1f1fa}\u{1f1f3}".to_arg()], "aa");
+    formats("%3.3s", &mut ["aa\u{1f1fa}\u{1f1f3}".to_arg()], " aa");
+    formats("%.1s", &mut ["\u{12219}a".to_arg()], "\u{12219}");
+    formats(
+        "%3.3s",
+        &mut ["\u{1f468}\u{200d}\u{1f468}\u{200d}\u{1f467}\u{200d}\u{1f467}".to_arg()],
+        " \u{1f468}\u{200d}\u{1f468}\u{200d}\u{1f467}\u{200d}\u{1f467}",
+    );
 }
 
+/// Verifies: REQ-SHELL-227. Technique: partition (each refusal), boundary
+/// (a width and precision beyond `usize`, code points about the
+/// surrogates). Oracle: specification (ISO C 7.21.6.1p2 and p9 leave too
+/// few arguments, an invalid specification and an argument of the wrong
+/// type undefined, and fish refuses each, and the arguments left over,
+/// which C ignores; POSIX.1-2024 `fprintf`: `'` applies to `i`, `d`, `u`,
+/// `f`, `F`, `g` and `G` alone, of which fish takes the first five).
 #[test]
-fn test_errors() {
-    use Error::*;
-    sprintf_err!("%", => BadFormatString);
-    sprintf_err!("%1", => BadFormatString);
-    sprintf_err!("%%%k", => BadFormatString);
-    sprintf_err!("%B", =>  BadFormatString);
-    sprintf_err!("%lC", 'q' =>  BadFormatString); // length modifier
-    sprintf_err!("%lS", 'q' =>  BadFormatString); // length modifier
-    sprintf_err!("%d", => MissingArg);
-    sprintf_err!("%d %u", 1 => MissingArg);
-    sprintf_err!("%*d", 5 => MissingArg);
-    sprintf_err!("%.*d", 5 => MissingArg);
-    sprintf_err!("%%", 1 => ExtraArg);
-    sprintf_err!("%d %d", 1, 2, 3 => ExtraArg);
-    sprintf_err!("%d", "abc" => BadArgType);
-    sprintf_err!("%s", 5 => BadArgType);
-    sprintf_err!("%*d", "s", 5 => BadArgType);
-    sprintf_err!("%.*d", "s", 5 => BadArgType);
-    sprintf_err!("%18446744073709551616d", 5 => Overflow);
-    sprintf_err!("%.18446744073709551616d", 5 => Overflow);
+fn invalid_directives_missing_or_extra_arguments_and_misfits_are_refused() {
+    use Error::{BadArgType, BadFormatString, ExtraArg, MissingArg, Overflow};
+
+    refuses("%", &mut [], &BadFormatString);
+    refuses("%1", &mut [], &BadFormatString);
+    refuses("%%%k", &mut [], &BadFormatString);
+    refuses("%B", &mut [], &BadFormatString);
+    refuses("%lC", &mut ['q'.to_arg()], &BadFormatString); // length modifier
+    refuses("%lS", &mut ['q'.to_arg()], &BadFormatString); // length modifier
+    refuses("%d", &mut [], &MissingArg);
+    refuses("%d %u", &mut [1.to_arg()], &MissingArg);
+    refuses("%*d", &mut [5.to_arg()], &MissingArg);
+    refuses("%.*d", &mut [5.to_arg()], &MissingArg);
+    refuses("%%", &mut [1.to_arg()], &ExtraArg);
+    refuses(
+        "%d %d",
+        &mut [1.to_arg(), 2.to_arg(), 3.to_arg()],
+        &ExtraArg,
+    );
+    refuses("%d", &mut ["abc".to_arg()], &BadArgType);
+    refuses("%s", &mut [5.to_arg()], &BadArgType);
+    refuses("%*d", &mut ["s".to_arg(), 5.to_arg()], &BadArgType);
+    refuses("%.*d", &mut ["s".to_arg(), 5.to_arg()], &BadArgType);
+    refuses("%18446744073709551616d", &mut [5.to_arg()], &Overflow);
+    refuses("%.18446744073709551616d", &mut [5.to_arg()], &Overflow);
 
     // We allow passing an int for a float, but not a float for an int.
-    assert_fmt!("%f", 3 => "3.000000");
-    sprintf_err!("%d", 3.0 => BadArgType);
+    formats("%f", &mut [3.to_arg()], "3.000000");
+    refuses("%d", &mut [3.0.to_arg()], &BadArgType);
 
     // We allow passing an int for a char, reporting "overflow" for ints
     // which cannot be converted to char (treating surrogates as "overflow").
-    assert_fmt!("%c", 0 => "\0");
-    assert_fmt!("%c", 'Z' as u32 => "Z");
-    sprintf_err!("%c", 5.0 => BadArgType);
-    sprintf_err!("%c", -1 => Overflow);
-    sprintf_err!("%c", u64::MAX => Overflow);
-    sprintf_err!("%c", 0xD800 => Overflow);
-    sprintf_err!("%c", 0xD8FF => Overflow);
+    formats("%c", &mut [0.to_arg()], "\0");
+    formats("%c", &mut [u32::from('Z').to_arg()], "Z");
+    refuses("%c", &mut [5.0.to_arg()], &BadArgType);
+    refuses("%c", &mut [(-1).to_arg()], &Overflow);
+    refuses("%c", &mut [u64::MAX.to_arg()], &Overflow);
+    refuses("%c", &mut [0xD800.to_arg()], &Overflow);
+    refuses("%c", &mut [0xD8FF.to_arg()], &Overflow);
 
     // Apostrophe only works for d,u,i,f,F
-    sprintf_err!("%'c", 0 => BadFormatString);
-    sprintf_err!("%'o", 0 => BadFormatString);
-    sprintf_err!("%'x", 0 => BadFormatString);
-    sprintf_err!("%'X", 0 => BadFormatString);
-    sprintf_err!("%'n", 0 => BadFormatString);
-    sprintf_err!("%'a", 0 => BadFormatString);
-    sprintf_err!("%'A", 0 => BadFormatString);
-    sprintf_err!("%'e", 0 => BadFormatString);
-    sprintf_err!("%'E", 0 => BadFormatString);
-    sprintf_err!("%'g", 0 => BadFormatString);
-    sprintf_err!("%'G", 0 => BadFormatString);
+    refuses("%'c", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'o", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'x", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'X", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'n", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'a", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'A", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'e", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'E", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'g", &mut [0.to_arg()], &BadFormatString);
+    refuses("%'G", &mut [0.to_arg()], &BadFormatString);
 }
 
-#[test]
-fn test_locale() {
-    fn test_printf_loc<'a>(expected: &str, locale: &Locale, format: &str, arg: impl ToArg<'a>) {
-        let mut target = String::new();
-        let len = sprintf_locale(&mut target, format, locale, &mut [arg.to_arg()])
-            .expect("printf failed");
-        assert_eq!(len, target.len());
-        assert_eq!(target, expected);
-    }
+/// Asserts that `format` makes `expected` of `arg` in `locale`.
+#[track_caller]
+fn formats_in<'a>(expected: &str, locale: &Locale, format: &str, arg: impl ToArg<'a>) {
+    let mut target = String::new();
+    let len = sprintf_locale(&mut target, format, locale, &mut [arg.to_arg()])
+        .expect("printf formats its argument");
+    assert_eq!(len, target.len());
+    assert_eq!(target, expected);
+}
 
+/// Verifies: REQ-SHELL-224. Technique: partition (each conversion that
+/// groups, with padding, a sign and a precision). Oracle: specification
+/// (POSIX.1-2024 `fprintf`: the radix character and `'` grouping by
+/// `LC_NUMERIC`, the padding zeros never grouped).
+#[test]
+fn a_locale_gives_the_decimal_point_and_groups_the_digits_by_its_separator() {
     let mut locale = C_LOCALE;
     locale.decimal_point = ',';
     locale.thousands_sep = Some('!');
     locale.grouping = [3, 1, 0, 0];
 
-    test_printf_loc("-46,380000", &locale, "%f", -46.38);
-    test_printf_loc("00000001,200", &locale, "%012.3f", 1.2);
-    test_printf_loc("1234", &locale, "%d", 1234);
-    test_printf_loc("0x1,9p+3", &locale, "%a", 12.5);
-    test_printf_loc("12345!6!789", &locale, "%'d", 123456789);
-    test_printf_loc("123!4!567", &locale, "%'d", 1234567);
-    test_printf_loc("214748!3!647", &locale, "%'u", 2147483647);
-    test_printf_loc("-123!4!567", &locale, "%'i", -1234567);
-    test_printf_loc("-123!4!567,890000", &locale, "%'f", -1234567.89);
-    test_printf_loc("123!4!567,8899999999", &locale, "%'.10f", 1234567.89);
-    test_printf_loc("12!3!456,789", &locale, "%'.3F", 123456.789);
-    test_printf_loc("00000000001!234", &locale, "%'015d", 1234);
-    test_printf_loc("1!2!345", &locale, "%'7d", 12345);
-    test_printf_loc(" 1!2!345", &locale, "%'8d", 12345);
-    test_printf_loc("+1!2!345", &locale, "%'+d", 12345);
+    formats_in("-46,380000", &locale, "%f", -46.38);
+    formats_in("00000001,200", &locale, "%012.3f", 1.2);
+    formats_in("1234", &locale, "%d", 1234);
+    formats_in("0x1,9p+3", &locale, "%a", 12.5);
+    formats_in("12345!6!789", &locale, "%'d", 123_456_789);
+    formats_in("123!4!567", &locale, "%'d", 1_234_567);
+    formats_in("214748!3!647", &locale, "%'u", 2_147_483_647);
+    formats_in("-123!4!567", &locale, "%'i", -1_234_567);
+    formats_in("-123!4!567,890000", &locale, "%'f", -1_234_567.89);
+    formats_in("123!4!567,8899999999", &locale, "%'.10f", 1_234_567.89);
+    formats_in("12!3!456,789", &locale, "%'.3F", 123_456.789);
+    formats_in("00000000001!234", &locale, "%'015d", 1234);
+    formats_in("1!2!345", &locale, "%'7d", 12345);
+    formats_in(" 1!2!345", &locale, "%'8d", 12345);
+    formats_in("+1!2!345", &locale, "%'+d", 12345);
 
     // Thousands seps count as width, and so remove some leading zeros.
     // Padding does NOT use thousands sep.
-    test_printf_loc("0001234567", &EN_US_LOCALE, "%010d", 1234567);
-    test_printf_loc("01,234,567", &EN_US_LOCALE, "%'010d", 1234567);
-    test_printf_loc(
+    formats_in("0001234567", &EN_US_LOCALE, "%010d", 1_234_567);
+    formats_in("01,234,567", &EN_US_LOCALE, "%'010d", 1_234_567);
+    formats_in(
         "000000000000000001,222,333,444",
         &EN_US_LOCALE,
         "%'0.30d",
-        1222333444,
+        1_222_333_444,
     );
 }
 
+/// Verifies: REQ-SHELL-224. Technique: differential (each precision from 1
+/// to 200 of seven values of either sign). Oracle: reference (the C
+/// library's `snprintf`, read by a person where the last digit is rounded
+/// apart).
 #[test]
-#[ignore]
-fn test_float_hex_prec() {
+#[ignore = "a measurement: run it with --ignored when the formatting of %a changes, and read each difference by hand: the C library may round the last digit apart"]
+fn hexadecimal_floating_numbers_agree_with_the_c_library_at_each_precision() {
     // Check that libc and our hex float formatting agree for each precision.
     // Note that our hex float formatting rounds according to the rounding mode,
     // while libc may not; as a result we may differ in the last digit. So this
@@ -873,6 +1209,12 @@ fn test_float_hex_prec() {
     assert!(!failed);
 }
 
+/// A formatter of one double at a precision by the C library's `snprintf`
+/// and `fmt`, into `storage`.
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "snprintf's count is asserted not negative the line before it is made a length"
+)]
 fn libc_sprintf_one_float_with_precision<'a>(
     storage: &'a mut [u8],
     fmt: &'a CStr,
@@ -892,7 +1234,10 @@ fn libc_sprintf_one_float_with_precision<'a>(
     }
 }
 
-fn test_exhaustive(rust_fmt: &str, c_fmt: &CStr) {
+/// Compares the formatting of every `f32`, at each precision from 0 to 10,
+/// by `rust_fmt` with the C library's by `c_fmt`, failing at the first
+/// difference.
+fn compare_every_float_with_the_c_library(rust_fmt: &str, c_fmt: &CStr) {
     // "There's only 4 billion floats so test them all."
     // This tests a format string expected to be of the form "%.*g" or "%.*e".
     // That is, it takes a precision and a double.
@@ -902,11 +1247,11 @@ fn test_exhaustive(rust_fmt: &str, c_fmt: &CStr) {
     let mut libc_sprintf = libc_sprintf_one_float_with_precision(&mut c_storage, c_fmt);
 
     for i in 0..=u32::MAX {
-        if i % 1000000 == 0 {
-            println!("{:.2}%", (i as f64) / (u32::MAX as f64) * 100.0);
+        if i % 1_000_000 == 0 {
+            println!("{:.2}%", f64::from(i) / f64::from(u32::MAX) * 100.0);
         }
         let f = f32::from_bits(i);
-        let ff = f as f64;
+        let ff = f64::from(f);
         for preci in 0..=10 {
             rust_str.clear();
             crate::sprintf!(=> &mut rust_str, rust_fmt, preci, ff);
@@ -926,23 +1271,32 @@ fn test_exhaustive(rust_fmt: &str, c_fmt: &CStr) {
     }
 }
 
+/// Verifies: REQ-SHELL-224. Technique: differential, exhaustive (every
+/// `f32` with the precisions 0 to 10). Oracle: reference (the C library's
+/// `snprintf`).
 #[test]
-#[ignore]
-fn test_float_g_exhaustive() {
-    // To run: cargo test test_float_g_exhaustive --release -- --ignored --nocapture
-    test_exhaustive("%.*g", c"%.*g");
+#[ignore = "a measurement: run it with --ignored when the formatting of %g changes, in a release build: it compares every float with the C library's, for hours"]
+fn every_float_in_general_style_agrees_with_the_c_library() {
+    // To run: cargo test every_float_in_general_style_agrees_with_the_c_library --release -- --ignored --nocapture
+    compare_every_float_with_the_c_library("%.*g", c"%.*g");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: differential, exhaustive (every
+/// `f32` with the precisions 0 to 10). Oracle: reference (the C library's
+/// `snprintf`).
 #[test]
-#[ignore]
-fn test_float_e_exhaustive() {
-    // To run: cargo test test_float_e_exhaustive --release -- --ignored --nocapture
-    test_exhaustive("%.*e", c"%.*e");
+#[ignore = "a measurement: run it with --ignored when the formatting of %e changes, in a release build: it compares every float with the C library's, for hours"]
+fn every_float_in_exponent_style_agrees_with_the_c_library() {
+    // To run: cargo test every_float_in_exponent_style_agrees_with_the_c_library --release -- --ignored --nocapture
+    compare_every_float_with_the_c_library("%.*e", c"%.*e");
 }
 
+/// Verifies: REQ-SHELL-224. Technique: differential, exhaustive (every
+/// `f32` with the precisions 0 to 10). Oracle: reference (the C library's
+/// `snprintf`).
 #[test]
-#[ignore]
-fn test_float_f_exhaustive() {
-    // To run: cargo test test_float_f_exhaustive --release -- --ignored --nocapture
-    test_exhaustive("%.*f", c"%.*f");
+#[ignore = "a measurement: run it with --ignored when the formatting of %f changes, in a release build: it compares every float with the C library's, for hours"]
+fn every_float_in_fixed_style_agrees_with_the_c_library() {
+    // To run: cargo test every_float_in_fixed_style_agrees_with_the_c_library --release -- --ignored --nocapture
+    compare_every_float_with_the_c_library("%.*f", c"%.*f");
 }

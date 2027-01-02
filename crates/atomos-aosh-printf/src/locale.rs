@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `crates/printf/src/locale.rs`; kept as upstream wrote
-//! it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/locale.rs`; its items
+//! documented, its tests named as the sentences they prove, and a locale
+//! without a thousands separator leaving the digits ungrouped rather than
+//! panicking.
+//!
+//! The numeric locale printf formats by: its decimal point, and how the
+//! `'` flag groups the digits of a number (POSIX.1-2024, XBD 7.3.4
+//! `LC_NUMERIC`).
 
 /// The numeric locale. Note this is a pure value type.
-
 #[derive(Debug, Clone, Copy)]
 pub struct Locale {
     /// The decimal point. Only single-char decimal points are supported.
@@ -29,22 +34,32 @@ pub struct Locale {
 
 impl Locale {
     /// Given a string containing only ASCII digits, return a new string with thousands separators applied.
-    /// This panics if the locale has no thousands separator; callers should only call this if there is a
-    /// thousands separator.
+    /// A locale without a thousands separator groups nothing: the digits
+    /// come back as they are, as [`Locale::separator_count`] counts no
+    /// separator for them.
+    #[must_use]
     pub fn apply_grouping(&self, mut input: &str) -> String {
         debug_assert!(input.bytes().all(|b| b.is_ascii_digit()));
-        let sep = self.thousands_sep.expect("no thousands separator");
+        let Some(separator) = self.thousands_sep else {
+            return input.to_owned();
+        };
         let mut result = String::with_capacity(input.len() + self.separator_count(input.len()));
         while !input.is_empty() {
             let group_size = self.next_group_size(input.len());
             let (group, rest) = input.split_at(group_size);
             result.push_str(group);
             if !rest.is_empty() {
-                result.push(sep);
+                result.push(separator);
             }
             input = rest;
         }
         result
+    }
+
+    /// The group repeated beyond the last of [`Locale::grouping`], or 0 where none is.
+    fn repeat_group(&self) -> u8 {
+        let [.., last] = self.grouping;
+        if self.group_repeat { last } else { 0 }
     }
 
     // Given a count of remaining digits, return the number of characters in the next group, from the left (most significant).
@@ -59,11 +74,7 @@ impl Locale {
         // accum now contains the sum of all groups.
         // Maybe repeat.
         debug_assert!(digits_left >= accum);
-        let repeat_group = if self.group_repeat {
-            *self.grouping.last().unwrap()
-        } else {
-            0
-        };
+        let repeat_group = self.repeat_group();
 
         if repeat_group == 0 {
             // No further grouping.
@@ -76,7 +87,9 @@ impl Locale {
         }
     }
 
-    // Given a count of remaining digits, return the total number of separators.
+    /// How many thousands separators grouping `digits_count` digits
+    /// writes: none where the locale has no separator.
+    #[must_use]
     pub fn separator_count(&self, digits_count: usize) -> usize {
         if self.thousands_sep.is_none() {
             return 0;
@@ -93,11 +106,7 @@ impl Locale {
             accum += group as usize;
         }
         debug_assert!(digits_count >= accum);
-        let repeat_group = if self.group_repeat {
-            *self.grouping.last().unwrap()
-        } else {
-            0
-        };
+        let repeat_group = self.repeat_group();
         // Divide remaining digits by repeat_group.
         // -1 because it's "100,000" and not ",100,100".
         if repeat_group > 0 && digits_count > accum {
@@ -115,8 +124,8 @@ pub const C_LOCALE: Locale = Locale {
     group_repeat: false,
 };
 
-// en_us numeric locale, for testing.
-#[allow(dead_code)]
+/// The numeric locale of `en_US`: a point, and a comma between each three
+/// digits; the examples' and the tests' locale with a separator.
 pub const EN_US_LOCALE: Locale = Locale {
     decimal_point: '.',
     thousands_sep: Some(','),
@@ -128,8 +137,13 @@ pub const EN_US_LOCALE: Locale = Locale {
 mod tests {
     use super::{C_LOCALE, EN_US_LOCALE, Locale};
 
+    /// Verifies: REQ-SHELL-224. Technique: partition (a locale of equal
+    /// groups, and groups of several sizes, ending in 0 or repeated or
+    /// not). Oracle: specification (POSIX.1-2024, XBD 7.3.4 `grouping`:
+    /// each group's size from the right, the last repeated, a 0 ending
+    /// the grouping).
     #[test]
-    fn test_apply_grouping() {
+    fn digits_are_grouped_by_each_group_size_of_the_locale() {
         let input = "123456789";
         let mut result: String;
 
@@ -165,16 +179,21 @@ mod tests {
         assert_eq!(result, "1!23!45!67!8!901!23456");
     }
 
+    /// Verifies: REQ-SHELL-224. Technique: partition (the locale without
+    /// a separator). Oracle: specification (POSIX.1-2024, XBD 7.3.4: an
+    /// empty `thousands_sep` puts no separator between the groups).
     #[test]
-    #[should_panic]
-    fn test_thousands_grouping_length_panics_if_no_sep() {
-        // We should panic if we try to group with no thousands separator.
+    fn a_locale_without_a_separator_leaves_the_digits_ungrouped() {
         assert_eq!(C_LOCALE.thousands_sep, None);
-        C_LOCALE.apply_grouping("123");
+        assert_eq!(C_LOCALE.apply_grouping("123"), "123");
+        assert_eq!(C_LOCALE.separator_count(3), 0);
     }
 
+    /// Verifies: REQ-SHELL-224. Technique: partition (the locales above,
+    /// each length of digits up to 16). Oracle: invariant (the digits
+    /// with the separators counted are as long as the grouped text).
     #[test]
-    fn test_thousands_grouping_length() {
+    fn the_separator_count_foretells_the_grouped_length() {
         fn validate_grouping_length_hint(locale: Locale, mut input: &str) {
             loop {
                 let expected = locale.separator_count(input.len()) + input.len();

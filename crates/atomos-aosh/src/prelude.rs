@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/prelude.rs`; the message catalogue's look-up cut;
 //! English only.
 //!
@@ -8,4 +8,4 @@
 //! text by one line, `use crate::prelude::*;`.
 
 pub(crate) use crate::wutil::sprintf;
-pub(crate) use atomos_aosh_widestring::prelude::*;
+pub(crate) use atomos_aosh_widestring::{IntoCharIter, L, ToWString, WExt, WString, wstr};

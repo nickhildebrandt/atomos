@@ -1,15 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `crates/printf/src/fmt_fp/tests.rs`; kept as upstream
-//! wrote it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/fmt_fp/tests.rs`; its imports
+//! named, its tests named as the sentences they prove, and its shifts
+//! counted in `u32`, its widths in `u8`, as the module's are.
+//!
+//! The tests of the floating conversions' parts: `frexp`, the decimal
+//! logarithm, and the digits of a [`Decimal`].
 
-use super::*;
-use decimal::*;
 use std::collections::VecDeque;
 
+use super::decimal::{DIGIT_WIDTH, Decimal, DigitLimit, divmod_floor};
+use super::{frexp, log10u};
+
+/// Verifies: REQ-SHELL-224. Technique: partition, boundary (zero of
+/// either sign, normal values, the largest double, infinities, NaN and the
+/// smallest subnormal). Oracle: specification (ISO C 7.12.6.4, `frexp`: a
+/// fraction in [1/2, 1) or zero, and the power of two that makes the
+/// value).
 #[test]
-fn test_frexp() {
-    // Note f64::MIN_POSITIVE is normalized - we want denormal.
+fn frexp_splits_a_double_into_a_fraction_and_a_power_of_two() {
+    // Note f64::MIN_POSITIVE is normalised - we want denormal.
     let min_pos_denormal = f64::from_bits(1);
     let min_neg_denormal = -min_pos_denormal;
     let cases = vec![
@@ -20,8 +30,8 @@ fn test_frexp() {
         (2.5, (0.625, 2)),
         (-2.5, (-0.625, 2)),
         (1024.0, (0.5, 11)),
-        (f64::MAX, (0.9999999999999999, 1024)),
-        (-f64::MAX, (-0.9999999999999999, 1024)),
+        (f64::MAX, (0.999_999_999_999_999_9, 1024)),
+        (-f64::MAX, (-0.999_999_999_999_999_9, 1024)),
         (f64::INFINITY, (f64::INFINITY, 0)),
         (f64::NEG_INFINITY, (f64::NEG_INFINITY, 0)),
         (f64::NAN, (f64::NAN, 0)),
@@ -41,8 +51,11 @@ fn test_frexp() {
     }
 }
 
+/// Verifies: REQ-SHELL-224. Technique: boundary (each power of ten, the
+/// values about it, and `u32::MAX`). Oracle: specification (the floor of
+/// the base-10 logarithm, 0 taken for 0).
 #[test]
-fn test_log10u() {
+fn log10u_is_the_floor_of_the_decimal_logarithm() {
     assert_eq!(log10u(0), 0);
     assert_eq!(log10u(1), 0);
     assert_eq!(log10u(5), 0);
@@ -53,17 +66,21 @@ fn test_log10u() {
     assert_eq!(log10u(9999), 3);
     assert_eq!(log10u(70000), 4);
     assert_eq!(log10u(70001), 4);
-    assert_eq!(log10u(900000), 5);
-    assert_eq!(log10u(3000000), 6);
-    assert_eq!(log10u(50000000), 7);
-    assert_eq!(log10u(100000000), 8);
-    assert_eq!(log10u(1840683745), 9);
-    assert_eq!(log10u(4000000000), 9);
+    assert_eq!(log10u(900_000), 5);
+    assert_eq!(log10u(3_000_000), 6);
+    assert_eq!(log10u(50_000_000), 7);
+    assert_eq!(log10u(100_000_000), 8);
+    assert_eq!(log10u(1_840_683_745), 9);
+    assert_eq!(log10u(4_000_000_000), 9);
     assert_eq!(log10u(u32::MAX), 9);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: exhaustive (every numerator in
+/// [-100, 100) by every denominator in [1, 100)), boundary (`i32::MIN` and
+/// `i32::MAX`). Oracle: invariant (the remainder lies in [0, divisor), and
+/// quotient times divisor plus remainder is the numerator).
 #[test]
-fn test_div_floor() {
+fn divmod_floor_rounds_the_quotient_towards_negative_infinity() {
     for numer in -100..100 {
         for denom in 1..100 {
             let (q, r) = divmod_floor(numer, denom);
@@ -77,8 +94,12 @@ fn test_div_floor() {
     assert_eq!(divmod_floor(i32::MAX, i32::MAX), (1, 0));
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (zero, whole numbers,
+/// fractions, powers of two down to 2^-64, either sign). Oracle:
+/// specification (each value's exact decimal expansion, in digits of
+/// base 10^9).
 #[test]
-fn test_digits_new() {
+fn a_decimal_holds_the_exact_digits_of_a_double_in_base_a_billion() {
     let unlimit = DigitLimit::Total(usize::MAX);
     let mut decimal = Decimal::new(0.0, unlimit);
     assert_eq!(decimal.digits, &[]);
@@ -148,8 +169,11 @@ fn test_digits_new() {
     assert!(Decimal::new(-0.0, unlimit).negative);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (no carry, a carry, a
+/// carry over several digits). Oracle: specification (the decimal
+/// expansion of the value times a power of two: 2^100 written out).
 #[test]
-fn test_shift_left() {
+fn a_shift_left_doubles_the_decimal_and_carries_into_new_digits() {
     // No carry.
     let mut decimal = Decimal {
         digits: VecDeque::from(vec![1, 2]),
@@ -185,8 +209,11 @@ fn test_shift_left() {
     assert_eq!(decimal.radix, 3);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (no carry, a carry, a
+/// shift across several digits). Oracle: specification (the decimal
+/// expansion of the value divided by a power of two).
 #[test]
-fn test_shift_right() {
+fn a_shift_right_halves_the_decimal_and_trims_leading_zeros() {
     let unlimit = DigitLimit::Total(usize::MAX);
     // No carry.
     let mut decimal = Decimal {
@@ -220,24 +247,27 @@ fn test_shift_right() {
     assert_eq!(decimal.radix, 0);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (a limit of all digits,
+/// and of fractional digits). Oracle: specification (the decimal
+/// expansion cut at the limit's digit).
 #[test]
-fn test_shift_right_with_precision() {
+fn a_shift_right_keeps_no_more_digits_than_its_limit() {
     let mut decimal = Decimal {
         digits: VecDeque::from(vec![1]),
         radix: 1,
         negative: false,
     };
     decimal.shift_right(10, DigitLimit::Total(1));
-    assert_eq!(decimal.digits, &[976562]);
+    assert_eq!(decimal.digits, &[976_562]);
     assert_eq!(decimal.radix, 0);
 
     decimal = Decimal {
-        digits: VecDeque::from(vec![10000000, 10000000, 0]),
+        digits: VecDeque::from(vec![10_000_000, 10_000_000, 0]),
         radix: 3,
         negative: false,
     };
     decimal.shift_right(10, DigitLimit::Total(3));
-    assert_eq!(decimal.digits, &[9765, 625009765, 625000000]);
+    assert_eq!(decimal.digits, &[9765, 625_009_765, 625_000_000]);
     assert_eq!(decimal.radix, 3);
 
     let mut decimal = Decimal {
@@ -246,40 +276,43 @@ fn test_shift_right_with_precision() {
         negative: false,
     };
     decimal.shift_right(10, DigitLimit::Fractional(1));
-    assert_eq!(decimal.digits, &[976562, 500000000]);
+    assert_eq!(decimal.digits, &[976_562, 500_000_000]);
     assert_eq!(decimal.radix, 0);
     decimal.shift_right(20, DigitLimit::Fractional(1));
-    assert_eq!(decimal.digits, &[931322574]);
+    assert_eq!(decimal.digits, &[931_322_574]);
     assert_eq!(decimal.radix, -1);
 
     decimal = Decimal {
-        digits: VecDeque::from(vec![10000000, 10000000, 0]),
+        digits: VecDeque::from(vec![10_000_000, 10_000_000, 0]),
         radix: 3,
         negative: false,
     };
     decimal.shift_right(10, DigitLimit::Total(3));
-    assert_eq!(decimal.digits, &[9765, 625009765, 625000000]);
+    assert_eq!(decimal.digits, &[9765, 625_009_765, 625_000_000]);
     assert_eq!(decimal.radix, 3);
 }
 
+/// Verifies: REQ-SHELL-224. Technique: partition (a radix above, at and
+/// below the first digit, and no digits). Oracle: specification (the
+/// exponent of the value in scientific notation).
 #[test]
-fn test_exponent() {
+fn the_decimal_exponent_counts_the_digits_before_the_point() {
     let decimal = Decimal {
-        digits: VecDeque::from(vec![123456789]),
+        digits: VecDeque::from(vec![123_456_789]),
         radix: 2,
         negative: false,
     };
-    assert_eq!(decimal.exponent(), 2 * (DIGIT_WIDTH as i32) + 8);
+    assert_eq!(decimal.exponent(), 2 * i32::from(DIGIT_WIDTH) + 8);
 
     let decimal = Decimal {
         digits: VecDeque::from(vec![12345]),
         radix: -1,
         negative: false,
     };
-    assert_eq!(decimal.exponent(), -(DIGIT_WIDTH as i32) + 4);
+    assert_eq!(decimal.exponent(), -i32::from(DIGIT_WIDTH) + 4);
 
     let decimal = Decimal {
-        digits: VecDeque::from(vec![123456789]),
+        digits: VecDeque::from(vec![123_456_789]),
         radix: 0,
         negative: false,
     };

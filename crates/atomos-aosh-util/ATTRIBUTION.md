@@ -49,7 +49,7 @@ typed (§6); and what else changed, each file's line in `## Files` says.
 
 ## Names
 
-None.
+- `fish-shell:crates/util/src/lib.rs` `test_wcsfilecmp` -> `src/lib.rs` `file_names_compare_with_digit_runs_as_numbers_and_case_last`
 
 ## Not taken
 
@@ -57,4 +57,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/util/src/lib.rs` -> `src/lib.rs` -- unchanged but for names and format
+- `fish-shell:crates/util/src/lib.rs` -> `src/lib.rs` -- the Shell's one property-test helper `property` taken in from atomos-aosh's `src/tests/prelude.rs` with rand's generator named beside it, so that every crate of the Shell draws its cases from it (the coordinator's ruling of 2026-12-30); its items documented, `get_time`'s microseconds taken by `try_from` and bounded at `i64::MAX` past some 292,000 years rather than wrapped, and counted apart from the clock so that a test hands it times on either side of the epoch and beyond the bound, the case of a character taken without an `unwrap`, `perror`'s use of standard error stated in an `#[expect]`, its macro a function, and its test named as the sentence it proves, beside new tests of glob order and the clock: there is no `unwrap` or `expect` and no unchecked cast outside tests (§6), a lint is lifted only with its reason (§5d rule 23), and tests are named by what they show; not-forwarded: waits for the owner
