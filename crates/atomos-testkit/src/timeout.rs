@@ -206,7 +206,7 @@ mod tests {
     /// The source of each module of the kit's waits that take a [`Timeout`]
     /// or a [`Deadline`], and how many such waits it has.
     const WAITS: [(&str, &str, usize); 8] = [
-        ("blocked.rs", include_str!("blocked.rs"), 3),
+        ("blocked.rs", include_str!("blocked.rs"), 2),
         ("changed.rs", include_str!("changed.rs"), 1),
         ("followed.rs", include_str!("followed.rs"), 2),
         ("http.rs", include_str!("http.rs"), 1),
