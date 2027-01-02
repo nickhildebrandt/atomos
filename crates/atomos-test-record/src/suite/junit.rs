@@ -54,6 +54,9 @@ pub const BOUNDS: Bounds = Bounds {
     attributes: 64,
     declarations: 16,
     text: super::LONGEST,
+    namespaces: 16,
+    // A report declares no document type.
+    definitions: 0,
 };
 
 /// The namespaces the reader tells apart: JUnit's elements are in none,
