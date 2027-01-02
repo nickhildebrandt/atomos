@@ -13766,7 +13766,8 @@ the brain; §8a binds the manual.
   every path it names is the tree's, its status table says what the share
   done of the roadmap rows each row names makes it -- `Available` where
   every one is complete, `Planned` where none is begun, `In progress`
-  otherwise -- and the blocks it marks `<!-- debian-13: <step> -->` --
+  otherwise --, every Debian package it names is a row of `ci/tools.tsv` or
+  installed by its first step, and the blocks it marks `<!-- debian-13: <step> -->` --
   the source fetched, the host set up, the programs built, the package made
   and installed -- are run as written on a new Debian 13 machine in stage 3.
 
@@ -13787,7 +13788,8 @@ the README (`check_readme`): its steps, its clone and its status table by
 `ci/readme.py`, which asks itself its `FIXED` cases first -- its paths are
 C-DOCS-5's, as every page's --, and
 every `atomos` command it shows by `atomos-cli`'s `tests/readme.rs`, against
-the grammar `atomos_cli::command_line::command` parses with, and its build
+the grammar `atomos_cli::command_line::command` parses with, every Debian
+package it names, to `ci/tools.tsv`, and its build
 step to the one command a release's programs are built by
 (`atomos_programs::BUILT_BY`, decision 0318).
 The release tier's `readme` stage follows its marked steps on a new
