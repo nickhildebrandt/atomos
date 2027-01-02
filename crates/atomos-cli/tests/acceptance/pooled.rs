@@ -1048,8 +1048,223 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
         1,
         "the GUID is not kept once"
     );
+    its_pool_carries_the_mark_its_creation_began_it_with(port, &root);
     held::asked_to_create_again(port, &root, &member, let_go);
+    a_cut_creation_is_not_finished_beside_a_name_not_taken_nor_by_a_mark_not_a_record(port, &root);
+    a_cut_creation_is_finished_only_where_its_guid_was_not_kept(port, &root);
     drop(machine);
+}
+
+/// The pool the creation asked again left -- created, let go, its GUID not
+/// kept, the record of GUIDs empty -- of the pooled machine reached through
+/// `port` as root by `root`'s key, put by hand in the state a cut between
+/// the pool's creation and its root's record leaves: its mark there, its
+/// root's record taken away (D-20270101-1950). With a dataset besides its
+/// root, the creating unit started again keeps its GUID late and finishes
+/// nothing; the dataset gone and the GUID kept now, the import asked by its
+/// unit's own words finishes nothing either, and says the pool carries no
+/// record -- a root alone and unrecorded at a start that found the GUID
+/// kept is a hand's (finding simpler-r90-2; D-20261225-0413-3,
+/// D-20261230-0055); the GUID taken away again, the creating unit keeps it
+/// late, imports the pool and finishes its creation, writing the record its
+/// mark holds and saying so.
+fn a_cut_creation_is_finished_only_where_its_guid_was_not_kept(port: u16, root: &Path) {
+    let (create, unit_said, recorded) = (CREATE_DATA, create_unit_said, record_and_names);
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "chmod u+w /efi/EFI/ATOMOS/pools.id && : > /efi/EFI/ATOMOS/pools.id && \
+             zpool import -N -o cachefile=none data && \
+             begun=$(zpool get -H -o value atomos:begun data) && echo \"begun: $begun\" && \
+             zfs inherit atomos:made data && zfs create -o canmount=off data/extra && \
+             zpool export data && \
+             cursor=$(journalctl --show-cursor -n 0 -q | sed -n 's/^-- cursor: //p') && \
+             systemctl reset-failed {create}; \
+             systemctl start --job-mode=ignore-requirements {create}; echo \"unit 1: $?\"; \
+             {one}; {once}; \
+             zfs destroy data/extra; \
+             words=$(systemctl cat atomos-pool-import-data.service | sed -n 's/^ExecStart=//p'); \
+             echo 'import said:'; {{ $words 2>&1; echo \"asked: $?\"; }}; \
+             cursor=$(journalctl --show-cursor -n 0 -q | sed -n 's/^-- cursor: //p'); \
+             {twice}; \
+             systemctl stop {create}; : > /efi/EFI/ATOMOS/pools.id; zpool export data; \
+             systemctl reset-failed {create}; \
+             systemctl start --job-mode=ignore-requirements {create}; echo \"unit 2: $?\"; \
+             {two}; {thrice}; \
+             if [ \"$(zfs get -H -o value atomos:made data)\" = \"$begun\" ]; then \
+             echo 'the record is the mark'; fi; true",
+            one = unit_said("unit 1 said:"),
+            once = recorded("after unit 1"),
+            twice = recorded("after the import"),
+            two = unit_said("unit 2 said:"),
+            thrice = recorded("after unit 2"),
+        ),
+    );
+    let (kept, rest) = said
+        .split_once("import said:")
+        .unwrap_or_else(|| panic!("the steps did not all run:\n{said}"));
+    let (imported, finished) = rest
+        .split_once("unit 2 said:")
+        .unwrap_or_else(|| panic!("the steps did not all run:\n{said}"));
+    let late = "was created at a start that ended before its GUID was kept: it is kept now";
+    let done = "was written: it is finished now, its record written as its creation began it";
+    assert!(
+        a_line_of(kept, "unit 1: 0")
+            && kept.contains(late)
+            && !kept.contains(done)
+            && a_line_of(kept, "after unit 1: - data data/extra "),
+        "a marked pool with a dataset besides its root, its GUID not kept, was finished:\n{said}"
+    );
+    assert!(
+        imported.contains("asked: 0")
+            && imported.contains("carries no record of the datasets it was given")
+            && !imported.contains(done)
+            && a_line_of(imported, "after the import: - data "),
+        "a marked pool whose root stands alone unrecorded was finished at a start that found \
+         its GUID kept:\n{said}"
+    );
+    assert!(
+        a_line_of(&said, "unit 2: 0")
+            && finished.contains(late)
+            && finished.contains(done)
+            && finished.contains("the record is the mark"),
+        "a creation cut before its root's record was not finished where its GUID was not \
+         kept:\n{said}"
+    );
+}
+
+/// Whether `said` holds `line` as one whole line: what a root script
+/// printed, each step's line read whole, so that a name more on the pool or
+/// a word more after a status is never taken for it.
+fn a_line_of(said: &str, line: &str) -> bool {
+    said.lines().any(|one| one == line)
+}
+
+#[test]
+fn a_line_is_found_only_whole() {
+    let said = "named: 0\nunnamed: 1\nafter unit marked: - data data/srv \n";
+    assert!(a_line_of(said, "named: 0"));
+    assert!(!a_line_of(said, "unnamed: 0"));
+    assert!(!a_line_of(said, "after unit marked: - data "));
+    assert!(a_line_of(said, "after unit marked: - data data/srv "));
+    // What the helpers asked before: a part of a line, which takes the
+    // pool with a dataset more for the pool with its root alone.
+    assert!(said.contains("after unit marked: - data "));
+}
+
+/// The creating unit of the pooled machine's pool.
+const CREATE_DATA: &str = "atomos-pool-create-data.service";
+
+/// A root script's words that print `label`, then what [`CREATE_DATA`]
+/// said to the journal since the script's `$cursor`, and move the cursor
+/// past it.
+fn create_unit_said(label: &str) -> String {
+    format!(
+        "journalctl --sync; echo '{label}'; \
+         journalctl --after-cursor=\"$cursor\" -u {CREATE_DATA} -o cat --no-pager -q; \
+         cursor=$(journalctl --show-cursor -n 0 -q | sed -n 's/^-- cursor: //p')"
+    )
+}
+
+/// A root script's words that print `label`, the pool's record of its
+/// datasets (`-` where its root carries none) and every name that stands
+/// on the pool, each followed by a space.
+fn record_and_names(label: &str) -> String {
+    format!(
+        "echo \"{label}: $(zfs get -H -o value atomos:made data) \
+         $(zfs list -H -r -t all -o name data | tr '\\n' ' ')\""
+    )
+}
+
+/// The pool the creation asked again left -- created, let go, its GUID not
+/// kept -- of the pooled machine reached through `port` as root by `root`'s
+/// key, put by hand in the state a cut between the pool's creation and its
+/// root's record leaves, its root's record taken away, twice over, the GUID
+/// taken away before each start (D-20270101-1950). With a snapshot of its
+/// root whose name ZFS took and atomos does not -- one with a `%`, which a
+/// channel program makes past the check `zfs snapshot` makes -- the
+/// creating unit keeps the GUID late and finishes nothing: the root is not
+/// alone (review finding poolbegunmark-3). With the snapshot gone and a
+/// mark that is no creation's record, it keeps the GUID late, says the mark
+/// at the error level and writes nothing. The pool is left let go, its mark
+/// given back, its GUID not kept and its root's record still away.
+fn a_cut_creation_is_not_finished_beside_a_name_not_taken_nor_by_a_mark_not_a_record(
+    port: u16,
+    root: &Path,
+) {
+    let create = CREATE_DATA;
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "chmod u+w /efi/EFI/ATOMOS/pools.id && : > /efi/EFI/ATOMOS/pools.id && \
+             zpool import -N -o cachefile=none data && \
+             begun=$(zpool get -H -o value atomos:begun data) && \
+             zfs inherit atomos:made data && \
+             echo 'zfs.sync.snapshot(\"data@cut%hand\")' > /run/named.lua && \
+             echo 'zfs.sync.destroy(\"data@cut%hand\")' > /run/unnamed.lua && \
+             zfs program data /run/named.lua; echo \"named: $?\"; zpool export data; \
+             cursor=$(journalctl --show-cursor -n 0 -q | sed -n 's/^-- cursor: //p'); \
+             systemctl reset-failed {create}; \
+             systemctl start --job-mode=ignore-requirements {create}; \
+             echo \"unit named: $?\"; {named}; {as_named}; \
+             systemctl stop {create}; zfs program data /run/unnamed.lua; \
+             echo \"unnamed: $?\"; \
+             : > /efi/EFI/ATOMOS/pools.id; zpool set atomos:begun=cut-by-hand data; \
+             zpool export data; \
+             systemctl reset-failed {create}; \
+             systemctl start --job-mode=ignore-requirements {create}; \
+             echo \"unit marked: $?\"; {marked}; {as_marked}; \
+             systemctl stop {create}; zpool set atomos:begun=\"$begun\" data; \
+             : > /efi/EFI/ATOMOS/pools.id; zpool export data; true",
+            named = create_unit_said("unit named said:"),
+            as_named = record_and_names("after unit named"),
+            marked = create_unit_said("unit marked said:"),
+            as_marked = record_and_names("after unit marked"),
+        ),
+    );
+    let (named, marked) = said
+        .split_once("unit marked said:")
+        .unwrap_or_else(|| panic!("the steps did not all run:\n{said}"));
+    let late = "was created at a start that ended before its GUID was kept: it is kept now";
+    let done = "was written: it is finished now, its record written as its creation began it";
+    assert!(
+        a_line_of(named, "named: 0")
+            && a_line_of(named, "unnamed: 0")
+            && a_line_of(named, "unit named: 0")
+            && named.contains(late)
+            && !named.contains(done)
+            && a_line_of(named, "after unit named: - data data@cut%hand "),
+        "a marked pool with a snapshot of its root whose name atomos does not take, its GUID not \
+         kept, was finished:\n{said}"
+    );
+    assert!(
+        a_line_of(named, "unit marked: 0")
+            && marked.contains(late)
+            && marked.contains(
+                "holds \"cut-by-hand\", which is no record a creation of it begins with: its \
+                 creation is not finished"
+            )
+            && !marked.contains(done)
+            && a_line_of(marked, "after unit marked: - data "),
+        "a pool whose mark is no creation's record, its GUID not kept, was finished or its mark \
+         not said:\n{said}"
+    );
+}
+
+/// The pool of the pooled machine reached through `port` as root by
+/// `root`'s key, created at a first start: it carries its mark, the record
+/// its creation began it with, the device vault planned
+/// (D-20270101-1950).
+fn its_pool_carries_the_mark_its_creation_began_it_with(port: u16, root: &Path) {
+    let begun = as_root(port, root, "zpool get -H -o value atomos:begun data");
+    let begun = begun.trim();
+    assert!(
+        atomos_pools_model::datasets::Record::begun_with("data", begun).is_some()
+            && begun.contains(" data/atomos-keyring#vault=planned"),
+        "the pool does not carry the mark its creation begins it with: {begun:?}"
+    );
 }
 
 /// What the keyring says on the console of the device vault it made: at
@@ -1258,13 +1473,17 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     // What `zpool create` gives a pool that libzfs does not -- its features,
     // which a pool without refuses even lz4 -- is given ours too: a pool
     // made by `zpool create` of the same release under the same options,
-    // the feature set of the series among them, on a file of the pool's, is
-    // given each property and feature alike.
+    // the feature set of the series among them, on a file of the pool's,
+    // and given the pool's mark after (D-20270101-1950: `zpool create`
+    // takes no user property of a pool, which libzfs's `zpool_create()`
+    // writes in the creating transaction), is given each property and
+    // feature alike.
     as_root(
         port,
         &root,
         "truncate -s 128M /srv/by-zpool && zpool create -o ashift=12 -o cachefile=none \
-         -o compatibility=openzfs-2.4 by-zpool /srv/by-zpool",
+         -o compatibility=openzfs-2.4 by-zpool /srv/by-zpool && \
+         zpool set atomos:begun=\"$(zpool get -H -o value atomos:begun data)\" by-zpool",
     );
     let theirs = given(port, &root, "by-zpool");
     as_root(port, &root, "zpool destroy by-zpool && rm /srv/by-zpool");

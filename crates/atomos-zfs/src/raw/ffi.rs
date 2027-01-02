@@ -1484,12 +1484,22 @@ unsafe extern "C" {
         arg1: *mut zpool_handle_t,
         arg2: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
+    /// OpenZFS's `zpool_get_userprop`, declared in `<libzfs.h>`.
+    pub fn zpool_get_userprop(
+        arg1: *mut zpool_handle_t,
+        arg2: *const ::core::ffi::c_char,
+        arg3: *mut ::core::ffi::c_char,
+        proplen: usize,
+        arg4: *mut zprop_source_t,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_get_prop_int`, declared in `<libzfs.h>`.
     pub fn zpool_get_prop_int(
         arg1: *mut zpool_handle_t,
         arg2: zpool_prop_t,
         arg3: *mut zprop_source_t,
     ) -> u64;
+    /// OpenZFS's `zpool_props_refresh`, declared in `<libzfs.h>`.
+    pub fn zpool_props_refresh(arg1: *mut zpool_handle_t) -> ::core::ffi::c_int;
     /// OpenZFS's `zpool_get_status`, declared in `<libzfs.h>`.
     pub fn zpool_get_status(
         arg1: *mut zpool_handle_t,
@@ -1557,6 +1567,13 @@ unsafe extern "C" {
     pub fn zfs_get_user_props(arg1: *mut zfs_handle_t) -> *mut nvlist_t;
     /// OpenZFS's `zfs_get_recvd_props`, declared in `<libzfs.h>`.
     pub fn zfs_get_recvd_props(arg1: *mut zfs_handle_t) -> *mut nvlist_t;
+    /// OpenZFS's `zfs_iter_filesystems_v2`, declared in `<libzfs.h>`.
+    pub fn zfs_iter_filesystems_v2(
+        arg1: *mut zfs_handle_t,
+        arg2: ::core::ffi::c_int,
+        arg3: zfs_iter_f,
+        arg4: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_iter_snapshots_v2`, declared in `<libzfs.h>`.
     pub fn zfs_iter_snapshots_v2(
         arg1: *mut zfs_handle_t,

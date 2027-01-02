@@ -73,7 +73,10 @@ pub enum Creation {
     Recorded(u64, Vec<String>),
     /// No GUID was kept, and a member carries the pool, of its name and
     /// last had by this machine's host ID -- created here, the GUID not
-    /// kept before the start ended -- whose GUID is kept now.
+    /// kept before the start ended -- whose GUID its act keeps ([`kept`])
+    /// once it has finished what that start left undone
+    /// ([`crate::datasets::finished`]): a start cut before the GUID is
+    /// kept is found so again by the next.
     Made(u64),
     /// Every member is there and empty: the pool is to be created on them,
     /// laid out as [`layout`] lays it out, and its GUID then kept
@@ -90,14 +93,15 @@ pub enum Creation {
 /// decides, its members waited for as `waited` says -- until its moment,
 /// or until its call, handed the members waited for, says the unit is to
 /// stop ([`decided`]) -- what it
-/// passed or took from a disk anybody can put in put in `noticed`. A pool made already is
-/// kept as this machine's at once.
+/// passed or took from a disk anybody can put in put in `noticed`. A pool
+/// made already is this machine's, its GUID kept by the act once its
+/// creation is finished ([`Creation::Made`]).
 ///
 /// # Errors
 ///
 /// [`Unanswered`], for the journal's error level: the pool is not to be
-/// created as it is, its disks could not be read, its GUID could not be read
-/// or kept, the machine has no host ID, or the list of its members is not
+/// created as it is, its disks could not be read, its GUID could not be
+/// read, the machine has no host ID, or the list of its members is not
 /// there or not read.
 pub fn creation(
     pool: &Pool,
@@ -112,10 +116,7 @@ pub fn creation(
     let hostid = hostid(machine)?;
     let listed = listed_for(pool, &list(machine)?)?;
     match decided(machine, (pool, hostid, &listed), waited, noticed) {
-        Ok(Decided::Made(guid)) => {
-            kept(machine, &pool.name, guid)?;
-            Ok(Creation::Made(guid))
-        }
+        Ok(Decided::Made(guid)) => Ok(Creation::Made(guid)),
         Ok(Decided::Create(tree)) => Ok(Creation::Create(tree)),
         Ok(Decided::Stopped) => Ok(Creation::Stopped),
         Ok(Decided::Refused(why)) => Err(Unanswered::Refused(why)),

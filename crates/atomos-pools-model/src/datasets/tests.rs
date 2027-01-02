@@ -9,7 +9,9 @@ use std::collections::BTreeSet;
 use atomos_journal::Priority;
 use proptest::prelude::*;
 
-use super::{Given, LONGEST, Named, PROPERTY, Record, Stage, Store, given, made_with};
+use super::{
+    Begun, Given, LONGEST, Named, PROPERTY, Record, Stage, Store, finished, given, made_with,
+};
 use crate::acts::Told;
 
 /// A pool in memory: its root's record, its datasets, and how many more
@@ -28,6 +30,10 @@ struct Pool {
     /// What the store answers to each of its calls instead, where a test
     /// provokes a refusal: the call's name.
     refusing: Option<&'static str>,
+    /// The pool's [`super::BEGUN`], where it is set.
+    begun: Option<String>,
+    /// Whether the root has a snapshot or a bookmark.
+    snapshots: bool,
 }
 
 impl Pool {
@@ -129,6 +135,22 @@ impl Store for Pool {
     }
 }
 
+impl Begun for Pool {
+    fn begun(&self) -> Result<Option<String>, Refused> {
+        match self.refusing {
+            Some("begun") => Err(Refused::NotRead),
+            _ => Ok(self.begun.clone()),
+        }
+    }
+
+    fn alone(&self) -> Result<bool, Refused> {
+        match self.refusing {
+            Some("alone") => Err(Refused::NotAsked),
+            _ => Ok(!self.snapshots && self.datasets.iter().all(|one| one == "data")),
+        }
+    }
+}
+
 /// `names` owned.
 fn named(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
@@ -197,7 +219,7 @@ fn a_dataset_that_holds_people_s_files_is_made_with_names_in_form_d_and_no_other
 fn a_record_is_read_as_it_is_written() {
     assert_eq!(Record::begun("data").written(), "data=made");
     // A pool atomos creates plans its headroom from its creation on (Q-509).
-    let created = Record::created("data");
+    let created = Record::created("data", &[]).expect("a creation's record");
     assert_eq!(created.written(), "data=made data/atomos-headroom=planned");
     assert_eq!(
         Record::read("data", &created.written()).as_ref(),
@@ -487,10 +509,11 @@ fn a_dataset_a_person_made_is_recorded_found_and_never_made_again_once_lost() {
 /// Verifies: REQ-ZFS-20. Technique: decision-table. Oracle: specification.
 /// A pool without a record -- none of its datasets there, some there --
 /// and one whose record cannot be read (the owner's D-20261225-0413-3;
-/// the brief's item 5): a pool atomos created carries
-/// its record from its creation on, so one without is said, nothing on it
-/// made -- each dataset there used as it is --, and nothing guessed or
-/// written.
+/// the brief's item 5): a pool atomos created carries its mark from its
+/// creating transaction on and its record once its creation has ended, or
+/// once the start that found its GUID not kept finished it, so one without
+/// a record is said, nothing on it made -- each dataset there used as it
+/// is --, and nothing guessed or written.
 #[test]
 fn a_pool_without_a_record_is_said_and_nothing_on_it_made() {
     let asked = named(&["data/a", "data/b"]);
@@ -832,4 +855,265 @@ fn a_thing_is_planned_with_the_dataset_it_lives_in_and_never_beside_one_made() {
         pool.recorded.as_deref(),
         Some("data=made data/atomos-k3s=made")
     );
+}
+
+/// The device vault's thing on the pool `data`, which its creation plans
+/// (decision 0033 as amended 2026-12-27).
+const VAULT: &str = "data/atomos-keyring#vault";
+
+/// The record a creation of the pool `data` begins with, the device vault
+/// planned, as its mark and its root hold it: what atomos-pools' creation
+/// writes in both.
+fn begun() -> String {
+    Record::created("data", &named(&[VAULT]))
+        .expect("a creation's record")
+        .written()
+}
+
+/// What [`finished`] does on `pool`: what it said, each line at its
+/// priority and by its message's name, and whether it failed.
+fn finishing(pool: &mut Pool) -> (Vec<(Priority, &'static str)>, bool) {
+    let mut told = Told::default();
+    finished(pool, "data", &mut told);
+    let lines = told
+        .lines()
+        .iter()
+        .map(|(priority, message, _)| (*priority, message.id))
+        .collect();
+    (lines, told.failed())
+}
+
+/// Verifies: REQ-ZFS-24, D-20270101-1950, D-20261223-0423-2,
+/// D-20261225-0413-3, D-20261230-0055. Technique: decision-table,
+/// partition. Oracle: specification.
+///
+/// Every cell of the finish's three conditions -- the pool's mark there or
+/// not, its root's record there, not there or not read, and what stands on
+/// it: the root alone, a dataset below it, the device vault's dataset
+/// (empty or holding the key, one cell to the pool), a snapshot or a
+/// bookmark of the root. The creation is finished only where the mark
+/// stands, the root carries no record and stands alone (the brief
+/// poolbegunmark, items 3 and 4, and its addendum); every other cell writes
+/// nothing, makes nothing and says nothing of its own, and a pool without a
+/// record is said as `dataset-record-absent` and given nothing. Where the
+/// finish runs -- only at the start that found the GUID not kept, never at
+/// the import (finding simpler-r90-2) -- is the create act's, held on a
+/// machine: atomos-cli's QEMU test
+/// `a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it`,
+/// its import asked over a marked pool whose root stands alone unrecorded.
+#[test]
+fn a_creation_is_finished_only_where_its_mark_stands_and_its_root_is_bare_and_unrecorded() {
+    let recorded = "data=made data/atomos-headroom=made";
+    let asked = named(&["data/atomos-journal", "data/srv"]);
+    for mark in [Some(begun()), None] {
+        for record in [Some(recorded), None, Some("not read")] {
+            for stands in ["alone", "data/srv", "data/atomos-keyring", "snapshot"] {
+                let cell = (mark.is_some(), record, stands);
+                let mut pool = Pool {
+                    begun: mark.clone(),
+                    snapshots: stands == "snapshot",
+                    refusing: (record == Some("not read")).then_some("recorded"),
+                    ..Pool::of(record.filter(|one| *one == recorded), &["data"])
+                };
+                if stands.starts_with("data/") {
+                    pool.datasets.insert(stands.to_owned());
+                }
+                let before = pool.recorded.clone();
+                let (lines, failed) = finishing(&mut pool);
+                let finishes = mark.is_some() && record.is_none() && stands == "alone";
+                if finishes {
+                    assert_eq!(pool.recorded, Some(begun()), "{cell:?}");
+                    assert_eq!(
+                        (lines, failed),
+                        (vec![(Priority::Notice, "pool-creation-finished")], false),
+                        "{cell:?}"
+                    );
+                } else {
+                    assert_eq!(pool.recorded, before, "{cell:?}");
+                    assert_eq!((lines, failed), (Vec::new(), false), "{cell:?}");
+                }
+                assert_eq!(pool.made, Vec::<String>::new(), "{cell:?}");
+                if record.is_none() && !finishes {
+                    // Said as today, and given nothing: no dataset made
+                    // -- the device vault's none, so no host key made
+                    // in it.
+                    let mut told = Told::default();
+                    let _ = given(&mut pool, "data", (&asked, &[]), &mut told);
+                    let lines: Vec<(Priority, &str)> = told
+                        .lines()
+                        .iter()
+                        .map(|(priority, message, _)| (*priority, message.id))
+                        .collect();
+                    assert_eq!(
+                        lines,
+                        [(Priority::Error, "dataset-record-absent")],
+                        "{cell:?}"
+                    );
+                    assert_eq!((&pool.recorded, pool.made.len()), (&None, 0), "{cell:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-ZFS-24. Technique: fault-injection, partition. Oracle:
+/// specification.
+///
+/// Each call of the finish refused -- the mark not read, the pool not
+/// asked what stands on it, the record not written -- fails the act and
+/// finishes nothing, and the next start, answered, finishes it: the act
+/// keeps the GUID only once the finish did not fail, so that start finds
+/// the pool made again (`Creation::Made`); and each class of mark no
+/// creation writes -- no record at all, the root alone, the headroom made,
+/// a dataset made, planned or found, a thing made, another pool's -- is
+/// said at the error level, and nothing is written.
+#[test]
+fn a_mark_or_a_pool_not_read_finishes_nothing_and_says_why() {
+    for (refusing, message) in [
+        ("begun", "dataset-record-not-read"),
+        ("alone", "dataset-not-asked"),
+        ("record", "dataset-record-not-written"),
+    ] {
+        let mut pool = Pool {
+            begun: Some(begun()),
+            refusing: Some(refusing),
+            ..Pool::of(None, &["data"])
+        };
+        let (lines, failed) = finishing(&mut pool);
+        assert_eq!(
+            (lines, failed),
+            (vec![(Priority::Error, message)], true),
+            "{refusing}"
+        );
+        assert_eq!(pool.recorded, None, "{refusing}");
+        // The next start, answered, finishes it.
+        pool.refusing = None;
+        let (lines, failed) = finishing(&mut pool);
+        assert_eq!(
+            (lines, failed),
+            (vec![(Priority::Notice, "pool-creation-finished")], false)
+        );
+        assert_eq!(pool.recorded, Some(begun()), "{refusing}");
+    }
+    for text in [
+        "begun",
+        "data=made",
+        "data=made data/atomos-headroom=made",
+        "data=made data/atomos-headroom=planned data/srv=made",
+        "data=made data/atomos-headroom=planned data/srv=planned",
+        "data=made data/atomos-headroom=planned data/atomos-keyring#vault=made",
+        "data=made data/atomos-headroom=planned data/srv=found",
+        "other=made other/atomos-headroom=planned",
+    ] {
+        let mut pool = Pool {
+            begun: Some(text.to_owned()),
+            ..Pool::of(None, &["data"])
+        };
+        let (lines, failed) = finishing(&mut pool);
+        assert_eq!(
+            (lines, failed),
+            (vec![(Priority::Error, "dataset-record-not-read")], false),
+            "{text}"
+        );
+        assert_eq!(pool.recorded, None, "{text}");
+        assert_eq!(Record::begun_with("data", text), None, "{text}");
+    }
+}
+
+/// Verifies: REQ-ZFS-24, D-20261230-0055. Technique: scenario. Oracle:
+/// specification (decision 0033 as amended 2026-12-27: the creation alone
+/// plans the device vault, by [`Record::with_planned`]).
+///
+/// The record the finish writes plans the device vault's entry exactly as
+/// the creation's does, and not its dataset, which the key's act then makes
+/// as a new pool's, the vault's entry still planned for the keyring.
+#[test]
+fn the_finish_plans_the_device_vault_exactly_as_the_creation_does() {
+    assert_eq!(
+        begun(),
+        "data=made data/atomos-headroom=planned data/atomos-keyring#vault=planned"
+    );
+    let planned = Record::begun("data")
+        .with_planned("data", VAULT)
+        .expect("the vault planned");
+    let mut pool = Pool {
+        begun: Some(begun()),
+        ..Pool::of(None, &["data"])
+    };
+    let _ = finishing(&mut pool);
+    let record = pool.record().expect("written");
+    assert_eq!(record.stage(VAULT), planned.stage(VAULT));
+    assert_eq!(record.stage("data/atomos-keyring"), None);
+    assert_eq!(Record::begun_with("data", &begun()), Some(record));
+    let mut told = Told::default();
+    let keyring = named(&["data/atomos-keyring"]);
+    assert_eq!(
+        given(&mut pool, "data", (&keyring, &[]), &mut told),
+        [Given::Made]
+    );
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some(
+            "data=made data/atomos-headroom=planned data/atomos-keyring=made \
+             data/atomos-keyring#vault=planned"
+        )
+    );
+}
+
+/// Verifies: REQ-ZFS-24. Technique: metamorphic. Oracle: relation.
+///
+/// A start on a pool whose creation was cut before its root's record,
+/// finished, ends where a start on the same pool never cut ends -- its
+/// record, the datasets made and their order --: the start then goes on
+/// as for a new pool, and every dataset the image names is made (the brief
+/// poolbegunmark, item 3).
+#[test]
+fn a_start_after_a_finish_ends_where_a_start_of_a_pool_never_cut_ends() {
+    let asked = named(&["data/atomos-headroom", "data/atomos-journal", "data/srv"]);
+    let mut uncut = Pool {
+        begun: Some(begun()),
+        ..Pool::of(Some(&begun()), &["data"])
+    };
+    let mut cut = Pool {
+        begun: Some(begun()),
+        ..Pool::of(None, &["data"])
+    };
+    for pool in [&mut uncut, &mut cut] {
+        let _ = finishing(pool);
+        let mut told = Told::default();
+        let given = given(pool, "data", (&asked, &[]), &mut told);
+        assert_eq!(given, [Given::Made, Given::Made, Given::Made]);
+        assert!(!told.failed());
+    }
+    assert_eq!(cut.made, asked);
+    assert_eq!(
+        (cut.recorded, cut.made, cut.datasets),
+        (uncut.recorded, uncut.made, uncut.datasets)
+    );
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-ZFS-24. Technique: property. Oracle: relation.
+    ///
+    /// For any things a creation may plan, the round trip holds: the mark's
+    /// text reads back as a creation's record ([`Record::begun_with`]) whose
+    /// text is the mark's own, and the finish writes exactly that text to
+    /// the root.
+    #[test]
+    fn the_finish_writes_the_record_its_creation_began_with(
+        things in prop::collection::btree_set("[a-z]{1,6}#[a-z0-9-]{1,6}", 0..4)
+    ) {
+        let planned: Vec<String> = things.iter().map(|thing| format!("data/{thing}")).collect();
+        let text = Record::created("data", &planned).expect("a creation's record").written();
+        let read = Record::begun_with("data", &text).expect("read as a creation's");
+        prop_assert_eq!(read.written(), text.clone());
+        let mut pool = Pool {
+            begun: Some(text.clone()),
+            ..Pool::of(None, &["data"])
+        };
+        let _ = finishing(&mut pool);
+        prop_assert_eq!(pool.recorded, Some(text));
+    }
 }

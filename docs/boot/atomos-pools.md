@@ -231,7 +231,16 @@ minute at most, and then decides (`atomos_pools_model::creation`):
 
 - **made** — a member holds the pool, of its name and last had by this
   machine's host ID, every such member one GUID: a start ended before the
-  GUID was kept, which it keeps now, said at the journal's notice level;
+  GUID was kept. It imports the pool, as a creation leaves the pool it
+  creates -- taking it as it is where that start left it imported -- and
+  finishes the creation where that start cut it before its root's record
+  -- the pool's mark `atomos:begun` there, the root unrecorded and nothing
+  but the root on the pool: the record the mark holds written to the root,
+  said as `pool-creation-finished` at the notice level; a pool without the
+  mark, or with anything besides its root, left as it is for the import
+  to say ([storage](../modules/storage.md#a-dataset-made-once)). Only
+  then is the GUID kept, said at the journal's notice level, so that a
+  start cut or failed before is found so again by the next;
 - **create** — every member there, once, empty or cut short, of one size
   within 16 MiB and at least 64 MiB: it clears what a creation cut short
   left — noughts at the four places, as `zpool labelclear` writes, after
@@ -249,8 +258,15 @@ minute at most, and then decides (`atomos_pools_model::creation`):
   survives what the pool does (`atomos_hardware::redundancy::Layout`): one
   `mirror` of every member where it survives all but one, one `raidz1` to
   `raidz3` of every member otherwise, and each partition on its own where it
-  survives none. The root dataset's properties are the import's, set at
-  every start before any dataset is made. Then it keeps the pool's GUID
+  survives none. Among the pool's own properties is its mark,
+  `atomos:begun`, the record the creation begins the pool with
+  (`Record::created`), which OpenZFS writes in the transaction that creates
+  the pool; the same record is its root's `atomos:made`, which OpenZFS
+  writes in a transaction after it, so a cut between the two leaves the
+  pool marked and its root unrecorded, which the next start finishes
+  ([storage](../modules/storage.md#a-dataset-made-once)). The root
+  dataset's other properties are the import's, set at every start before
+  any dataset is made. Then it keeps the pool's GUID
   (`atomos_pools_model::kept`); where it cannot, it lets the pool go
   (`zpool_export()`, never forced) and fails: `the pool <pool> is created,
   and let go: its GUID is not kept, which the next start keeps (<why>)` —

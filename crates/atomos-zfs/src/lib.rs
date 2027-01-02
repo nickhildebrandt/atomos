@@ -1139,6 +1139,18 @@ mod tests {
                 mirrored: bool,
                 spare: Option<&str>,
             ) -> Self {
+                Self::with(zfs, name, (files, mirrored, spare), &[])
+            }
+
+            /// The pool `name` made as [`Lab::new`] makes it, on `files`, a
+            /// mirror of them where `mirrored`, beside the spare `spare`, and
+            /// created with the pool's own properties `properties` besides.
+            fn with(
+                zfs: &'a Zfs,
+                name: &str,
+                (files, mirrored, spare): (&[&str], bool, Option<&str>),
+                properties: &[(&str, &str)],
+            ) -> Self {
                 let pool = format!("{name}{}", std::process::id());
                 let directory = tempfile::tempdir().expect("the lab's directory");
                 let made = |file: &str| {
@@ -1168,10 +1180,14 @@ mod tests {
                 if let Some(spare) = spare {
                     root = root.with(SPARES, Value::NvListArray(vec![file_leaf(&made(spare))]));
                 }
+                let properties: Vec<(&str, &str)> = [("cachefile", "none")]
+                    .into_iter()
+                    .chain(properties.iter().copied())
+                    .collect();
                 let created = zfs.created(
                     &pool,
                     &root,
-                    &[("cachefile", "none")],
+                    &properties,
                     &[("compression", "off"), ("mountpoint", "none")],
                 );
                 if let Err(error) = created {
@@ -1423,6 +1439,72 @@ mod tests {
                 return vec![(device.path.clone().unwrap_or_default(), device.health)];
             }
             device.children.iter().flat_map(leaves).collect()
+        }
+
+        /// Verifies: REQ-ZFS-24. Technique: partition. Oracle: specification
+        /// (zpoolprops(7), "User Properties"; `spa_sync_props()` of OpenZFS
+        /// 2.4.5 writes those given to `zpool_create()` in the transaction
+        /// that creates the pool).
+        ///
+        /// A pool's user property given among its own properties at its
+        /// creation -- the mark atomos begins a pool with -- is read back of
+        /// the pool as it was given, and one never given is none; neither is
+        /// a property of its root dataset.
+        #[test]
+        fn a_pool_s_user_property_given_at_its_creation_is_read_back_and_one_not_given_is_none() {
+            let Some(zfs) = opened() else { return };
+            let text = "zbegun=made zbegun/atomos-headroom=planned";
+            let lab = Lab::with(
+                &zfs,
+                "zbegun",
+                (&["a"], false, None),
+                &[("atomos:begun", text)],
+            );
+            let pool = lab.opened();
+            assert_eq!(
+                pool.user_property("atomos:begun").expect("read"),
+                Some(text.to_owned())
+            );
+            assert_eq!(pool.user_property("atomos:never").expect("read"), None);
+            let root = zfs.dataset(&lab.pool).expect("the root");
+            assert_eq!(root.user_property("atomos:begun").expect("read"), None);
+        }
+
+        /// Verifies: REQ-ZFS-13. Technique: scenario, partition. Oracle:
+        /// specification (`zfs_iter_filesystems_v2()` lists a dataset's
+        /// children, `libzfs_iter.c` of OpenZFS 2.4.5).
+        ///
+        /// What a hub's endpoint finds a machine's datasets and their
+        /// generations by: the datasets right below one, each by its whole
+        /// name, sorted by it -- one made after another listed before it --
+        /// a dataset deeper down and a snapshot not among them; none below
+        /// a dataset without children; a dataset that is not there refused
+        /// by the library, which says so.
+        #[test]
+        fn the_datasets_right_below_one_are_listed_by_name_and_nothing_deeper() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zchild", &["a"], false, None);
+            let parent = lab.made("parent", false);
+            let second = lab.made("parent/second", false);
+            let first = lab.made("parent/first", false);
+            let deeper = lab.made("parent/first/deeper", false);
+            let snapshot = first.snapshot("atomos-1").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&snapshot), &[])
+                .expect("snapshotted");
+            assert_eq!(
+                zfs.children(&parent).expect("listed"),
+                [first.clone(), second]
+            );
+            assert_eq!(
+                zfs.children(&first).expect("listed"),
+                std::slice::from_ref(&deeper)
+            );
+            assert_eq!(
+                zfs.children(&deeper).expect("listed"),
+                Vec::<Dataset>::new()
+            );
+            let absent = zfs.children(&lab.dataset("absent"));
+            assert!(matches!(absent, Err(Error::Library { .. })), "{absent:?}");
         }
 
         /// Verifies: REQ-ZFS-13, REQ-ZFS-15. Technique: scenario. Oracle: observation.

@@ -501,7 +501,10 @@ a pool does:
    - made, where a member holds the pool, committed, of its name and
      last had by **this machine's host ID**, every such member one GUID — a
      pool this machine created whose GUID a crash kept it from keeping, which
-     it keeps now and says at the journal's notice level;
+     it keeps now and says at the journal's notice level; it imports the
+     pool, as a creation leaves the pool it creates, and finishes the
+     creation where the crash cut it before its root's record ([a dataset
+     made once](#a-dataset-made-once));
    - create, where every member is there, of one size within
      16 MiB and at least 64 MiB — what `zpool create` takes without `-f` —
      and empty; laid out in one top-level device that survives what the
@@ -529,9 +532,12 @@ a pool does:
    the image carries, so that the image before a change of series still
    imports a pool the newer one made
    ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)); only the
-   migration of a change of series raises it (roadmap M19.24). The root
-   dataset's properties are not given here: the import sets them at every
-   start before it makes any dataset, so nothing is ever written to the root
+   migration of a change of series raises it (roadmap M19.24). The pool's
+   mark `atomos:begun` is among them, written in the transaction that
+   creates the pool, and the record of its datasets is given to its root
+   ([a dataset made once](#a-dataset-made-once)). The root dataset's other
+   properties are not given here: the import sets them at every start
+   before it makes any dataset, so nothing is ever written to the root
    before they hold;
 4. the pool's GUID, read from its state, is kept on the ESP, synced before
    the import runs; a GUID not kept -- or not read, the look at the pool
@@ -898,26 +904,77 @@ is a person's act: a restore of the pool from its backups (`atomos
 restore`), which puts the backup in its place and under its name; making it
 anew, empty, where its data is given up, is not possible yet.
 
-A pool is created with its record (`data=made`), one of the root
-properties `zpool_create()` sets before it answers, so a pool atomos made
-carries one from its first import on. The pool that keeps the device vault
-is created with the device vault planned in it as well
-(`data=made data/atomos-keyring#vault=planned`, the creation's argument
-`<pool>/atomos-keyring#vault`, `Record::with_planned`): the one writer of a
-planned entry, so that a start cut anywhere after the creation finds it
-planned, and an entry absent on a pool with a record is a loss (decision
-0033 as amended 2026-12-27). A pool that carries none -- received,
-restored whole, or its property taken away by hand -- is said at the error
-level, and nothing on it is made: each dataset there is used as it is,
-none is guessed made or lost; its record is written once, from what is
-there, where Setup or an adoption takes the pool in, never at an ordinary
-start. A record that cannot be read is said, and nothing is made either. A
-dataset new to the record below one the pool lost is not made either, said:
-it would be made into the lost one's place, and the act -- which the rest
-of the pool's mounts need -- does not fail for it. The
-import, the early key's unit and the pool's key unit write it one after the
-other, each reading it anew: the pool's key unit is ordered after the early
-key's.
+A pool is created with its record (`data=made
+data/atomos-headroom=planned`, `Record::created`), one of the root
+properties `zpool_create()` sets before it answers. The pool that keeps the
+device vault is created with the device vault planned in it as well
+(`data=made data/atomos-headroom=planned data/atomos-keyring#vault=planned`,
+the creation's argument `<pool>/atomos-keyring#vault`,
+`Record::with_planned`): the one writer of a planned entry, so that a start
+cut anywhere after the creation finds it planned, and an entry absent on a
+pool with a record is a loss (decision 0033 as amended 2026-12-27).
+
+OpenZFS writes a new pool's root properties in a transaction after the one
+that creates the pool: `zfs_ioc_pool_create()` sets them once `spa_create()`
+has synced the pool (OpenZFS 2.4.5), so a stop or a power loss between the
+two leaves a pool without its record -- 3 of the 21 flushes of a first
+start's creation, measured (archreview-r190 R190-3). The pool's own
+properties are written in the creating transaction itself (`spa_create()`
+syncs them with the pool, `spa_sync_props()`), and among them the creation
+gives the pool its **mark**, the pool's user property `atomos:begun`
+(`atomos_pools_model::datasets::BEGUN`; pool user properties since OpenZFS
+2.2), holding the same record: a pool atomos began never lacks it, as no
+pool is found before its creating transaction is on the disks
+(D-20270101-1950, roadmap M19.85). `zpool_create()` answers only once the
+root's properties are on the disks too (`dsl_props_set()` is a sync task),
+and the GUID is kept only after it answers, so every such cut leaves the
+pool made and its GUID not kept: the start that finds it so (the creation's
+**made**) imports the pool in the creating unit, as a creation leaves the
+pool it creates, and **finishes the creation** (`datasets::finished`): where
+the root carries no record, the mark stands and holds a record a creation
+begins with, and nothing but the root stands on the pool -- no dataset below
+it, no snapshot, no bookmark of it --, it writes that record to the root
+through the record's one writer, says `[pool-creation-finished]` at the
+notice level, and the import then gives the pool its datasets as a new
+pool's: the machine comes up with `srv`, the journal's dataset and its SSH
+host key, the first, as the device vault's dataset stands on no pool whose
+root stands alone (D-20261230-0055). The GUID is kept only then, so that a
+start cut or failed while it imports the pool or finishes it is found so
+again by the next. This is the creation's own last step, not a repair:
+nothing was made on the pool that could be lost (D-20261223-0423-2). A start
+that found the GUID kept finishes nothing, whatever it finds: there a root
+alone and unrecorded is a hand's work, which needs no key. A hand that takes
+away the ESP's file of kept GUIDs as well, with every dataset and the root's
+record, reaches the finish, and the start then makes a second SSH host key
+on a machine that kept one, against the owner's word that no start makes a
+new host key where one was ever kept (D-20261230-0055). That word is not met
+by this finish alone: it is met once 01-poolsinsetup lands, which
+authenticates the file by the record's MAC and makes pools in Setup alone,
+so that no later start creates one; its test takes away the file, the
+datasets and the root's record while the mark stands, and asks that the
+start stops with its message and makes no key. Until then the gap is open
+only to one who holds root already and takes away three records on purpose,
+who can replace the host key today as well: nothing is weaker for the
+finish.
+
+A pool that carries no record otherwise -- without the mark (received,
+restored whole, made by another program), or with the mark and anything
+besides its root, or its property taken away by hand -- is said at the error
+level (`dataset-record-absent`), and nothing on it is made or written: each
+dataset there is used as it is, none is guessed made or lost; its record is
+written once, from what is there, where Setup or an adoption takes the pool
+in, never at an ordinary start. A record that cannot be read is said, and
+nothing is made either; so is a mark that holds no record a creation begins
+with, and the creation is not finished. Whatever ZFS lists besides the root
+stands, an entry whose name atomos does not take or whose properties it
+cannot read among them, and the pool is left as it is; only a mark not read,
+or a listing of the root ZFS refuses, fails the act: nothing is finished and
+the GUID is not kept, so the next start asks again. A dataset new to the
+record below one the pool lost is not made either, said: it would be made
+into the lost one's place, and the act -- which the rest of the pool's
+mounts need -- does not fail for it. The import, the early key's unit and
+the pool's key unit write it one after the other, each reading it anew: the
+pool's key unit is ordered after the early key's.
 
 ### Encrypted with a key written nowhere
 

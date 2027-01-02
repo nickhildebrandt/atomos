@@ -9,10 +9,13 @@
 //!
 //! - **Planned at the creation.** The pool is created with the thing
 //!   planned in its record, in the same root property as its root
-//!   ([`Record::with_planned`], the one writer of a planned entry), so that
-//!   no start can find the pool without it: an entry absent from a pool
-//!   whose record is there is never taken for "not made yet" -- the record
-//!   cannot tell what an earlier start made from what this one did.
+//!   ([`Record::with_planned`], the one writer of a planned entry), and in
+//!   the pool's mark ([`super::BEGUN`]), which the creating transaction
+//!   writes, so that no start finds the pool's record without it -- a
+//!   creation cut before its root's record is finished from the mark
+//!   ([`super::finished`]): an entry absent from a pool whose record is
+//!   there is never taken for "not made yet" -- the record cannot tell
+//!   what an earlier start made from what this one did.
 //! - **Read and written by one act.** [`made_once`], the pools' program's
 //!   act in a unit of its own, reads the entry and tells the thing's maker
 //!   over its socket one of two words ([`Word`]): [`Word::Make`] where it is

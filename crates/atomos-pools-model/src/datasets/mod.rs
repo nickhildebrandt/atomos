@@ -40,21 +40,44 @@
 //! word says it was found, not made: atomos made none of it --, so that it
 //! is never taken for new once it is lost and made again, empty.
 //!
-//! A pool is created with its record, [`Record::created`] -- its root made
-//! and its headroom planned ([`crate::headroom`]) --, one of the root
-//! properties `zpool_create()` sets before it answers (atomos-pools'
-//! creation), so a pool atomos made carries one from its first import on.
-//! A pool that carries none -- received, restored whole, or its property
-//! taken away by hand -- is said, and nothing on it is made: each dataset
-//! there is used as it is, none is guessed made or lost; its record is
-//! written once, from what is there, where Setup or an adoption takes it in
-//! -- never at an ordinary start. A record that cannot be read is said, and nothing is
-//! made either. A dataset new to the record below one it lost is not made
-//! either, said: it would be made into the place of what was lost. Each
-//! dataset lost, and each not made below one, is held ([`held`]): the act
-//! leaves a fact of it where its mount's assertion reads it, and a unit of
-//! the pool's without root says each lost one as the journal's catalogue's
-//! `dataset-missing`, with its fields.
+//! A pool is created with its record, [`Record::created`] -- its root made,
+//! its headroom planned ([`crate::headroom`]) and each thing its creation
+//! plans ([`things`]) --, one of the root properties `zpool_create()` sets
+//! before it answers (atomos-pools' creation). OpenZFS writes those in a
+//! transaction after the one that creates the pool (`zfs_ioc_pool_create()`
+//! sets them once `spa_create()` has synced the pool, OpenZFS 2.4.5), so a
+//! stop or a power loss between the two leaves a pool without its record.
+//! The pool's own properties are written in the creating transaction itself
+//! (`spa_create()` syncs them with the pool, `spa_sync_props()`), and among
+//! them is the pool's mark, [`BEGUN`]: the same record, which says that
+//! atomos began the pool and what its creation planned. So a pool atomos
+//! began never lacks its mark, and the next start finishes a creation cut
+//! between the two ([`finished`]): where the mark stands, the root carries
+//! no record and nothing but the root stands on the pool -- no dataset
+//! below it, no snapshot, no bookmark --, the record the mark holds is
+//! written to the root, and the pool is given its datasets as a new pool
+//! is. It does so only at the start that finds the pool made and its GUID
+//! not kept (atomos-pools' create act, which calls it there alone): the
+//! creation keeps the GUID only once `zpool_create()` has answered, which
+//! it does once the root's properties are on the disks (`dsl_props_set()`
+//! is a sync task), so every cut before the record lies before the GUID is
+//! kept; where the GUID was kept before, a root alone and unrecorded is a
+//! hand's work, never a cut's. Nothing was made on a pool so finished that
+//! could be lost, so this is no repair of a departure (the owner's
+//! D-20261223-0423-2): it is the creation's own last step. A pool that
+//! carries no record otherwise -- without the mark (received, restored
+//! whole, made by another program), with it and anything besides its root,
+//! or its GUID kept before this start, or its property taken away by hand
+//! -- is said, and nothing on it is made: each dataset there is used as it
+//! is, none is guessed made or lost; its record is written once, from what
+//! is there, where Setup or an adoption takes it in -- never at an ordinary
+//! start. A record that cannot be read is said, and nothing is made either.
+//! A dataset new to the record below one it lost is not made either, said:
+//! it would be made into the place of what was lost. Each dataset lost, and
+//! each not made below one, is held ([`held`]): the act leaves a fact of it
+//! where its mount's assertion reads it, and a unit of the pool's without
+//! root says each lost one as the journal's catalogue's `dataset-missing`,
+//! with its fields.
 //!
 //! What a dataset is made with follows what it holds ([`made_with`]): one
 //! that holds people's files -- a dataset the configuration declares, which
@@ -76,7 +99,7 @@ use std::fmt::Write as _;
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
     DATASET_BELOW_LOST, DATASET_FOUND, DATASET_HELD, DATASET_NOT_ASKED, DATASET_NOT_MADE,
-    DATASET_RECORDED_LATE,
+    DATASET_RECORDED_LATE, POOL_CREATION_FINISHED,
 };
 
 use crate::acts::Told;
@@ -88,6 +111,15 @@ pub mod things;
 /// namespace, which ZFS keeps as a user property and inherits to nothing
 /// that reads it.
 pub const PROPERTY: &str = "atomos:made";
+
+/// The user property of a pool -- not of its root dataset -- that marks it
+/// begun by atomos's creation, and holds the record that creation began
+/// it with ([`Record::created`]): given among the pool's own properties to
+/// `zpool_create()`, which writes them in the transaction that creates the
+/// pool (`spa_create()`, OpenZFS 2.4.5; pool user properties since 2.2),
+/// so that no start finds a pool atomos began without it. Read only by
+/// [`finished`], where the root carries no record.
+pub const BEGUN: &str = "atomos:begun";
 
 /// How long the record may be, in bytes: what ZFS keeps of a user
 /// property's value, `ZAP_MAXVALUELEN` (8192) less its NUL
@@ -259,13 +291,36 @@ impl Record {
     }
 
     /// The record a pool atomos creates is created with: its root made,
-    /// and its headroom planned ([`crate::headroom`]), which its first
-    /// import makes.
+    /// its headroom planned ([`crate::headroom`]), which its first import
+    /// makes, and each of `planned` -- things made in its datasets,
+    /// `<dataset>#<thing>` -- planned ([`Record::with_planned`]). The one
+    /// record a creation writes, in its root's [`PROPERTY`] and in the
+    /// pool's mark [`BEGUN`], and the one its finish writes
+    /// ([`finished`]). None where one of `planned` is no thing of the
+    /// pool's, or is named twice.
     #[must_use]
-    pub fn created(pool: &str) -> Self {
+    pub fn created(pool: &str, planned: &[String]) -> Option<Self> {
         let mut record = Self::begun(pool);
         record.put(&crate::headroom::dataset(pool), Stage::Planned);
-        record
+        planned
+            .iter()
+            .try_fold(record, |record, key| record.with_planned(pool, key))
+    }
+
+    /// The record the mark [`BEGUN`] of the pool `pool` holds, `text`,
+    /// where it is one its creation began it with: [`Record::created`] of
+    /// the things it plans -- its root made, its headroom planned, things
+    /// planned and nothing else. None for any other text.
+    #[must_use]
+    pub fn begun_with(pool: &str, text: &str) -> Option<Self> {
+        let read = Self::read(pool, text).ok()?;
+        let planned: Vec<String> = read
+            .datasets
+            .iter()
+            .filter(|(key, stage)| key.contains('#') && **stage == Stage::Planned)
+            .map(|(key, _)| key.clone())
+            .collect();
+        Self::created(pool, &planned).filter(|created| *created == read)
     }
 
     /// The record of the pool `pool` that `text`, its root's [`PROPERTY`],
@@ -371,6 +426,108 @@ pub trait Store {
     ///
     /// Why it was not made.
     fn make(&mut self, name: &str) -> Result<(), Self::Error>;
+}
+
+/// What the start reads of a pool whose root carries no record, to tell a
+/// creation cut short from a pool atomos did not begin ([`finished`]): the
+/// pool's mark, and whether its root stands alone.
+pub trait Begun: Store {
+    /// The pool's [`BEGUN`], as set on the pool; none where it is not.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be read.
+    fn begun(&self) -> Result<Option<String>, Self::Error>;
+
+    /// Whether nothing but the root stands on the pool: no dataset below
+    /// it, and no snapshot or bookmark of it -- an entry listed whose name
+    /// or properties cannot be read standing there all the same.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be asked: a listing refused.
+    fn alone(&self) -> Result<bool, Self::Error>;
+}
+
+/// The creation of the pool `pool` finished through `store`, where a start
+/// cut it after the pool was created and before its root's record was
+/// written ([module documentation](self)): where the root carries no
+/// record, the pool carries its mark [`BEGUN`] holding the record a
+/// creation begins with ([`Record::begun_with`]), and nothing but its root
+/// stands on it, that record -- [`Record::created`] of the things the
+/// creation planned -- is written to the root through the record's one
+/// writer ([`Store::record`]), said at the notice level in `told`, and the
+/// pool is then given its datasets as a new pool is ([`given`]). Whether
+/// the start is one that may finish a creation is its caller's: the one
+/// that found the pool made and its GUID not kept (atomos-pools' create
+/// act), or the creation itself. A pool so finished holds nothing that was
+/// made: its device vault is a dataset of its own, which stands on no pool
+/// whose root stands alone, so no host key was kept on it, and the one made
+/// after is the first (the owner's D-20261230-0055). Nothing is written
+/// anywhere else: a pool without the mark, or with anything besides its
+/// root, is left as it is for [`given`] to say ([`DATASET_RECORD_ABSENT`];
+/// the owner's D-20261223-0423-2 and D-20261225-0413-3). A mark that could
+/// not be read, or a pool not asked what stands on it, is said at the error
+/// level, and the act failed; a mark that holds no creation's record is
+/// said at the error level.
+pub fn finished<S: Begun>(store: &mut S, pool: &str, told: &mut Told) {
+    // A record there, or one that cannot be read, is the datasets' giving
+    // to judge and to say.
+    if !matches!(store.recorded(), Ok(None)) {
+        return;
+    }
+    let text = match store.begun() {
+        Ok(Some(text)) => text,
+        Ok(None) => return,
+        Err(why) => {
+            crate::journal::record_not_read(
+                told,
+                format!(
+                    "the pool {pool}'s mark {BEGUN} was not read: its creation is not finished \
+                     ({})",
+                    atomos_error::said(&why)
+                ),
+            );
+            told.failing();
+            return;
+        }
+    };
+    let Some(record) = Record::begun_with(pool, &text) else {
+        crate::journal::record_not_read(
+            told,
+            format!(
+                "the pool {pool}'s mark {BEGUN} holds {text:?}, which is no record a creation of \
+                 it begins with: its creation is not finished"
+            ),
+        );
+        return;
+    };
+    match store.alone() {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(why) => {
+            told.fail(
+                &DATASET_NOT_ASKED,
+                format!(
+                    "whether anything but its root stands on the pool {pool} was not asked: its \
+                     creation is not finished ({})",
+                    atomos_error::said(&why)
+                ),
+            );
+            return;
+        }
+    }
+    if written(store, (pool, &record), told) {
+        told.say(
+            Priority::Notice,
+            &POOL_CREATION_FINISHED,
+            format!(
+                "the creation of the pool {pool} was cut by a stop or a power loss after the pool \
+                 was made and before its record of its datasets was written: it is finished now, \
+                 its record written as its creation began it"
+            ),
+        );
+    }
 }
 
 /// What became of a dataset an act names.

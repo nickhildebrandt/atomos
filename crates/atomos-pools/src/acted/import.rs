@@ -73,15 +73,7 @@ pub(super) fn imported(
 ) -> Result<(), String> {
     let (guid, _) =
         atomos_pools_model::importable(machine, (pool, external)).map_err(|why| said(&why))?;
-    match zfs.imported(pool).map_err(|why| said(&why))? {
-        Some(imported) => {
-            let state = imported.state().map_err(|why| said(&why))?;
-            if let Some(why) = foreign(pool, guid, &state) {
-                return Err(why);
-            }
-        }
-        None => taken(zfs, machine, (pool, external), guid, told)?,
-    }
+    held(zfs, machine, (pool, external), guid, told)?;
     if told.failed() {
         return Ok(());
     }
@@ -162,6 +154,29 @@ fn reserved(zfs: &Zfs, headroom: &str, bytes: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// The pool `pool` of the GUID `guid` imported: the one imported already
+/// where it is that pool -- refused where a pool of its name and another
+/// GUID is --, else found on its members and imported ([`taken`]).
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn held(
+    zfs: &Zfs,
+    machine: &Machine,
+    (pool, external): (&str, bool),
+    guid: u64,
+    told: &mut Told,
+) -> Result<(), String> {
+    match zfs.imported(pool).map_err(|why| said(&why))? {
+        Some(imported) => {
+            let state = imported.state().map_err(|why| said(&why))?;
+            foreign(pool, guid, &state).map_or(Ok(()), Err)
+        }
+        None => taken(zfs, machine, (pool, external), guid, told),
+    }
+}
+
 /// The pool `pool` of the GUID `guid` found on its members and imported,
 /// its disks waited for as [`Watch`] decides; refused, each reason said in
 /// `told`, where it is not seen in time.
@@ -183,8 +198,11 @@ fn taken(
     let hostid = atomos_pools_model::hostid(machine).map_err(|why| said(&why))?;
     let mut watch = Watch::new(pool, guid, Instant::now());
     loop {
-        let (_, devices) =
-            atomos_pools_model::importable(machine, (pool, external)).map_err(|why| said(&why))?;
+        // Its members by the GUID it is taken by: the one kept, or, for a
+        // pool a start made before it kept it, the one its labels carry,
+        // which is kept only once the pool is imported.
+        let devices = atomos_pools_model::takeable(machine, (pool, external), guid)
+            .map_err(|why| said(&why))?;
         let devices: Vec<&str> = devices.iter().map(String::as_str).collect();
         // A search that fails saw nothing, and is asked again within the
         // patience: the model keeps its reason for the refusal.

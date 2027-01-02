@@ -677,6 +677,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-create-waiting`](#pool-create-waiting) | `atomos-pools` | A pool waits for its member |
 | [`pool-create-stopped`](#pool-create-stopped) | `atomos-pools` | A pool was not created, its unit stopped while it waited |
 | [`pool-guid-kept-late`](#pool-guid-kept-late) | `atomos-pools` | A pool created at an earlier start was kept as the machine's now |
+| [`pool-creation-finished`](#pool-creation-finished) | `atomos-pools` | A pool's creation cut short was finished |
 | [`pool-creating`](#pool-creating) | `atomos-pools` | A pool is being created on its members |
 | [`pool-created-after-stop`](#pool-created-after-stop) | `atomos-pools` | A pool was created and kept while a stop waited for it |
 | [`pool-asked-again`](#pool-asked-again) | `atomos-pools` | A step of a pool's creation was asked again |
@@ -9229,6 +9230,18 @@ The pool was created at a start that ended before its GUID was kept on the ESP -
 
 Nothing.
 
+## pool-creation-finished
+
+**A pool's creation cut short was finished.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=41eec248cd5346959604da5fce94e901`
+
+### What it says
+
+The pool's creation was cut by a stop or a power loss after the pool was made and before its record of the datasets it is given (the user property atomos:made of its root dataset) was written. The pool carries the mark atomos writes in the transaction that creates it (atomos:begun), and nothing but its root dataset stands on it, so nothing was made on it yet: its record is written now as its creation began it, and the pool is given its datasets as a new pool is.
+
+### What to do
+
+Nothing.
+
 ## pool-creating
 
 **A pool is being created on its members.** · Said by `atomos-pools` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=36ee623a37e6457a9ed5a2faffdf2ed0`
@@ -9535,7 +9548,7 @@ Bring the lost dataset back, as its own entry says: this one is made at the star
 
 ### What it says
 
-The pool's record of the datasets it was given -- the user property atomos:made of its root dataset -- could not be read, or does not read as one: the entry says why. Nothing is made on the pool at this start, as nothing tells a dataset never made from one lost; each that is there is used as it is.
+The pool's record of the datasets it was given -- the user property atomos:made of its root dataset -- could not be read, or does not read as one: the entry says why; or, where the root carries no record, the pool's mark -- its own user property atomos:begun, the record its creation began it with -- could not be read, or does not read as one. Nothing is made on the pool at this start, as nothing tells a dataset never made from one lost; each that is there is used as it is.
 
 ### What to do
 
@@ -9547,7 +9560,7 @@ Read why the entry gives. Where the property was changed by hand, set it back fr
 
 ### What it says
 
-The pool's root dataset carries no record of the datasets it was given (the user property atomos:made), which atomos writes as it creates a pool: the pool was made otherwise, or the property removed. Nothing is made on it, as nothing tells a dataset never made from one lost; each that is there is used as it is.
+The pool's root dataset carries no record of the datasets it was given (the user property atomos:made), which atomos writes as it creates a pool. A pool atomos begins always carries its mark (the pool's user property atomos:begun), and a creation cut before the record is finished at the next start where nothing but the root stands on the pool. So this pool was not begun by this atomos -- made otherwise, received or restored whole --, or a property was removed, or it carries the mark and something besides its root. Nothing is made on it, as nothing tells a dataset never made from one lost; each that is there is used as it is.
 
 ### What to do
 

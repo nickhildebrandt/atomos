@@ -126,8 +126,9 @@ use std::ptr::NonNull;
 use std::sync::{Mutex, PoisonError};
 
 /// The most a property's value takes as text, `ZFS_MAXPROPLEN`
-/// (`<sys/fs/zfs.h>`: `MAXPATHLEN`).
-const MAXPROPLEN: usize = 4096;
+/// (`<libzfs.h>`: `ZAP_MAXVALUELEN`, `<sys/fs/zfs.h>`), the most a user
+/// property holds.
+const MAXPROPLEN: usize = 8192;
 
 /// Held while `libzfs_init` writes the features' table and while it is
 /// read (ZF-10).
@@ -396,6 +397,35 @@ impl<'a> PoolHandle<'a> {
         unsafe { ffi::zpool_get_prop_int(self.as_ptr(), property, std::ptr::null_mut()) }
     }
 
+    /// The pool's user property `name` as the pool holds it now, read anew
+    /// (`zpool_props_refresh()`, then `zpool_get_userprop()`): its value
+    /// where it is set, none where it is not; the library's answer where
+    /// the pool's properties could not be read.
+    pub(crate) fn user_property(&self, name: &CStr) -> Result<Option<String>, c_int> {
+        // SAFETY: ZF-1, ZF-2: a live pool; the properties the handle keeps
+        // are read anew into it, and the old ones freed by the library.
+        let refreshed = unsafe { ffi::zpool_props_refresh(self.as_ptr()) };
+        if refreshed != 0 {
+            return Err(refreshed);
+        }
+        let mut text = [0 as c_char; MAXPROPLEN];
+        let mut source: ffi::zprop_source_t = ffi::ZPROP_SRC_NONE;
+        // SAFETY: ZF-1, ZF-2, ZF-3, ZF-6, ZF-8: a live pool, a C string, a
+        // buffer with its length, which the call fills with a NUL-ended
+        // text (`strlcpy`), and where the value came from written to a
+        // local.
+        let answered = unsafe {
+            ffi::zpool_get_userprop(
+                self.as_ptr(),
+                name.as_ptr(),
+                text.as_mut_ptr(),
+                text.len(),
+                &raw mut source,
+            )
+        };
+        user_value(answered, source, copied(text.as_ptr()))
+    }
+
     /// A scan begun, `zpool_scan()`.
     pub(crate) fn scan(
         &self,
@@ -477,6 +507,22 @@ pub(crate) enum Unread {
     Refused(c_int),
     /// The pool is no longer imported.
     Missing,
+}
+
+/// What `zpool_get_userprop()` answered -- its code, where the value came
+/// from and the text it wrote -- judged: the text where the pool holds the
+/// property, none where the library says it does not (`ZPROP_SRC_DEFAULT`,
+/// which it answers with the text `-`), and its code where it failed.
+fn user_value(
+    answered: c_int,
+    source: ffi::zprop_source_t,
+    text: String,
+) -> Result<Option<String>, c_int> {
+    match (answered, source) {
+        (0, ffi::ZPROP_SRC_DEFAULT) => Ok(None),
+        (0, _) => Ok(Some(text)),
+        (error, _) => Err(error),
+    }
 }
 
 /// What `zpool_refresh_stats()` answered (`error`, and `missing`), judged.
@@ -757,6 +803,25 @@ impl<'a> DatasetHandle<'a> {
         (error == 0).then_some(listed).ok_or(error)
     }
 
+    /// The names of the datasets right below it, each as [`each_child`]
+    /// reads it, `zfs_iter_filesystems_v2()`; the library's error where
+    /// the listing failed.
+    pub(crate) fn children(&self) -> Result<Vec<String>, c_int> {
+        let mut named: Vec<String> = Vec::new();
+        // SAFETY: ZF-1, ZF-2, ZF-11: a live dataset, the callback of the
+        // generated type, and as its data the local `named`, which nothing
+        // else borrows until the call has returned; no flag (nought).
+        let error = unsafe {
+            ffi::zfs_iter_filesystems_v2(
+                self.as_ptr(),
+                0,
+                Some(each_child),
+                (&raw mut named).cast::<c_void>(),
+            )
+        };
+        (error == 0).then_some(named).ok_or(error)
+    }
+
     /// The grants `grants` added to the dataset's delegation,
     /// `zfs_set_fsacl()`.
     pub(crate) fn allow(&self, grants: &List) -> c_int {
@@ -847,6 +912,26 @@ unsafe extern "C" fn each_snapshot(handle: *mut ffi::zfs_handle_t, data: *mut c_
     // call, alive and borrowed by nothing else while it runs.
     let listed = unsafe { &mut *data.cast::<Vec<Listed>>() };
     listed.push(snapshot);
+    0
+}
+
+/// What `zfs_iter_filesystems_v2()` calls for each dataset right below the
+/// one it lists: its name read into the names `data` lends, its handle then
+/// closed. Always nought: the listing goes on.
+// SAFETY: ZF-11: called by `zfs_iter_filesystems_v2()` alone, with `data`
+// the names `DatasetHandle::children` lends for the call, and a handle the
+// library hands over, closed here once.
+unsafe extern "C" fn each_child(handle: *mut ffi::zfs_handle_t, data: *mut c_void) -> c_int {
+    let Some(handle) = NonNull::new(handle) else {
+        return 0;
+    };
+    // The handle is the callback's to close (`zfs_iter_filesystems_v2`,
+    // `libzfs_iter.c`): owned here, closed once when dropped (ZF-2).
+    let handle: DatasetHandle<'_> = DatasetHandle(handle, PhantomData);
+    // SAFETY: ZF-11: `data` is the `Vec<String>` the listing lends for the
+    // call, alive and borrowed by nothing else while it runs.
+    let named = unsafe { &mut *data.cast::<Vec<String>>() };
+    named.push(handle.name());
     0
 }
 
@@ -1265,7 +1350,8 @@ mod tests {
 
     use super::{
         Cleanup, DatasetHandle, FEATURES, Library, List, Listed, PoolHandle, Unread, answer,
-        copied, each_snapshot, ffi, history_answered, never_received, packed, refreshed, taken,
+        copied, each_child, each_snapshot, ffi, history_answered, never_received, packed,
+        refreshed, taken, user_value,
     };
 
     /// Requirement: §3, what C answers judged before it is used. Technique:
@@ -1281,6 +1367,34 @@ mod tests {
         assert_eq!(refreshed(0, ffi::B_TRUE), Err(Unread::Missing));
         assert_eq!(refreshed(5, ffi::B_FALSE), Err(Unread::Refused(5)));
         assert_eq!(refreshed(5, ffi::B_TRUE), Err(Unread::Refused(5)));
+    }
+
+    /// Requirement: §3, what C answers judged before it is used. Technique:
+    /// decision table of what `zpool_get_userprop()` answers: success with
+    /// the property set (its source any but the default), success without
+    /// it (`ZPROP_SRC_DEFAULT`, the text `-`), and an error. Oracle:
+    /// specification (`zpool_get_userprop()`, `libzfs_pool.c` of OpenZFS
+    /// 2.4.5: a property the pool does not hold is answered as the default,
+    /// `-`).
+    ///
+    /// Verifies: REQ-ZFS-24
+    #[test]
+    fn a_pool_s_user_property_is_read_as_its_text_as_none_or_as_its_error() {
+        let text = || "data=made".to_owned();
+        assert_eq!(
+            user_value(0, ffi::ZPROP_SRC_LOCAL, text()),
+            Ok(Some(text()))
+        );
+        assert_eq!(
+            user_value(0, ffi::ZPROP_SRC_RECEIVED, text()),
+            Ok(Some(text()))
+        );
+        assert_eq!(
+            user_value(0, ffi::ZPROP_SRC_DEFAULT, "-".to_owned()),
+            Ok(None)
+        );
+        assert_eq!(user_value(-1, ffi::ZPROP_SRC_LOCAL, text()), Err(-1));
+        assert_eq!(user_value(-1, ffi::ZPROP_SRC_DEFAULT, text()), Err(-1));
     }
 
     /// Implemented for every type with the parameter `()`, and with `u8`
@@ -1464,10 +1578,11 @@ mod tests {
         assert_eq!(packed(std::ptr::null_mut()), Err(22));
     }
 
-    /// The callback of a listing touches its data only for a handle the
-    /// library hands it: for none (null) it answers nought -- the listing
-    /// goes on -- and leaves the listing's own list as it was. Its reading
-    /// of a handle into that list is held where pools are, by the listings
+    /// The callbacks of a listing -- of snapshots, of the datasets below
+    /// one -- touch their data only for a handle the library hands them:
+    /// for none (null) each answers nought -- the listing goes on -- and
+    /// leaves the listing's own list as it was. Their reading of a handle
+    /// into that list is held where pools are, by the listings
     /// of the tests on pools (`tests::pools_of_files`). Technique: partition. Oracle:
     /// specification.
     ///
@@ -1490,6 +1605,17 @@ mod tests {
         };
         assert_eq!(answered, 0);
         assert_eq!(listed.len(), 1);
+        let mut named = vec!["data/a".to_owned()];
+        // SAFETY: ZF-11: the data is this local list of names, lent for
+        // the call.
+        let answered = unsafe {
+            each_child(
+                std::ptr::null_mut(),
+                (&raw mut named).cast::<std::ffi::c_void>(),
+            )
+        };
+        assert_eq!(answered, 0);
+        assert_eq!(named, ["data/a"]);
     }
 
     /// A hold's cleanup descriptor is had only where `/dev/zfs` opens, and

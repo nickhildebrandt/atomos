@@ -36,7 +36,9 @@
 //!   that GUID;
 //! - made: no GUID is kept, and a member carries the pool, of its name and
 //!   last had by this machine's host ID -- created here, the GUID not kept
-//!   before the start ended -- whose GUID is kept now;
+//!   before the start ended -- imported, its creation finished where that
+//!   start cut it before its root's record
+//!   ([`crate::datasets::finished`]), and its GUID kept then;
 //! - create: every member is there and empty, and the pool is created on
 //!   them, laid out as [`layout`] lays it out, and its GUID kept
 //!   ([`kept`]) before it is imported.
@@ -1018,17 +1020,19 @@ pub fn importable(
 /// The members of the pool `pool` that its import may take, by their
 /// devices -- `/dev/<name>`, each a partition the list on `machine`'s ESP
 /// gives the pool and every look of the creation's ([`seen`]) takes, which
-/// the import hands ZFS one by one, so that it looks at no other -- where no partition but those carries the pool's labels of the
-/// GUID `guid` kept for it ([`labels::elsewhere`]). None where no member is there
-/// yet: the import waits, and never looks anywhere else.
+/// the import hands ZFS one by one, so that it looks at no other -- where
+/// no partition but those carries the pool's labels of the GUID `guid` kept
+/// for it (`labels::elsewhere`), or the one a start that ended before it
+/// was kept made ([`Creation::Made`]). None where no member is there yet:
+/// the import waits, and never looks anywhere else.
 ///
 /// # Errors
 ///
 /// [`Unanswered::Refused`], naming what the creation would refuse or the
 /// partition that carries the pool beside its members; the list's errors
-/// ([`list`]); or [`Unanswered::Unread`], for a member, or any partition,
+/// (`list`); or [`Unanswered::Unread`], for a member, or any partition,
 /// whose labels cannot be read -- never taken as one that holds none.
-fn takeable(
+pub fn takeable(
     machine: &Machine,
     (pool, external): (&str, bool),
     guid: u64,

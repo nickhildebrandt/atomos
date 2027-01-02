@@ -571,6 +571,7 @@ zfs_get_user_props
 zfs_handle
 zfs_handle_t
 zfs_iter_f
+zfs_iter_filesystems_v2
 zfs_iter_snapshots_v2
 zfs_keyformat
 zfs_open
@@ -593,6 +594,7 @@ zpool_get_config
 zpool_get_history
 zpool_get_prop_int
 zpool_get_status
+zpool_get_userprop
 zpool_handle
 zpool_handle_t
 zpool_import_props
@@ -602,6 +604,7 @@ zpool_in_use
 zpool_load_compat
 zpool_open_canfail
 zpool_prop_t
+zpool_props_refresh
 zpool_refresh_stats
 zpool_scan
 zpool_search_import

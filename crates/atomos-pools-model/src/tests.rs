@@ -112,9 +112,10 @@ fn laid(said: Vec<String>) -> Tree {
 /// What `arguments` ask on `machine`, nothing noticed, as the units'
 /// words said it before the creation was an act -- the oracle's form:
 /// `<pool> <disks> <layout> <carried>` the creation, its answer
-/// `recorded <guid> <device>...`, `made <guid>` or `create <tree>`;
-/// the same and a GUID, the GUID kept, `recorded <guid>`; and the
-/// claim's question.
+/// `recorded <guid> <device>...`, `made <guid>` -- its GUID kept, as the
+/// act keeps it once it has finished the creation -- or `create <tree>`;
+/// the same and a GUID, the GUID kept, `recorded <guid>`; and the claim's
+/// question.
 pub(crate) fn answered(
     arguments: &[String],
     machine: &Machine,
@@ -124,14 +125,16 @@ pub(crate) fn answered(
     let answered = match arguments.len() {
         4 => {
             let pool = Pool::of(arguments)?;
-            super::creation(&pool, machine, (until, &mut |_| false), &mut noticed).map(|creation| {
-                match creation {
-                    Creation::Recorded(guid, devices) => super::recorded(guid, &devices),
-                    Creation::Made(guid) => format!("made {guid}"),
-                    Creation::Create(tree) => format!("create {}", tree.words().join(" ")),
-                    Creation::Stopped => "stopped".to_owned(),
-                }
-            })
+            super::creation(&pool, machine, (until, &mut |_| false), &mut noticed).and_then(
+                |creation| match creation {
+                    Creation::Recorded(guid, devices) => Ok(super::recorded(guid, &devices)),
+                    Creation::Made(guid) => {
+                        super::kept(machine, &pool.name, guid).map(|()| format!("made {guid}"))
+                    }
+                    Creation::Create(tree) => Ok(format!("create {}", tree.words().join(" "))),
+                    Creation::Stopped => Ok("stopped".to_owned()),
+                },
+            )
         }
         5 => {
             let pool = Pool::of(&arguments[..4])?;
