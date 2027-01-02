@@ -79,8 +79,9 @@ git config core.hooksPath .githooks
   base and says so. `cargo xtask base` names the base a run compares with.
 - **The setup.** The first `cargo` in the checkout installs the release of
   Rust that `rust-toolchain.toml` pins. `cargo xtask setup` then installs
-  what the machine lacks of [the one list](host-tools.md), writes the
-  merge drivers of a fold into the repository's configuration, and lays
+  what the machine lacks of [the one list](host-tools.md), fetches the
+  crates both locks name, for stage 1 resolves them without the network,
+  writes the merge drivers of a fold into the repository's configuration, and lays
   the sysroot, the libraries atomos builds itself and links against
   ([the sysroot](build/sysroot.md)), built from source the first time:
   the figures' first row is all of it, the CI's driver compiled first.
