@@ -860,18 +860,24 @@ outputs:
       mode: "0644"
   # What no image lays (the coordinator's ruling of 2026-12-25 on this
   # recipe's review). systemd's factory pam.d -- an `other` that takes a
-  # password by pam_unix for every service without a file of its own,
-  # "not building systems safely" by its own header -- and its factory
+  # password by pam_unix for every service without a file of its own, "not
+  # building systems safely" by its own header -- and its factory
   # nsswitch.conf, which tmpfiles.d/etc.conf's `C!` lines would copy into
   # an empty /etc: absent, the copy is skipped
-  # (src/tmpfiles/tmpfiles.c:4728-4733); every image lays its own pam.d,
-  # with an `other` that denies, and its own nsswitch.conf. And mountfsd
-  # and nsresourced, whose actions polkit allows every local user where no
-  # authority answers them (POLKIT_DEFAULT_ALLOW): built, as archreview-r29
-  # asks, and laid once atomos's authority answers them for the session in
-  # front alone and a claim shows the refusal. And its factory issue, which
-  # the same `C!` lines would copy into /etc: a banner above a console's
-  # login, and no image has one (D-20261226-1715, roadmap M4.235).
+  # (src/tmpfiles/tmpfiles.c:4728-4733); every image lays its own
+  # nsswitch.conf, and every image that carries Linux-PAM its own `other`,
+  # which denies. Amended 2027-01-01 (pamotherdeny, roadmap M24.78): built
+  # for the images laid from Debian's packages, whose memory module lays
+  # atomos_config::expectations::PAM_FALLBACK_STACK; an image of this line
+  # carries no Linux-PAM, the login daemon in its place (list.yaml,
+  # D-20261227-1044), and lays none -- should one ever carry it, the same
+  # stack is its `other`. And mountfsd and nsresourced, whose actions
+  # polkit allows every local user where no authority answers them
+  # (POLKIT_DEFAULT_ALLOW): built, as archreview-r29 asks, and laid once
+  # atomos's authority answers them for the session in front alone and a
+  # claim shows the refusal. And its factory issue, which the same `C!`
+  # lines would copy into /etc: a banner above a console's login, and no
+  # image has one (D-20261226-1715, roadmap M4.235).
   left_out:
     - path: /usr/share/factory/etc/pam.d
       reason: {row: M24.78}

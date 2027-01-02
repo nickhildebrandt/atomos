@@ -71,6 +71,7 @@ static ROOT: Command = Command {
         &HAND_JOURNAL,
         &READ_JOURNAL,
         &CONFINEMENT,
+        &PAM_ASKS,
         &SERVICE_MANAGER,
         &SERVE_TIME,
         &XDP_STOPPED,
@@ -540,6 +541,31 @@ pub static JOURNAL_SAYS: Command = Command {
     ],
     exits: &EXITS,
     ..Command::named("journal-says", "Wait for a line of the journal")
+};
+
+/// `pam-asks --service`.
+pub static PAM_SERVICE: Flag = Flag::long(
+    "service",
+    "the PAM service whose stack is read, from the machine's own /etc/pam.d",
+)
+.takes(Argument::new("NAME", Kind::Text));
+
+/// `pam-asks --account`.
+pub static PAM_ACCOUNT: Flag = Flag::long("account", "the account the transaction is for")
+    .takes(Argument::new("NAME", Kind::Text));
+
+/// `pam-asks --service=NAME --account=NAME`.
+pub static PAM_ASKS: Command = Command {
+    description: "Asks PAM, as a program of the machine's asks it, to authenticate the account \
+                  for the service -- the password read from standard input -- and then to \
+                  check the account, and says each status on a line of its own.",
+    flags: &[&PAM_SERVICE, &PAM_ACCOUNT],
+    relations: &[
+        Relation::AtLeastOne(&[&PAM_SERVICE]),
+        Relation::AtLeastOne(&[&PAM_ACCOUNT]),
+    ],
+    exits: &EXITS,
+    ..Command::named("pam-asks", "Ask PAM for an account's password")
 };
 
 /// `read-journal [--] [ARGUMENT]...`.
@@ -1632,6 +1658,10 @@ mod tests {
         ),
         (&["read-journal", "--", "-k", "-b"], &["read-journal"]),
         (&["read-journal"], &["read-journal"]),
+        (
+            &["pam-asks", "--service=atomos-x", "--account", "ada"],
+            &["pam-asks"],
+        ),
         (&["confinement", "landlock"], &["confinement"]),
         (&["confinement", "seccomp"], &["confinement"]),
         (
@@ -1998,6 +2028,11 @@ mod tests {
             &["service-manager", "run", "a.service", "86401"],
             "invalid argument '86401' for 'SECONDS': more than a day",
         ),
+        (
+            &["pam-asks", "--service=atomos-x"],
+            "missing option '--account'",
+        ),
+        (&["pam-asks", "--account=ada"], "missing option '--service'"),
         (&["ask-signer", "early"], "missing kept operand"),
         (&["ask-signer", "exporter"], "missing directory operand"),
         (&["mark-unsynchronised", "now"], "extra operand 'now'"),

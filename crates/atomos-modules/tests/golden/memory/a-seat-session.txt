@@ -1,3 +1,14 @@
+== /etc/pam.d/other  file, 0644, 0:0
+# Written by atomos: every PAM service without a stack of its own refused, and the refusal said to the journal (roadmap M4.353).
+# Changes here are replaced on the next build; change the configuration instead.
+auth	required	pam_warn.so
+auth	required	pam_deny.so
+account	required	pam_warn.so
+account	required	pam_deny.so
+password	required	pam_warn.so
+password	required	pam_deny.so
+session	required	pam_warn.so
+session	required	pam_deny.so
 == /etc/pam.d/runuser-l  file, 0644, 0:0
 # Written by atomos: a login root opens for an account is every login's: through Debian's sessions (Q-229; decision 0325).
 # Changes here are replaced on the next build; change the configuration instead.

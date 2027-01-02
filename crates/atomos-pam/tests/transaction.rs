@@ -2,8 +2,9 @@
 
 //! PAM's transactions against Linux-PAM itself: stacks of a test's own,
 //! read from a directory of its own, of Debian's modules -- `pam_permit`,
-//! `pam_deny`, `pam_debug`'s chosen answers, `pam_echo`, and `pam_exec`
-//! handing the password a conversation gave to a checker of the test's.
+//! `pam_deny`, `pam_warn`, `pam_debug`'s chosen answers, `pam_echo`, and
+//! `pam_exec` handing the password a conversation gave to a checker of the
+//! test's.
 //!
 //! A test binary of its own: PAM loads its modules with `dlopen`, which
 //! holds the dynamic loader's lock while it runs, and a test of the
@@ -245,4 +246,55 @@ fn a_transaction_that_cannot_start_says_why() {
         );
         assert_eq!(started.err(), Some(Status::BAD_ITEM));
     }
+}
+
+/// PAM's fallback service as every image that carries Linux-PAM has it
+/// (roadmap M4.353): the stack the memory module lays at
+/// `/etc/pam.d/other`, from the one place it is written.
+const FALLBACK: &str = include_str!("../../atomos-config/data/pam.d/other");
+
+/// A test's PAM configuration directory holding `other`'s stack,
+/// `fallback`, and the service `atomos-test`'s, `own`, where there is one.
+fn beside_the_fallback(fallback: &str, own: Option<&str>) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().expect("a directory");
+    std::fs::write(directory.path().join("other"), fallback).expect("the fallback");
+    if let Some(own) = own {
+        std::fs::write(directory.path().join("atomos-test"), own).expect("the stack");
+    }
+    directory
+}
+
+/// A service without a stack of its own is refused by the image's
+/// fallback at both facilities the binding calls -- authentication and
+/// the account -- and a service with its own is not: the fallback is read
+/// for the one and never for the other.
+///
+/// Verifies: REQ-LOGIN-192. Technique: equivalence partitioning of the
+/// directory a transaction reads -- the image's fallback alone, a
+/// fallback that permits alone (the control: the service read as
+/// `other`), and the image's fallback beside the service's own stack.
+/// Oracle: pam.d(5) (the fallback read for a service without a stack) and
+/// `pam_deny(8)`, whose `auth` and `account` answer `PAM_AUTH_ERR`.
+#[test]
+fn a_service_without_a_stack_is_refused_by_the_fallback_and_one_with_its_own_is_not() {
+    let refusing = beside_the_fallback(FALLBACK, None);
+    let (mut pam, asked) = started(refusing.path(), Some("alice"), Some("right"));
+    assert_eq!(pam.authenticate(Flags::empty()), Err(Status::AUTH_ERR));
+    assert_eq!(pam.acct_mgmt(Flags::empty()), Err(Status::AUTH_ERR));
+    // Refused without a word asked: no module of the fallback converses.
+    assert!(asked.borrow().is_empty());
+    let permitting = beside_the_fallback(
+        "auth required pam_permit.so\naccount required pam_permit.so\n",
+        None,
+    );
+    let (mut pam, _) = started(permitting.path(), Some("alice"), Some("right"));
+    assert_eq!(pam.authenticate(Flags::empty()), Ok(()));
+    assert_eq!(pam.acct_mgmt(Flags::empty()), Ok(()));
+    let own = beside_the_fallback(
+        FALLBACK,
+        Some("auth required pam_permit.so\naccount required pam_permit.so\n"),
+    );
+    let (mut pam, _) = started(own.path(), Some("alice"), Some("right"));
+    assert_eq!(pam.authenticate(Flags::empty()), Ok(()));
+    assert_eq!(pam.acct_mgmt(Flags::empty()), Ok(()));
 }

@@ -9,8 +9,8 @@
 //!   registry's file, an edge to the slot of each plugin it names, `requires`
 //!   where the program fails without it and `wants` where it goes on, its
 //!   evidence the line, key or section that names it: PAM's stacks in
-//!   `/etc/pam.d`, `/usr/lib/pam.d` and `/usr/share/pam/pam.d`, the name
-//!   service switch, glibc's converters, EGL's vendors, Vulkan's drivers and
+//!   `/etc/pam.d` and `/usr/lib/pam.d`, where Debian's libpam reads them,
+//!   the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and
 //!   layers, p11-kit's modules, PipeWire's and WirePlumber's configuration;
 //! - each plugin it names that the tree holds -- where its loader finds it
 //!   by the name, as the reader's module says -- makes the slot's member the
@@ -168,13 +168,18 @@ fn data() -> String {
     format!("{}/share", BASE.layout.prefix.trim_start_matches('/'))
 }
 
-/// The directories Linux-PAM reads stacks from, the base's PAM built with
-/// the vendor's directory `/usr/share/pam` in the base's layout, in the
-/// rootfs's key form, first to last.
-fn pam_directories() -> &'static [String; 3] {
-    static DIRECTORIES: LazyLock<[String; 3]> = LazyLock::new(|| {
-        pam::directories(&format!("/{}/pam", data()))
+/// The directories the image's libpam, Debian's, reads stacks from, in
+/// the rootfs's key form, first to last: the one fact of them, which
+/// `atomos_plugin_registries::pam` keeps for each libpam, read here and by
+/// the audit's rule of a session's service (`audit::pam`). The vendor's
+/// directory given is the base's, `/usr/share/pam`, which Debian's libpam
+/// is built without and does not read.
+pub(crate) fn pam_directories() -> &'static [String] {
+    static DIRECTORIES: LazyLock<Vec<String>> = LazyLock::new(|| {
+        pam::directories(pam::Libpam::Debian, &format!("/{}/pam", data()))
+            .into_iter()
             .map(|directory| directory.trim_start_matches('/').to_owned())
+            .collect()
     });
     &DIRECTORIES
 }
@@ -1205,6 +1210,10 @@ mod tests {
             ),
             ("/usr/lib/pam.d/login", b"auth required pam_hidden.so\n"),
             ("/usr/lib/pam.d/broken", b"acount required pam_unix.so\n"),
+            (
+                "/usr/share/pam/pam.d/vendored",
+                b"auth required pam_vendored.so\n",
+            ),
             ("/usr/lib/security/pam_unix.so", b"plugin"),
             ("/usr/lib/security/pam_systemd.so", b"plugin"),
             ("/usr/lib/security/pam_hidden.so", b"plugin"),
@@ -1468,7 +1477,8 @@ mod tests {
     /// fails without the plugin, `wants` where it goes on -- and makes the
     /// package of each plugin the tree holds the slot's member; a cache
     /// makes each package a member of the slot of each role its plugin
-    /// has; a stack `/etc/pam.d` hides is not read; a library's load no
+    /// has; a stack `/etc/pam.d` hides is not read, nor one in a vendor's
+    /// directory, which Debian's libpam does not read; a library's load no
     /// metadata declares is drawn with its cause. Held to: decision 0264's
     /// rows `registry` and `undeclared`, and the composition's grammar,
     /// which refuses any other.
@@ -1748,11 +1758,13 @@ mod tests {
             canonical.lines().any(|line| line.starts_with(undeclared)),
             "{undeclared}\nin\n{canonical}"
         );
-        // A stack /etc/pam.d hides, one its reader refuses, a module PAM
-        // finds nowhere and a switch's built-in services: no member, and no
-        // edge.
+        // A stack /etc/pam.d hides, one in a vendor's directory alone, one
+        // its reader refuses, a module PAM finds nowhere and a switch's
+        // built-in services: no member, and no edge.
         for absent in [
             "slot:pam:pam_hidden.so",
+            "slot:pam:pam_vendored.so",
+            "file:system:/usr/share/pam/pam.d/vendored requires",
             "file:system:/usr/lib/pam.d/login requires",
             "file:system:/usr/lib/pam.d/broken requires",
             "interface:slot:pam:pam_gone.so has",

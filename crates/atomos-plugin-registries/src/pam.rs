@@ -251,18 +251,21 @@ pub enum Refusal {
     AfterStack(String),
 }
 
-/// The directories Linux-PAM 1.7.4 reads a service's stack from, first to
-/// last, where it is built with the vendor's directory `vendor`:
-/// `/etc/pam.d` and `/usr/lib/pam.d`, which its source writes out, and
-/// `pam.d` in the vendor's (`libpam/pam_private.h:28-36`, `VENDORDIR`). A
-/// stack of a name found in one hides those further down.
+/// The directories `libpam` reads a service's stack from, first to last:
+/// `/etc/pam.d` and `/usr/lib/pam.d`, which Linux-PAM's source writes out,
+/// and, for Linux-PAM 1.7.4 as released, built with the vendor's directory
+/// `vendor`, `pam.d` in it (`libpam/pam_private.h:28-36`, `VENDORDIR`).
+/// Debian's libpam 1.7.0-5 is built without one, and reads the two alone
+/// (its library's `/etc/pam.d/%s` and `/usr/lib/pam.d/%s`): `vendor` is
+/// not read for it. A stack of a name found in one hides those further
+/// down; a name found in none is read from the fallback, `other`.
 #[must_use]
-pub fn directories(vendor: &str) -> [String; 3] {
-    [
-        "/etc/pam.d".to_owned(),
-        "/usr/lib/pam.d".to_owned(),
-        format!("{vendor}/pam.d"),
-    ]
+pub fn directories(libpam: Libpam, vendor: &str) -> Vec<String> {
+    let mut directories = vec!["/etc/pam.d".to_owned(), "/usr/lib/pam.d".to_owned()];
+    if libpam == Libpam::Linux {
+        directories.push(format!("{vendor}/pam.d"));
+    }
+    directories
 }
 
 /// A stack, `text`, as `libpam` reads it.
@@ -603,18 +606,27 @@ mod tests {
         (number, text.to_owned())
     }
 
-    /// Verifies: REQ-IMAGE-329. Technique: partition. Oracle: specification.
-    /// Stacks are in `/etc/pam.d`, `/usr/lib/pam.d` and the `pam.d` of the
-    /// vendor's directory PAM is built with, in that order, the last made
-    /// from the directory given. Held to: Linux-PAM 1.7.4's
-    /// `pam_private.h:28-36`.
+    /// Verifies: REQ-IMAGE-329. Technique: partition -- each libpam, and
+    /// the vendor's directory given. Oracle: specification. Linux-PAM's
+    /// stacks are in `/etc/pam.d`, `/usr/lib/pam.d` and the `pam.d` of the
+    /// vendor's directory it is built with, in that order, the last made
+    /// from the directory given; Debian's in the first two alone, whatever
+    /// directory is given. Held to: Linux-PAM 1.7.4's `pam_private.h:28-36`,
+    /// and the strings of Debian's `libpam.so.0` of libpam0g 1.7.0-5, which
+    /// name `/etc/pam.d/%s` and `/usr/lib/pam.d/%s` and no vendor's.
     #[test]
-    fn stacks_are_where_linux_pam_reads_them_in_its_order() {
+    fn stacks_are_where_each_libpam_reads_them_in_its_order() {
         assert_eq!(
-            directories("/usr/share/pam"),
+            directories(Libpam::Linux, "/usr/share/pam"),
             ["/etc/pam.d", "/usr/lib/pam.d", "/usr/share/pam/pam.d"]
         );
-        assert_eq!(directories("/v")[2], "/v/pam.d");
+        assert_eq!(directories(Libpam::Linux, "/v")[2], "/v/pam.d");
+        for vendor in ["/usr/share/pam", "/v"] {
+            assert_eq!(
+                directories(Libpam::Debian, vendor),
+                ["/etc/pam.d", "/usr/lib/pam.d"]
+            );
+        }
     }
 
     /// Verifies: REQ-IMAGE-329. Technique: partition. Oracle: specification.

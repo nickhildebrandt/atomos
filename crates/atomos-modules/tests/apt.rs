@@ -1325,21 +1325,23 @@ fn the_trigger_reads_the_switch(
 /// leave out, each with such a file: every package with a System V init
 /// script on the gateway, the pooled, the vaulted or the desktop image,
 /// x11-common's scripts of an X session, and base-files' of the message of
-/// the day, which the root holds; network-manager, which every image with
-/// a network holds, with each file of its script runner; alsa-utils', which
+/// the day, which the root holds; network-manager, which every image with a
+/// network holds, with each file of its script runner; alsa-utils', which
 /// every image with a sound card holds, its udev rule and its units of a
-/// card's stored state with their links (M4.165); and the files no atomos
+/// card's stored state with their links (M4.165); the files no atomos
 /// machine runs, or whose work atomos does itself (the owner,
-/// D-20261226-1707) -- pppd's hooks and those of ifupdown, ifplugd and
+/// D-20261226-1707), in pppd's hooks and those of ifupdown, ifplugd and
 /// pm-utils with what only they run, Bluetooth's part of network-manager
 /// and the Bluetooth controllers' firmware of each package that ships some
 /// (decision 0406), wg-quick, networkd, systemd's System V
 /// helper and its debug shell, the example scripts of the packages'
 /// documentation, the helpers no program calls, `pam_namespace`'s script
-/// and helper, man-db's cron jobs and reportbug's hooks -- for each pattern
-/// one package of the images that ships a file it takes, or more where they
-/// differ in kind (reportbug's hooks: libvdpau1's directory,
-/// network-manager's control file, udev's script), not every such package.
+/// and helper, man-db's cron jobs and reportbug's hooks; and
+/// libpam-runtime's PAM fallback service, which atomos writes itself
+/// (roadmap M4.353). For each pattern one package of the images that ships
+/// a file it takes, or more where they differ in kind (reportbug's hooks:
+/// libvdpau1's directory, network-manager's control file, udev's script),
+/// not every such package.
 const LEFT_OUT: &[(&str, &str)] = &[
     ("adduser", "/usr/share/doc/adduser/examples/adduser.local"),
     ("alsa-utils", "/usr/lib/udev/rules.d/90-alsa-restore.rules"),
@@ -1433,6 +1435,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "libpam-modules-bin",
         "/usr/lib/systemd/system/pam_namespace.service",
     ),
+    ("libpam-runtime", "/etc/pam.d/other"),
     ("libvdpau1", "/usr/share/bug/libvdpau1"),
     ("man-db", "/etc/cron.daily/man-db"),
     ("man-db", "/etc/cron.weekly/man-db"),
