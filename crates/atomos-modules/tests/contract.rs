@@ -863,15 +863,13 @@ const ROWS: &[Row] = &[
 /// tests -- the settings', the acceptance tests'.
 fn sources() -> String {
     // Each by its path, which the affected selection reads (M0.27). The
-    // crate's own tests are read whole, every directory below `tests` with
-    // them, so that a test file split into a directory of its own stays
+    // crate's own source and tests are read whole, every directory below
+    // `src` and `tests` with them, so that a module's tests in a file of
+    // their own, and a test file split into a directory of its own, stay
     // read.
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
     let mut directories: Vec<std::path::PathBuf> = [
-        "src",
-        "src/backup",
-        "src/backup/programs",
         // The restore's check and the moment markers' directories, a
         // program of its own (M10.59).
         "../atomos-backup/src",
@@ -887,7 +885,7 @@ fn sources() -> String {
     .into_iter()
     .map(|directory| here.join(directory))
     .collect();
-    let mut below = vec![here.join("tests")];
+    let mut below = vec![here.join("src"), here.join("tests")];
     while let Some(directory) = below.pop() {
         for entry in std::fs::read_dir(&directory)
             .expect("a directory of tests")
@@ -910,6 +908,21 @@ fn sources() -> String {
         }
     }
     found
+}
+
+/// The module of the crate a source file is of: the file's name, or its
+/// folder's for a folder module's `mod.rs` and for its tests' file of their
+/// own, `tests.rs` -- as the inline tests of `x.rs` are of `x`.
+fn module_of(path: &Path) -> String {
+    let stem = path.file_stem().and_then(|name| name.to_str());
+    let named = if matches!(stem, Some("mod" | "tests")) {
+        path.parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+    } else {
+        stem
+    };
+    named.unwrap_or_default().to_owned()
 }
 
 /// Every source file below `directory`, with its path.
@@ -971,21 +984,22 @@ fn an_account_of_a_name_no_list_gives_is_made_for_what_the_configuration_declare
     );
     let naming: Vec<String> = found
         .iter()
-        .filter(|(path, _)| !path.ends_with("account.rs"))
+        .filter(|(path, _)| module_of(path) != "account")
         .flat_map(|(path, text)| {
+            let module = module_of(path);
             text.lines()
                 .filter(|line| {
                     line.contains("Account::declared_service(")
                         || line.contains("Account::person(")
                         || line.contains("Account {")
                 })
-                .map(move |line| format!("{}: {}", path.display(), line.trim()))
+                .map(move |line| format!("{module}: {}", line.trim()))
         })
         .collect();
     assert_eq!(naming.len(), 3, "{naming:#?}");
     let users: Vec<&String> = naming
         .iter()
-        .filter(|line| line.contains("src/users.rs: "))
+        .filter(|line| line.starts_with("users: "))
         .collect();
     assert_eq!(users.len(), 2, "{naming:#?}");
     assert!(
@@ -1001,7 +1015,7 @@ fn an_account_of_a_name_no_list_gives_is_made_for_what_the_configuration_declare
         "{naming:#?}"
     );
     assert!(
-        naming.iter().any(|line| line.contains("src/services.rs: ")
+        naming.iter().any(|line| line.starts_with("services: ")
             && line.contains("account::install(build.image, &Account::declared_service(name))")),
         "{naming:#?}"
     );
@@ -1323,29 +1337,31 @@ fn derivation_strings() -> Vec<String> {
         }
     }
 
-    // Every file of the derivation, its modules' directories too: a claim's
-    // id is written where its family is (`argv/scripted.rs`). A directory's
-    // `tests.rs` is its tests' module, which writes no claim.
+    // Every module of the expectations, each of its files, but a test
+    // module's in a file of its own, which no derivation runs, as it does
+    // not an inline one.
+    let mut found = Vec::new();
+    every_source(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations"),
+        &mut found,
+    );
+    let parsed: Vec<(std::path::PathBuf, syn::File)> = found
+        .into_iter()
+        .map(|(path, source)| {
+            let file = syn::parse_file(&source).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            });
+            (path, file)
+        })
+        .collect();
+    let for_tests: BTreeSet<std::path::PathBuf> = parsed
+        .iter()
+        .flat_map(|(path, file)| atomos_testkit::workspace::declared_for_tests(path, file))
+        .collect();
     let mut strings = Strings(Vec::new());
-    let mut waiting =
-        vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations")];
-    while let Some(directory) = waiting.pop() {
-        for entry in std::fs::read_dir(directory)
-            .expect("the expectations")
-            .flatten()
-        {
-            let path = entry.path();
-            if path.is_dir() {
-                waiting.push(path);
-            } else if path.extension().is_some_and(|kind| kind == "rs")
-                && path.file_name().is_some_and(|name| name != "tests.rs")
-            {
-                let source = std::fs::read_to_string(&path).expect("readable");
-                let file = syn::parse_file(&source).unwrap_or_else(|error| {
-                    panic!("{}: {}", path.display(), atomos_error::said(&error))
-                });
-                strings.visit_file(&file);
-            }
+    for (path, file) in &parsed {
+        if !for_tests.contains(path) {
+            strings.visit_file(file);
         }
     }
     strings.0

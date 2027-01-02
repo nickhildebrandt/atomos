@@ -900,6 +900,63 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
     );
 }
 
+/// Verifies: REQ-BUILD-728. Technique: partition of where a `tests.rs` is
+/// and how its module's file declares it -- beside a `mod.rs`, below a
+/// leaf's folder, beside the root, and declared without `#[cfg(test)]`.
+/// Oracle: the Reference's module tree (`mod tests;` takes its body from
+/// `tests.rs`) and CONTRIBUTING.md 5d rule 29 (a test module runs in no
+/// result of the build, so neither its file nor its reach is a module's:
+/// written inline or in a file of its own, a changed test moves no epoch).
+#[test]
+fn a_test_module_in_a_file_of_its_own_is_no_file_of_its_module_and_reaches_nothing() {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-epoch-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let place = directory.path();
+    let tests = "use crate::a;\nuse crate::Thing;\n";
+    for (path, text) in [
+        (
+            "src/lib.rs",
+            "mod a;\nmod b;\nmod c;\nmod d;\n\n#[cfg(test)]\nmod tests;\n",
+        ),
+        ("src/tests.rs", tests),
+        ("src/a.rs", "pub fn f() {}\n"),
+        (
+            "src/b/mod.rs",
+            "pub fn g() {}\n\n#[cfg(test)]\nmod tests;\n",
+        ),
+        ("src/b/tests.rs", tests),
+        ("src/c.rs", "pub fn h() {}\n\n#[cfg(test)]\nmod tests;\n"),
+        ("src/c/tests.rs", tests),
+        ("src/d/mod.rs", "pub mod tests;\n"),
+        ("src/d/tests.rs", tests),
+    ] {
+        let path = place.join(path);
+        std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    let read = Crate::read(place, Path::new("src/lib.rs"), &[], None).expect("read");
+    let modules: Vec<&String> = read.modules().keys().collect();
+    assert_eq!(modules, ["a", "b", "c", ROOT, "d"]);
+    for (module, file) in [
+        ("b", "src/b/mod.rs"),
+        ("c", "src/c.rs"),
+        (ROOT, "src/lib.rs"),
+    ] {
+        assert!(read.modules()[module].reaches.is_empty(), "{module}");
+        let expected = BTreeSet::from([place.join(file)]);
+        assert_eq!(read.modules()[module].files, expected, "{module}");
+    }
+    // A `tests` module the build compiles is code like any other.
+    assert_eq!(read.modules()["d"].reaches, set(&["a", ROOT]));
+    assert!(
+        read.modules()["d"]
+            .files
+            .contains(&place.join("src/d/tests.rs"))
+    );
+}
+
 #[test]
 fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     // Technique: consistency check against the repository; oracle: the

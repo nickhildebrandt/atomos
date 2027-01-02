@@ -3,11 +3,13 @@
 //! The checks of the move that read the trees alone (research
 //! `repo-structure.md` §6.3): V1, every path where the maps put it and no
 //! other; V2, how many files moved unchanged; V3, the inverse transform
-//! giving the tree back; V4, the locks the same but for the renamed
-//! packages; and V13, no flat path left. The checks that build and run
-//! both trees -- V5, V6 and V11 -- are [`super::compare`]'s.
+//! giving the tree back; V4, the locks the same, byte for byte; and V13,
+//! no flat path left. The checks that build and run both trees -- V5, V6
+//! and V11 -- are [`super::compare`]'s.
 
 use std::collections::BTreeSet;
+
+use atomos_cargo::resolved;
 
 use super::Restructured;
 use super::map::Map;
@@ -118,9 +120,10 @@ fn unchanged(restructured: &Restructured) -> Check {
 /// leaf, its relative paths written from the leaf's place; a module whose
 /// tests were in a file of their own before the move, which T leaves and
 /// its inverse writes into the module as it writes every one -- given back
-/// as the inverse gives back the tree before, and read so for what else
-/// differs in it; and a line that said a moved path or name already, which
-/// the inverse reads as moved, in those of its tokens alone.
+/// as the inverse gives back the tree before, at its leaf where its folder
+/// held it and its tests alone, and read so for what else differs in it;
+/// and a line that said a moved path already, which the inverse reads as
+/// moved, in those of its tokens alone.
 fn inverse(restructured: &Restructured) -> Check {
     let mut returned = restructured.after.clone();
     if restructured.steps.structure {
@@ -157,18 +160,25 @@ fn inverse(restructured: &Restructured) -> Check {
             continue;
         }
         // A module whose tests were in a file of their own is read as the
-        // inverse writes it, joined, for what else differs in it.
+        // inverse writes it, joined, for what else differs in it: at its own
+        // path, or at its leaf's where it was a folder of its module and its
+        // tests alone, which the inverse joins back as the leaf.
         let was = joined_before
             .as_ref()
             .and_then(|joined| joined.get(path))
-            .filter(|_| was.is_some())
             .or(was);
         let (was_text, is_text) = (
             was.and_then(|entry| entry.text()),
             is.and_then(|entry| entry.text()),
         );
         if let (Some(was_text), Some(is_text)) = (was_text, is_text)
-            && let Some(reason) = known(restructured, &reader, path, was_text, is_text, &news)
+            && let Some(reason) = known(
+                (restructured, &returned),
+                &reader,
+                path,
+                (was_text, is_text),
+                &news,
+            )
         {
             allowed.push(format!("{path}: {reason}"));
             continue;
@@ -227,14 +237,13 @@ fn changed_at(path: &str, was: Option<&str>, is: Option<&str>) -> String {
     }
 }
 
-/// Why the text `is`, given back at `path`, may differ from `was`, the
-/// tree's before, read by `reader`: none where it may not.
+/// Why the text `is`, given back at `path` in `returned`, may differ from
+/// `was`, the tree's before, read by `reader`: none where it may not.
 fn known(
-    restructured: &Restructured,
+    (restructured, returned): (&Restructured, &Tree),
     reader: &text::Rewriter<'_>,
     path: &str,
-    was: &str,
-    is: &str,
+    (was, is): (&str, &str),
     news: &[&str],
 ) -> Option<&'static str> {
     let structure = &restructured.structure;
@@ -256,6 +265,19 @@ fn known(
         {
             return Some("its declaration of its place, which the move removes");
         }
+        // The resolved features, derived again for each tree: fresh before,
+        // and given back with the hash of the manifests as the inverse gives
+        // them back.
+        if structure::resolved_features(path)
+            && let (Ok(was), Ok(is)) = (resolved::read(was), resolved::read(is))
+            && was.roots == is.roots
+            && structure::hash_of(&restructured.before) == Some(was.inputs)
+            && structure::hash_of(returned) == Some(is.inputs)
+        {
+            return Some(
+                "its inputs line, the hash of the manifests the inverse gives back without the declarations the move removes",
+            );
+        }
     }
     let (was_lines, is_lines): (Vec<&str>, Vec<&str>) =
         (was.lines().collect(), is.lines().collect());
@@ -271,9 +293,7 @@ fn known(
         .iter()
         .all(|(was, is)| differ_in_news(was, is, news))
     {
-        return Some(
-            "a line said a moved path or name before the move, which the inverse reads as moved",
-        );
+        return Some("a line said a moved path before the move, which the inverse reads as moved");
     }
     let dead = changed.iter().all(|(was, is)| {
         let gone: Vec<(usize, &str)> = tokens(was)
@@ -290,8 +310,8 @@ fn known(
 }
 
 /// The paths the move made, which a line of the tree before may have said
-/// already: where the structure moved and renamed, where T moved, and the
-/// folders' modules the inverse, `returned`, joins back as their leaves --
+/// already: where the structure moved, where T moved, and the folders'
+/// modules the inverse, `returned`, joins back as their leaves --
 /// a folder that held its leaf module alone comes back as the leaf, and so
 /// does every path that names its `mod.rs`.
 fn news<'a>(restructured: &'a Restructured, returned: &Tree) -> Vec<&'a str> {
@@ -304,7 +324,6 @@ fn news<'a>(restructured: &'a Restructured, returned: &Tree) -> Vec<&'a str> {
         .structure
         .moves()
         .map(|(_, after)| after)
-        .chain(restructured.structure.renames().map(|(_, after)| after))
         .chain(restructured.tests.moves().map(|(_, after)| after))
         .chain(leaves)
         .collect()
@@ -332,7 +351,7 @@ fn joined_as_leaf(
 }
 
 /// Whether the line `is` differs from `was` in nothing but tokens of `was`
-/// that said a moved path or name (`news`) before the move: the same
+/// that said a moved path (`news`) before the move: the same
 /// tokens in the same places, and the text between them the same.
 fn differ_in_news(was: &str, is: &str, news: &[&str]) -> bool {
     let was_tokens: Vec<(usize, &str)> = tokens(was).collect();
@@ -351,38 +370,29 @@ fn differ_in_news(was: &str, is: &str, news: &[&str]) -> bool {
     was[was_end..] == is[is_end..]
 }
 
-/// Each token of `line` a path is written in, with where it begins.
+/// Each token of `line` a path is written in, with where it begins, read
+/// as the move reads it ([`text::tokens`]), a sentence's stop no part of
+/// it.
 fn tokens(line: &str) -> impl Iterator<Item = (usize, &str)> {
-    fn path(character: char) -> bool {
-        character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-' | '/')
-    }
-    line.match_indices(path)
-        .filter(move |(at, _)| *at == 0 || !line[..*at].ends_with(path))
-        .map(move |(at, _)| {
-            let end = line[at..]
-                .find(|character: char| !path(character))
-                .map_or(line.len(), |end| at + end);
-            (at, line[at..end].trim_end_matches('.'))
-        })
+    text::tokens(line).map(|(at, token)| (at, token.trim_end_matches('.')))
 }
 
-/// V4: each lock the same, but for the renamed members' names.
+/// V4: each lock the same, byte for byte.
 fn locks(restructured: &Restructured) -> Check {
     let mut wrong = Vec::new();
     for lock in LOCKS {
-        let (Some(before), Some(after)) = (
-            restructured.before.text(lock),
-            restructured.after.text(lock),
-        ) else {
+        let (Some(before), Some(after)) =
+            (restructured.before.get(lock), restructured.after.get(lock))
+        else {
             continue;
         };
-        if structure::relocked(after, &restructured.structure.inverse()) != before {
-            wrong.push(format!("{lock} changed beyond the renamed members' names"));
+        if before.bytes != after.bytes {
+            wrong.push(format!("{lock} changed"));
         }
     }
     Check {
         name: "V4",
-        holds: "both locks the same, but for the renamed members' names",
+        holds: "both locks the same, byte for byte",
         held: wrong.is_empty(),
         found: wrong,
     }
@@ -418,9 +428,9 @@ fn flat(restructured: &Restructured) -> Check {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use atomos_cargo::resolved::{self, Resolved};
 
-    use super::{changed_at, checked, differ_in_news, tokens};
+    use super::{changed_at, checked, differ_in_news, known, tokens};
     use crate::restructure::map::Map;
     use crate::restructure::tree::{Entry, Tree};
     use crate::restructure::{Restructured, Steps};
@@ -506,8 +516,65 @@ mod tests {
                 true,
                 vec![
                     "crates/a/src/c/mod.rs: a folder that held its leaf module alone, joined back as crates/a/src/c.rs".to_owned(),
-                    "crates/a/src/lib.rs: a line said a moved path or name before the move, which the inverse reads as moved".to_owned(),
+                    "crates/a/src/lib.rs: a line said a moved path before the move, which the inverse reads as moved".to_owned(),
                     format!("crates/a/src/tests.rs: {named}"),
+                ]
+            )
+        );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification
+    /// -- a folder that held a module and its tests' file alone before the
+    /// move is joined by the inverse as its leaf, as it is joined in the
+    /// tree before: the leaf the inverse gives back is read against that
+    /// joined leaf for what else differs in it, here a test that said the
+    /// folder T makes of another module (continuous/import, 2026-12-29). V3
+    /// names the leaf with its reason and holds, where it said the leaf was
+    /// not there before.
+    #[test]
+    fn a_folder_module_s_leaf_is_read_as_joined_before() {
+        let licence = "// SPDX-License-Identifier: Apache-2.0\n\n";
+        let before = tree(&[
+            ("crates/a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            (
+                "crates/a/src/lib.rs",
+                &format!("{licence}//! A.\n\nmod b;\nmod d;\n"),
+            ),
+            (
+                "crates/a/src/b.rs",
+                &format!(
+                    "{licence}//! B.\n\n#[cfg(test)]\nmod tests {{\n    #[test]\n    fn it() {{}}\n}}\n"
+                ),
+            ),
+            (
+                "crates/a/src/d/mod.rs",
+                &format!("{licence}//! D.\n\n#[cfg(test)]\nmod tests;\n"),
+            ),
+            (
+                "crates/a/src/d/tests.rs",
+                &format!(
+                    "{licence}//! Unit tests of `crate::d`.\n\n#[test]\nfn it() {{\n    let _ = \"crates/a/src/b/mod.rs\";\n}}\n"
+                ),
+            ),
+        ]);
+        let restructured = crate::restructure::restructured(
+            before,
+            Steps {
+                structure: false,
+                tests: true,
+            },
+        )
+        .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+        let v3 = checked(&restructured).swap_remove(2);
+        let named = "a module's tests in a file of their own before the move, which the inverse writes into the module";
+        assert_eq!(
+            (v3.held, v3.found),
+            (
+                true,
+                vec![
+                    "crates/a/src/d.rs: a line said a moved path before the move, which the inverse reads as moved".to_owned(),
+                    format!("crates/a/src/d/mod.rs: {named}"),
+                    format!("crates/a/src/d/tests.rs: {named}"),
                 ]
             )
         );
@@ -531,10 +598,7 @@ mod tests {
             ("crates/x/a/README.md", linked),
             ("docs/x.md", "x"),
         ]);
-        let map = Map::new(
-            [("crates/a".to_owned(), "crates/x/a".to_owned())].into(),
-            BTreeMap::new(),
-        );
+        let map = Map::new([("crates/a".to_owned(), "crates/x/a".to_owned())].into());
         let restructured = Restructured {
             split: before.clone(),
             before,
@@ -563,6 +627,78 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification --
+    /// the resolved features, fresh before the move, are given back fresh
+    /// for the manifests the inverse gives back, which lack the
+    /// declarations: V3 holds and names the file with that reason; given
+    /// back with other rows, or from a file that was stale, no reason
+    /// allows it.
+    #[test]
+    fn the_resolved_features_inputs_line_is_known_and_nothing_else_of_them() {
+        let mut before: Tree = crate::restructure::tests::WORKSPACE
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), Entry::file(*text)))
+            .collect();
+        let features = |inputs: u64, name: &str| {
+            Resolved {
+                inputs,
+                roots: vec![(
+                    "workspace".to_owned(),
+                    vec![(format!("{name} 0.1.0"), "-".to_owned())],
+                )],
+            }
+            .written()
+            .expect("written")
+        };
+        let fresh = crate::restructure::structure::hash_of(&before).expect("hashed");
+        let was = features(fresh, "atomos-alpha");
+        before.insert(resolved::PATH, Entry::file(was.as_str()));
+        let restructured = crate::restructure::restructured(
+            before,
+            Steps {
+                structure: true,
+                tests: false,
+            },
+        )
+        .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+        let v3 = checked(&restructured).swap_remove(2);
+        assert!(v3.held, "{:?}", v3.found);
+        assert!(
+            v3.found.contains(&format!(
+                "{}: its inputs line, the hash of the manifests the inverse gives back without the declarations the move removes",
+                resolved::PATH
+            )),
+            "{:?}",
+            v3.found
+        );
+        let identity = Map::default();
+        let reader = crate::restructure::text::Rewriter::new(&identity, &restructured.before);
+        let returned =
+            crate::restructure::structure::returned(&restructured.after, &restructured.structure);
+        let given = crate::restructure::structure::hash_of(&returned).expect("hashed");
+        let reason = |was: &str, is: &str| {
+            known(
+                (&restructured, &returned),
+                &reader,
+                resolved::PATH,
+                (was, is),
+                &[],
+            )
+        };
+        assert!(reason(&was, &features(given, "atomos-alpha")).is_some());
+        // Other rows, a file stale before, and one given back with another
+        // hash than the manifests' given back: no reason allows them.
+        assert_eq!(reason(&was, &features(given, "atomos-beta")), None);
+        assert_eq!(
+            reason(
+                &features(7, "atomos-alpha"),
+                &features(given, "atomos-alpha")
+            ),
+            None
+        );
+        assert_eq!(reason(&was, &features(12345, "atomos-alpha")), None);
+    }
+
     /// Verifies: REQ-CI-597. Technique: fault-injection. Oracle: specification.
     /// A line that said a moved path before the move is given back with
     /// that path read as moved, which V3 allows in that token alone: a
@@ -580,10 +716,7 @@ mod tests {
                 before,
                 after,
                 tests: Map::default(),
-                structure: Map::new(
-                    [("crates/a".to_owned(), "crates/x/a".to_owned())].into(),
-                    BTreeMap::new(),
-                ),
+                structure: Map::new([("crates/a".to_owned(), "crates/x/a".to_owned())].into()),
                 left: Vec::new(),
                 climbs: Vec::new(),
                 steps: Steps {
@@ -599,7 +732,7 @@ mod tests {
             (
                 true,
                 vec![
-                    "docs/a.md: a line said a moved path or name before the move, which the inverse reads as moved"
+                    "docs/a.md: a line said a moved path before the move, which the inverse reads as moved"
                         .to_owned()
                 ]
             )
@@ -619,8 +752,8 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-597. Technique: fault-injection. Oracle: specification.
-    /// A path lost or made, a file given back changed, a lock changed
-    /// beyond the renames, and a flat path left are each found.
+    /// A path lost or made, a file given back changed, a lock changed, and
+    /// a flat path left are each found.
     #[test]
     fn each_check_finds_what_it_holds_against() {
         let lock = "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\n";
@@ -640,10 +773,7 @@ mod tests {
             ("docs/y.md", "see crates/a\n"),
         ]);
         after.insert("binary", Entry::file(vec![0, 1]));
-        let map = Map::new(
-            [("crates/a".to_owned(), "crates/x/a".to_owned())].into(),
-            BTreeMap::new(),
-        );
+        let map = Map::new([("crates/a".to_owned(), "crates/x/a".to_owned())].into());
         let verdicts = verdicts(before, after, map);
         let held: Vec<(&str, bool)> = verdicts
             .iter()
@@ -682,10 +812,7 @@ mod tests {
                 "made.rs is given back and was not there",
             ]
         );
-        assert_eq!(
-            verdicts[3].2,
-            ["Cargo.lock changed beyond the renamed members' names"]
-        );
+        assert_eq!(verdicts[3].2, ["Cargo.lock changed"]);
         assert_eq!(
             verdicts[4].2,
             [
