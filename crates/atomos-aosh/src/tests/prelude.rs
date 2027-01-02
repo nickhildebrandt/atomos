@@ -69,6 +69,11 @@ pub(crate) fn test_init() {
         // `$PWD` from the working directory (fish's issue 5599).
         EnvStack::globals().set_pwd_from_getcwd();
     });
+    // Every test runs with the Shell's own non-interactive handlers, as
+    // aosh does: a child's SIGCHLD posts the topic its wait reads, so a
+    // shipped function the data directory loads may run a command. Set at
+    // each test's start, since a test that sets other handlers resets them
+    // at its end.
     signal_set_handlers(false);
 }
 

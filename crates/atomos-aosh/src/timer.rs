@@ -1,242 +1,300 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! This module houses `TimerSnapshot` which can be used to calculate the elapsed time (system CPU
-//! time, user CPU time, and observed wall time, broken down by fish and child processes spawned by
-//! fish) between two `TimerSnapshot` instances.
+//! The `time` prefix's measurement: the wall-clock time a job took, and the
+//! user and system processor times of the Shell and of its children, taken
+//! as a snapshot before the job and again after it, the difference printed
+//! as a table to standard error.
 //!
-//! Measuring time is always complicated with many caveats. Quite apart from the typical
-//! gotchas faced by developers attempting to choose between monotonic vs non-monotonic and system vs
-//! cpu clocks, the fact that we are executing as a shell further complicates matters: we can't just
-//! observe the elapsed CPU time, because that does not reflect the total execution time for both
-//! ourselves (internal shell execution time and the time it takes for builtins and functions to
-//! execute) and any external processes we spawn.
-//!
-//! `std::time::Instant` is used to monitor elapsed wall time. Unlike `SystemTime`, `Instant` is
-//! guaranteed to be monotonic though it is likely to not be as high of a precision as we would like
-//! but it's still the best we can do because we don't know how long of a time might elapse between
-//! `TimerSnapshot` instances and need to avoid rollover.
+//! The wall-clock time is read from [`Instant`], which is monotonic, so a
+//! clock set while the job runs does not change it; the processor times
+//! from `getrusage(2)` for the process and for its waited-for children. A
+//! shell cannot take its own processor time alone: its builtins and
+//! functions run in it, and the commands it starts run in children, so it
+//! shows both.
+
+use std::time::{Duration, Instant};
 
 use nix::sys::resource::{Usage, UsageWho, getrusage};
 use nix::sys::time::TimeVal;
-use std::fmt::Write as _;
-use std::io::Write as _;
-use std::time::{Duration, Instant};
 
+/// The unit a time is shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unit {
+    /// Minutes, from 900 seconds on.
     Minutes,
+    /// Seconds, from 999,995 microseconds on (below, milliseconds keep the
+    /// six-wide field).
     Seconds,
+    /// Milliseconds, from 1,000 microseconds on.
     Millis,
+    /// Microseconds.
     Micros,
 }
 
-struct TimerSnapshot {
-    wall_time: Instant,
-    cpu_fish: Usage,
-    cpu_children: Usage,
+/// The user and system processor times of a process, or of its children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct ProcessorTimes {
+    /// The time spent in user mode.
+    user: Duration,
+    /// The time spent in the kernel on its behalf.
+    system: Duration,
 }
 
-/// Create a `TimerSnapshot` and return a `PrintElapsedOnDrop` object that will print upon
-/// being dropped the delta between now and the time that it is dropped at.
+/// The times at one moment.
+#[derive(Debug, Clone, Copy)]
+struct TimerSnapshot {
+    /// The moment.
+    wall_time: Instant,
+    /// The Shell's own processor times.
+    shell: ProcessorTimes,
+    /// The processor times of the Shell's children it waited for.
+    children: ProcessorTimes,
+}
+
+/// Takes a snapshot of the times now; what is returned prints the times
+/// passed since to standard error when it is dropped.
+#[must_use]
 pub fn push_timer() -> PrintElapsedOnDrop {
     PrintElapsedOnDrop {
         start: TimerSnapshot::take(),
     }
 }
 
+impl ProcessorTimes {
+    /// The times `getrusage(2)` reports for `who`.
+    fn of(who: UsageWho) -> Self {
+        // POSIX: getrusage fails only for an unknown `who` (EINVAL) or a
+        // pointer outside the process (EFAULT); nix passes neither, so a
+        // failure is a broken assumption about the C library.
+        let usage: Usage = getrusage(who).unwrap_or_else(|error| {
+            unreachable!(
+                "getrusage of a valid `who` into nix's own buffer failed with errno {}: {}",
+                error as i32,
+                error.desc()
+            )
+        });
+        Self {
+            user: duration(usage.user_time()),
+            system: duration(usage.system_time()),
+        }
+    }
+
+    /// The times spent from `earlier` to `self`, none less than zero: the
+    /// kernel's figures may be a few microseconds old.
+    fn since(self, earlier: Self) -> Self {
+        Self {
+            user: self.user.saturating_sub(earlier.user),
+            system: self.system.saturating_sub(earlier.system),
+        }
+    }
+
+    /// The larger of the two times.
+    fn larger(self) -> Duration {
+        self.user.max(self.system)
+    }
+}
+
+/// A `timeval` as a duration; the kernel reports no negative time, and a
+/// negative part would be taken as zero.
+fn duration(time: TimeVal) -> Duration {
+    let seconds = u64::try_from(time.tv_sec()).unwrap_or_default();
+    let micros = u64::try_from(time.tv_usec()).unwrap_or_default();
+    Duration::from_secs(seconds).saturating_add(Duration::from_micros(micros))
+}
+
 impl TimerSnapshot {
-    pub fn take() -> TimerSnapshot {
-        TimerSnapshot {
-            // getrusage should never fail.
-            // POSIX rusage getrusage only fails if the who value is invalid. Both `RUSAGE_SELF` and
-            // `RUSAGE_CHILDREN` are valid, so this should never fail.
-            cpu_fish: getrusage(UsageWho::RUSAGE_SELF).unwrap(),
-            cpu_children: getrusage(UsageWho::RUSAGE_CHILDREN).unwrap(),
+    /// The times now.
+    fn take() -> Self {
+        Self {
+            shell: ProcessorTimes::of(UsageWho::RUSAGE_SELF),
+            children: ProcessorTimes::of(UsageWho::RUSAGE_CHILDREN),
             wall_time: Instant::now(),
         }
     }
 
-    /// Returns a formatted string containing the detailed difference between two `TimerSnapshot`
-    /// instances. The returned string can take one of two formats, depending on the value of the
-    /// `verbose` parameter.
-    pub fn get_delta(t1: &TimerSnapshot, t2: &TimerSnapshot, verbose: bool) -> String {
-        #[allow(clippy::unnecessary_cast)]
-        const fn from(val: TimeVal) -> Duration {
-            let micros = val.tv_sec() as i64 * 1_000_000 + val.tv_usec() as i64;
-            Duration::from_micros(micros as u64)
-        }
-
-        let mut fish_sys = from(t2.cpu_fish.system_time()) - from(t1.cpu_fish.system_time());
-        let mut fish_usr = from(t2.cpu_fish.user_time()) - from(t1.cpu_fish.user_time());
-        let mut child_sys =
-            from(t2.cpu_children.system_time()) - from(t1.cpu_children.system_time());
-        let mut child_usr = from(t2.cpu_children.user_time()) - from(t1.cpu_children.user_time());
-
-        // The result from getrusage is not necessarily realtime, it may be cached from a few
-        // microseconds ago. In the event that execution completes extremely quickly or there is
-        // no data (say, we are measuring external execution time but no external processes have
-        // been launched), it can incorrectly appear to be negative.
-        fish_sys = fish_sys.max(Duration::ZERO);
-        fish_usr = fish_usr.max(Duration::ZERO);
-        child_sys = child_sys.max(Duration::ZERO);
-        child_usr = child_usr.max(Duration::ZERO);
-        // As `Instant` is strictly monotonic, this can't be negative so we don't need to clamp.
-        let net_wall_micros = (t2.wall_time - t1.wall_time).as_micros() as i64;
-        let net_sys_micros = (fish_sys + child_sys).as_micros() as i64;
-        let net_usr_micros = (fish_usr + child_usr).as_micros() as i64;
-
-        let wall_unit = Unit::for_micros(net_wall_micros);
-        // Make sure we share the same unit for the various CPU times
-        let cpu_unit = Unit::for_micros(net_sys_micros.max(net_usr_micros));
-
-        let wall_time = wall_unit.convert_micros(net_wall_micros);
-        let sys_time = cpu_unit.convert_micros(net_sys_micros);
-        let usr_time = cpu_unit.convert_micros(net_usr_micros);
-
-        let mut output = String::new();
-        #[rustfmt::skip]
-        if !verbose {
-            write!(output, "\n_______________________________").unwrap();
-            write!(output, "\nExecuted in  {:6.2} {}", wall_time, wall_unit.long_name()).unwrap();
-            write!(output, "\n   usr time  {:6.2} {}", usr_time, cpu_unit.long_name()).unwrap();
-            write!(output, "\n   sys time  {:6.2} {}", sys_time, cpu_unit.long_name()).unwrap();
-        } else {
-            let fish_unit = Unit::for_micros(fish_sys.max(fish_usr).as_micros() as i64);
-            let child_unit = Unit::for_micros(child_sys.max(child_usr).as_micros() as i64);
-            let fish_usr_time = fish_unit.convert_micros(fish_usr.as_micros() as i64);
-            let fish_sys_time = fish_unit.convert_micros(fish_sys.as_micros() as i64);
-            let child_usr_time = child_unit.convert_micros(child_usr.as_micros() as i64);
-            let child_sys_time = child_unit.convert_micros(child_sys.as_micros() as i64);
-
-            let column2_unit_len = wall_unit
-                .short_name()
-                .len()
-                .max(cpu_unit.short_name().len());
-            let wall_unit = wall_unit.short_name();
-            let cpu_unit = cpu_unit.short_name();
-            let fish_unit = fish_unit.short_name();
-            let child_unit = child_unit.short_name();
-
-            output += "\n________________________________________________________";
-            write!(
-                output,
-                "\nExecuted in  {wall_time:6.2} {wall_unit:<width1$}    {fish:<width2$}  external",
-                width1 = column2_unit_len,
-                fish = "fish",
-                width2 = fish_unit.len() + 7
-            )
-            .unwrap();
-            write!(output, "\n   usr time  {usr_time:6.2} {cpu_unit:<column2_unit_len$}  {fish_usr_time:6.2} {fish_unit}  {child_usr_time:6.2} {child_unit}").unwrap();
-            write!(output, "\n   sys time  {sys_time:6.2} {cpu_unit:<column2_unit_len$}  {fish_sys_time:6.2} {fish_unit}  {child_sys_time:6.2} {child_unit}").unwrap();
+    /// The table of the times from `start` to `end`: the wall-clock time,
+    /// and the user and system times, in total and of the Shell and of its
+    /// children apart.
+    fn table(start: &Self, end: &Self) -> String {
+        let shell = end.shell.since(start.shell);
+        let children = end.children.since(start.children);
+        // An Instant is monotonic: the end is never before the start.
+        let wall = end.wall_time.saturating_duration_since(start.wall_time);
+        let total = ProcessorTimes {
+            user: shell.user.saturating_add(children.user),
+            system: shell.system.saturating_add(children.system),
         };
-        output += "\n";
 
-        output
+        let wall_unit = Unit::for_duration(wall);
+        // The processor times of a column share one unit.
+        let total_unit = Unit::for_duration(total.larger());
+        let shell_unit = Unit::for_duration(shell.larger());
+        let children_unit = Unit::for_duration(children.larger());
+
+        let unit_width = wall_unit
+            .short_name()
+            .len()
+            .max(total_unit.short_name().len());
+        let wall_name = wall_unit.short_name();
+        let total_name = total_unit.short_name();
+        let shell_name = shell_unit.short_name();
+        let children_name = children_unit.short_name();
+        let shell_width = shell_name.len() + 7;
+        let wall = wall_unit.convert(wall);
+        let total_user = total_unit.convert(total.user);
+        let total_system = total_unit.convert(total.system);
+        let shell_user = shell_unit.convert(shell.user);
+        let shell_system = shell_unit.convert(shell.system);
+        let children_user = children_unit.convert(children.user);
+        let children_system = children_unit.convert(children.system);
+
+        format!(
+            "\n________________________________________________________\
+             \nExecuted in  {wall:6.2} {wall_name:<unit_width$}    {aosh:<shell_width$}  external\
+             \n   usr time  {total_user:6.2} {total_name:<unit_width$}  {shell_user:6.2} {shell_name}  {children_user:6.2} {children_name}\
+             \n   sys time  {total_system:6.2} {total_name:<unit_width$}  {shell_system:6.2} {shell_name}  {children_system:6.2} {children_name}\
+             \n",
+            aosh = "aosh",
+        )
     }
 }
 
-/// When dropped, prints to stderr the time that has elapsed since it was initialized.
+/// Prints the times passed since it was made to standard error when it is
+/// dropped: the `time` prefix's measurement of a job.
+#[derive(Debug)]
 pub struct PrintElapsedOnDrop {
+    /// The times when the job began.
     start: TimerSnapshot,
 }
 
 impl Drop for PrintElapsedOnDrop {
     fn drop(&mut self) {
         let end = TimerSnapshot::take();
-
-        // Well, this is awkward. By defining `time` as a decorator and not a built-in, there's
-        // no associated stream for its output!
-        let output = TimerSnapshot::get_delta(&self.start, &end, true);
-        let mut stderr = std::io::stderr().lock();
-        // There is no bubbling up of errors in a Drop implementation, and it's absolutely forbidden
-        // to panic.
-        _ = stderr.write_all(output.as_bytes());
-        _ = stderr.write_all(b"\n");
+        // `time` is a decorator, not a builtin, so it has no stream of its
+        // own: its table goes to the Shell's standard error, and a failed
+        // write has nowhere to be said.
+        eprintf!("%s\n", TimerSnapshot::table(&self.start, &end));
     }
 }
 
 impl Unit {
-    /// Return the appropriate unit to format the provided number of microseconds in.
-    const fn for_micros(micros: i64) -> Unit {
-        match micros {
-            900_000_001.. => Unit::Minutes,
-            // Move to seconds if we would overflow the %6.2 format
-            999_995.. => Unit::Seconds,
-            1000.. => Unit::Millis,
-            _ => Unit::Micros,
+    /// The unit `time` is shown in.
+    fn for_duration(time: Duration) -> Self {
+        match time.as_micros() {
+            900_000_001.. => Self::Minutes,
+            // From here on, milliseconds would overflow the six-wide field.
+            999_995.. => Self::Seconds,
+            1000.. => Self::Millis,
+            _ => Self::Micros,
         }
     }
 
-    const fn short_name(&self) -> &'static str {
-        match *self {
-            Unit::Minutes => "mins",
-            Unit::Seconds => "secs",
-            Unit::Millis => "millis",
-            Unit::Micros => "micros",
+    /// The unit's short name, in the detailed table.
+    fn short_name(self) -> &'static str {
+        match self {
+            Self::Minutes => "mins",
+            Self::Seconds => "secs",
+            Self::Millis => "millis",
+            Self::Micros => "micros",
         }
     }
 
-    const fn long_name(&self) -> &'static str {
-        match *self {
-            Unit::Minutes => "minutes",
-            Unit::Seconds => "seconds",
-            Unit::Millis => "milliseconds",
-            Unit::Micros => "microseconds",
-        }
-    }
-
-    fn convert_micros(&self, micros: i64) -> f64 {
-        match *self {
-            Unit::Minutes => micros as f64 / 1.0E6 / 60.0,
-            Unit::Seconds => micros as f64 / 1.0E6,
-            Unit::Millis => micros as f64 / 1.0E3,
-            Unit::Micros => micros as f64 / 1.0,
+    /// `time` in this unit.
+    fn convert(self, time: Duration) -> f64 {
+        let seconds = time.as_secs_f64();
+        match self {
+            Self::Minutes => seconds / 60.0,
+            Self::Seconds => seconds,
+            Self::Millis => seconds * 1e3,
+            Self::Micros => seconds * 1e6,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::TimerSnapshot;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
+    use nix::sys::time::TimeVal;
+
+    use super::{ProcessorTimes, TimerSnapshot, Unit, duration};
+
+    /// A snapshot at `wall_time` with the processor times given in
+    /// microseconds: the Shell's user and system, its children's.
+    fn snapshot(wall_time: Instant, micros: [u64; 4]) -> TimerSnapshot {
+        let [shell_user, shell_system, children_user, children_system] =
+            micros.map(Duration::from_micros);
+        TimerSnapshot {
+            wall_time,
+            shell: ProcessorTimes {
+                user: shell_user,
+                system: shell_system,
+            },
+            children: ProcessorTimes {
+                user: children_user,
+                system: children_system,
+            },
+        }
+    }
+
+    /// Verifies: REQ-SHELL-59. Technique: boundary. Oracle: specification.
     #[test]
-    fn timer_format_and_alignment() {
-        let mut t1 = TimerSnapshot::take();
-        {
-            let t1_fish = t1.cpu_fish.as_mut();
-            t1_fish.ru_utime.tv_usec = 0;
-            t1_fish.ru_stime.tv_usec = 0;
-        }
-        {
-            let t1_children = t1.cpu_children.as_mut();
-            t1_children.ru_utime.tv_usec = 0;
-            t1_children.ru_stime.tv_usec = 0;
-        }
-
-        let mut t2 = TimerSnapshot::take();
-        {
-            let t2_fish = t2.cpu_fish.as_mut();
-            t2_fish.ru_utime.tv_usec = 999995;
-            t2_fish.ru_stime.tv_usec = 999994;
-        }
-        {
-            let t2_children = t2.cpu_children.as_mut();
-            t2_children.ru_utime.tv_usec = 1000;
-            t2_children.ru_stime.tv_usec = 500;
-        }
-        t2.wall_time = t1.wall_time + Duration::from_micros(500);
-
-        let expected = r#"
+    fn the_table_aligns_its_columns_whatever_their_units() {
+        let start = snapshot(Instant::now(), [0; 4]);
+        let mut end = snapshot(start.wall_time, [999_995, 999_994, 1000, 500]);
+        end.wall_time = start.wall_time + Duration::from_micros(500);
+        // (a) the columns align whatever their units; (b) a time that
+        // would overflow the six-wide field takes the next unit; (c) a
+        // column's unit is its larger time's.
+        let expected = "
 ________________________________________________________
-Executed in  500.00 micros    fish         external
+Executed in  500.00 micros    aosh         external
    usr time    1.00 secs      1.00 secs    1.00 millis
    sys time    1.00 secs      1.00 secs    0.50 millis
-"#;
-        //        (a)            (b)            (c)
-        // (a) remaining columns should align even if there are different units
-        // (b) carry to the next unit when it would overflow %6.2F
-        // (c) carry to the next unit when the larger one exceeds 1000
-        let actual = TimerSnapshot::get_delta(&t1, &t2, true);
-        assert_eq!(actual, expected);
+";
+        assert_eq!(TimerSnapshot::table(&start, &end), expected);
+    }
+
+    /// Verifies: REQ-SHELL-59. Technique: boundary. Oracle: specification.
+    #[test]
+    fn each_unit_begins_where_the_smaller_one_would_overflow() {
+        let unit = |micros| Unit::for_duration(Duration::from_micros(micros));
+        assert_eq!(unit(0), Unit::Micros);
+        assert_eq!(unit(999), Unit::Micros);
+        assert_eq!(unit(1000), Unit::Millis);
+        assert_eq!(unit(999_994), Unit::Millis);
+        assert_eq!(unit(999_995), Unit::Seconds);
+        assert_eq!(unit(900_000_000), Unit::Seconds);
+        assert_eq!(unit(900_000_001), Unit::Minutes);
+        assert!((Unit::Minutes.convert(Duration::from_secs(90)) - 1.5).abs() < f64::EPSILON);
+        assert_eq!(Unit::Minutes.short_name(), "mins");
+    }
+
+    /// Verifies: REQ-SHELL-59. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_time_reported_lower_than_before_counts_as_zero() {
+        let start = snapshot(Instant::now(), [10, 10, 10, 10]);
+        let end = snapshot(start.wall_time, [5, 5, 5, 5]);
+        let table = TimerSnapshot::table(&start, &end);
+        assert_eq!(table.matches("  0.00 micros").count(), 7, "{table}");
+        assert_eq!(duration(TimeVal::new(-1, -1)), Duration::ZERO);
+        assert_eq!(
+            duration(TimeVal::new(2, 5)),
+            Duration::from_micros(2_000_005)
+        );
+    }
+
+    /// Verifies: REQ-SHELL-59. Technique: partition. Oracle: observation.
+    #[test]
+    fn a_snapshot_reads_the_processor_times_the_kernel_reports() {
+        let earlier = ProcessorTimes::of(nix::sys::resource::UsageWho::RUSAGE_SELF);
+        // Spend processor time the kernel must account to this process.
+        let mut sum = 0_u64;
+        for value in 0..2_000_000_u64 {
+            sum = std::hint::black_box(sum.wrapping_add(value));
+        }
+        let later = TimerSnapshot::take();
+        assert!(later.shell.user + later.shell.system >= earlier.user + earlier.system);
+        drop(super::push_timer());
     }
 }
