@@ -25,7 +25,7 @@
 //! before the reason, a row whose program one crate alone starts names its
 //! owned spellings in keyed columns, `owner:`, `spellings:`, `through:` and
 //! `unreached:`, which the reader keeps, as written, for the rule over the
-//! owned spellings (C-SPELLINGS-1, [`crate::spellings`]).
+//! owned spellings (C-SPELLINGS-1, `crate::spellings`).
 
 use atomos_tsv::declaration::{self, Column, Declaration};
 
