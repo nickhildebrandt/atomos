@@ -329,7 +329,8 @@ pub(crate) fn feeds_kept(
 /// `--feeds` takes them by: the verdict is the bill's, not today's feeds'.
 /// And an image whose `record` names Chromium's package -- the kiosk's --
 /// is said with one browser, held to the newest release of Google's
-/// listing; any other with none (roadmap M4.257).
+/// listing; any other with none (roadmap M4.257). Unassessed, nothing but
+/// what k3s's binary carries, where the image lays it (M24.74).
 fn the_bill_scans_to_a_verdict(at: &Path, record: &atomos_json::Value) {
     use atomos_scan::scanning;
 
@@ -357,7 +358,25 @@ fn the_bill_scans_to_a_verdict(at: &Path, record: &atomos_json::Value) {
     let answered: atomos_json::Value =
         atomos_json::from_slice(&out.stdout).expect("the report is JSON");
     let image = &answered["result"]["images"][0];
-    assert_eq!(image["unassessed"], atomos_json::json!([]), "{said}");
+    // Nothing unassessed but what k3s's binary carries unread, where the
+    // build laid it -- read from its record by the download's name: the
+    // programs its data archive unpacks, said by the bill's own words until
+    // each is built with its record (roadmap M24.74).
+    let lays_k3s = record["downloaded"].as_array().is_some_and(|downloaded| {
+        downloaded
+            .iter()
+            .any(|download| download["name"] == atomos_modules::k3s::BINARY_NAME)
+    });
+    let unassessed = if lays_k3s {
+        atomos_json::json!([{
+            "component": atomos_modules::k3s::BINARY_NAME,
+            "reason": "carried",
+            "why": atomos_modules::k3s::CARRIED,
+        }])
+    } else {
+        atomos_json::json!([])
+    };
+    assert_eq!(image["unassessed"], unassessed, "{said}");
     // What the build laid, read from its record by the package's name and
     // never through the scan's own list of browsers: Chromium, held to the
     // newest release of the listing the scan was given.
