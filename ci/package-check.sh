@@ -72,6 +72,9 @@ MACHINE_WITHIN=1200
 # Camera and the System Monitor added -- in 65 seconds on 32 cores of
 # atomos-build5 at a load of 50 (2026-12-22).
 WITNESS_WITHIN=1800
+# Laying a sysroot, as the CI's driver holds it to (docs/build/sysroot.md):
+# from this user's store it is a copy of files, and built anew it is not.
+SYSROOT_WITHIN=3600
 
 # What the command line links, by the trixie packages that hold it: what
 # dpkg-shlibdeps reads from its ELF ($auto), and nothing the image programs
@@ -197,6 +200,13 @@ half="$(python3 -I -c '
 import os
 cores = sorted(os.sched_getaffinity(0))
 print(",".join(map(str, cores[:max(1, len(cores) // 2)])))')"
+# The second checkout's own sysroot, held to the same pins, as a rebuild of a
+# release lays it (docs/build/sysroot.md): never this checkout's.
+(cd "$witness/atomos" && env -u ATOMOS_SYSROOT CARGO_TARGET_DIR="$witness/target" \
+    timeout "$SYSROOT_WITHIN" cargo xtask build sysroot >&2) || {
+    failed "the second checkout's sysroot could not be laid (cargo xtask build sysroot, above)"
+    exit 1
+}
 second="$(cd "$witness/atomos" && umask 077 && CARGO_TARGET_DIR="$witness/target" \
     TZ=Pacific/Kiritimati LC_ALL=C timeout "$WITNESS_WITHIN" taskset -c "$half" \
     ci/release-package.sh --compile "$witness/out" "$version")" || status=$?
