@@ -428,7 +428,7 @@ fn flat(restructured: &Restructured) -> Check {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cargo::resolved::{self, Resolved};
+    use atomos_cargo::resolved::Resolved;
 
     use super::{changed_at, checked, differ_in_news, known, tokens};
     use crate::restructure::map::Map;
@@ -635,6 +635,7 @@ mod tests {
     /// allows it.
     #[test]
     fn the_resolved_features_inputs_line_is_known_and_nothing_else_of_them() {
+        let path = crate::restructure::structure::tests::resolved_features_flat();
         let mut before: Tree = crate::restructure::tests::WORKSPACE
             .iter()
             .map(|(path, text)| ((*path).to_owned(), Entry::file(*text)))
@@ -652,7 +653,7 @@ mod tests {
         };
         let fresh = crate::restructure::structure::hash_of(&before).expect("hashed");
         let was = features(fresh, "atomos-alpha");
-        before.insert(resolved::PATH, Entry::file(was.as_str()));
+        before.insert(path.as_str(), Entry::file(was.as_str()));
         let restructured = crate::restructure::restructured(
             before,
             Steps {
@@ -666,7 +667,7 @@ mod tests {
         assert!(
             v3.found.contains(&format!(
                 "{}: its inputs line, the hash of the manifests the inverse gives back without the declarations the move removes",
-                resolved::PATH
+                path.as_str()
             )),
             "{:?}",
             v3.found
@@ -680,7 +681,7 @@ mod tests {
             known(
                 (&restructured, &returned),
                 &reader,
-                resolved::PATH,
+                path.as_str(),
                 (was, is),
                 &[],
             )

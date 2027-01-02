@@ -1948,17 +1948,11 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
         // climbs out of the root, or is the root, names none of its files.
         assert_eq!(
             super::dependencies(
-                "/w/target/d/deps/atomos_ci-01: crates/atomos-ci/src/lib.rs crates/atomos-ci/src/./../../../ci/jobs/job.in /w/crates/atomos-ci/src/../../../docs/a.md ../outside.rs /w/../w/x.rs . /..\n",
+                "/w/target/d/deps/a-01: crates/a/src/lib.rs crates/a/src/./../../../ci/jobs/job.in /w/crates/a/src/../../../docs/a.md ../outside.rs /w/../w/x.rs . /..\n",
                 Path::new("/w")
             ),
             BTreeSet::from(
-                [
-                    "crates/atomos-ci/src/lib.rs",
-                    "ci/jobs/job.in",
-                    "docs/a.md",
-                    "x.rs"
-                ]
-                .map(str::to_owned)
+                ["crates/a/src/lib.rs", "ci/jobs/job.in", "docs/a.md", "x.rs"].map(str::to_owned)
             )
         );
         assert_eq!(
