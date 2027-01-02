@@ -20,10 +20,11 @@
 //! that cannot (`exporter`): the first is to be refused at load, the
 //! second to sign.
 //!
-//! Each key a mode makes is kept in a file for the mode that uses it, as a
-//! caller keeps its kept key; of each the signer made, its public area is
-//! said; the boot is the one systemd hands on ([`atomos_signer::BOOT`],
-//! `%b`).
+//! Of the anchor key, which the TPM makes again from its template at each
+//! use, its name is kept in a file for the mode that uses it, as its
+//! caller holds it; the attestation key is kept there as a caller keeps a
+//! kept key. Of each key the signer made, its public area is said; the
+//! boot is the one systemd hands on ([`atomos_signer::BOOT`], `%b`).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -68,16 +69,16 @@ const EXPORTED: [&str; 2] = ["exportable", "fixed"];
 const PCR: &str = "/sys/class/tpm/tpm0/pcr-sha256/";
 
 /// How the signer is asked: in the moment, after it -- each with the file
-/// the key is kept in --, for the attestation key made and kept, for a
-/// quote by it, with the directory of two keys made outside the signer, or
-/// by a unit admitted to nothing.
+/// the anchor key's name is kept in --, for the attestation key made and
+/// kept, for a quote by it, with the directory of two keys made outside
+/// the signer, or by a unit admitted to nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Mode {
-    /// `early KEPT`.
+    /// `early NAMED`.
     Early(PathBuf),
     /// `attesting KEPT`.
     Attesting(PathBuf),
-    /// `late KEPT`.
+    /// `late NAMED`.
     Late(PathBuf),
     /// `attest KEPT`.
     Attest(PathBuf),
@@ -101,10 +102,10 @@ impl Mode {
     }
 }
 
-/// `ask-signer early|attesting|late|attest KEPT`, `ask-signer exporter
-/// DIRECTORY` or `ask-signer stranger`: the signer at its socket asked as
-/// `mode` says, its answers said; 0 where each answer is the one the mode
-/// expects.
+/// `ask-signer early|late NAMED`, `ask-signer attesting|attest KEPT`,
+/// `ask-signer exporter DIRECTORY` or `ask-signer stranger`: the signer at
+/// its socket asked as `mode` says, its answers said; 0 where each answer is
+/// the one the mode expects.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -128,9 +129,9 @@ fn asked(
 ) -> (Vec<String>, bool) {
     let mut lines = Vec::new();
     let came = match mode {
-        Mode::Early(kept) => early(kept, boot, &mut asker, &mut lines),
+        Mode::Early(named) => early(named, boot, &mut asker, &mut lines),
         Mode::Attesting(kept) => attesting(kept, &mut asker, &mut lines),
-        Mode::Late(kept) => late(kept, boot, &mut asker, &mut lines),
+        Mode::Late(named) => late(named, boot, &mut asker, &mut lines),
         // Its own lines, over fresh qualifying data and what the machine
         // measured.
         Mode::Attest(kept) => {
@@ -260,28 +261,26 @@ fn in_parts(name: &str, bytes: &[u8], lines: &mut Vec<String>) {
     }
 }
 
-/// In the moment: the anchor key made and kept in `kept`, its public area
-/// said, and this boot's start signed by it, the signature held to the
-/// public half it answered.
+/// In the moment: the anchor key made and its name kept in `named`, its
+/// public area said, and this boot's start signed by it, the signature held
+/// to the public half it answered.
 fn early(
-    kept: &Path,
+    named: &Path,
     boot: Option<&str>,
     asker: &mut impl FnMut(&Request) -> Result<Answer, client::Error>,
     lines: &mut Vec<String>,
 ) -> Result<(), String> {
     let start = this_boot(boot)?;
-    let (key, public) = match answered(asker, &Request::CreateJournalAnchor)? {
-        Answer::Created { kept, public } => (kept, public),
+    let (public, area) = match answered(asker, &Request::CreateJournalAnchor)? {
+        Answer::Anchor { public, area } => (public, area),
         other => return Err(format!("no key made: {other:?}")),
     };
-    std::fs::write(kept, &key).map_err(|why| format!("{} not written: {why}", kept.display()))?;
+    std::fs::write(named, &public.name)
+        .map_err(|why| format!("{} not written: {why}", named.display()))?;
     lines.push(format!("created: {:?}", public.curve));
-    lines.push(format!(
-        "area {}",
-        atomos_hexadecimal::encode(public_area(&key)?)
-    ));
+    lines.push(format!("area {}", atomos_hexadecimal::encode(area)));
     let request = Request::SignBootStart {
-        kept: key,
+        name: public.name.clone(),
         start: start.clone(),
     };
     let signature = match answered(asker, &request)? {
@@ -302,40 +301,29 @@ fn early(
     Ok(())
 }
 
-/// After the moment: the key `kept` holds checked, and this boot's start
-/// refused by the TPM, which no longer finds the moment's PCRs.
+/// After the moment: the anchor key of the name `named` holds checked, and
+/// this boot's start refused by the TPM, which no longer finds the moment's
+/// PCRs.
 fn late(
-    kept: &Path,
+    named: &Path,
     boot: Option<&str>,
     asker: &mut impl FnMut(&Request) -> Result<Answer, client::Error>,
     lines: &mut Vec<String>,
 ) -> Result<(), String> {
     let start = this_boot(boot)?;
-    let key = std::fs::read(kept).map_err(|why| format!("{} not read: {why}", kept.display()))?;
-    match answered(asker, &Request::CheckJournalAnchor { kept: key.clone() })? {
-        Answer::Checked(public) => lines.push(format!("checked: {:?}", public.curve)),
+    let name =
+        std::fs::read(named).map_err(|why| format!("{} not read: {why}", named.display()))?;
+    match answered(asker, &Request::CheckJournalAnchor { name: name.clone() })? {
+        Answer::Anchor { public, .. } => lines.push(format!("checked: {:?}", public.curve)),
         other => return Err(format!("not checked: {other:?}")),
     }
-    match answered(asker, &Request::SignBootStart { kept: key, start })? {
+    match answered(asker, &Request::SignBootStart { name, start })? {
         Answer::Refused(why) => {
             lines.push(format!("refused after the moment: {why}"));
             Ok(())
         }
         other => Err(format!("answered after the moment: {other:?}")),
     }
-}
-
-/// The public area of the kept key `kept`: its first half, a `TPM2B_PUBLIC`
-/// -- its length, two bytes big-endian, and its bytes.
-fn public_area(kept: &[u8]) -> Result<&[u8], String> {
-    kept.split_first_chunk::<2>()
-        .and_then(|(length, _)| kept.get(..2 + usize::from(u16::from_be_bytes(*length))))
-        .ok_or_else(|| {
-            format!(
-                "the kept key has no public area: {}",
-                atomos_hexadecimal::encode(kept)
-            )
-        })
 }
 
 /// The two keys `tpm2_create` wrote in `directory` ([`EXPORTED`]), each
@@ -427,9 +415,8 @@ mod tests {
     /// The boot of every case: as systemd says one.
     const BOOT: &str = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a";
 
-    /// A kept key as the signer answers one: its public area of two bytes,
-    /// then its private part of one, each after its length.
-    const KEPT: [u8; 7] = [0, 2, 0xaa, 0xbb, 0, 1, 0xcc];
+    /// The anchor key's public area as the test's signer answers it.
+    const AREA: [u8; 2] = [0xaa, 0xbb];
 
     /// A P-256 key's public half, as the signer answers it -- a key made for
     /// this test once, its private half thrown away.
@@ -448,6 +435,14 @@ mod tests {
             curve: Curve::P256,
             spki: atomos_hexadecimal::decode_either_case::<Vec<u8>>(SPKI).expect("hexadecimal"),
             name: vec![0, 11],
+        }
+    }
+
+    /// The anchor key as the signer answers its making or its check.
+    fn anchor() -> Answer {
+        Answer::Anchor {
+            public: public(),
+            area: AREA.to_vec(),
         }
     }
 
@@ -480,34 +475,31 @@ mod tests {
 
     /// Verifies: REQ-TPM-15. Technique: scenario. Oracle: specification.
     #[test]
-    fn early_makes_the_key_keeps_it_and_holds_the_boot_s_signature_to_it() {
+    fn early_makes_the_key_keeps_its_name_and_holds_the_boot_s_signature_to_it() {
         let directory = atomos_testkit::shallow::directory("testd").expect("a directory");
-        let kept = directory.path().join("kept");
+        let named = directory.path().join("named");
         let (asker, requests) = signer(move |request| match request {
-            Request::CreateJournalAnchor => Answer::Created {
-                kept: KEPT.to_vec(),
-                public: public(),
-            },
+            Request::CreateJournalAnchor => anchor(),
             Request::SignBootStart { .. } => Answer::Signed(signature()),
             _ => Answer::Refused("unasked".to_owned()),
         });
-        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(named.clone()), Some(BOOT), asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
             [
                 "created: P256",
-                "area 0002aabb",
+                "area aabb",
                 "signed in the moment: the signature is the key's"
             ]
         );
-        assert_eq!(std::fs::read(&kept).expect("kept"), KEPT);
-        let Request::SignBootStart { kept, start } = &requests.borrow()[1] else {
+        assert_eq!(std::fs::read(&named).expect("kept"), public().name);
+        let Request::SignBootStart { name, start } = &requests.borrow()[1] else {
             panic!("{requests:?}");
         };
         assert_eq!(
-            (kept.as_slice(), start.boot, start.count),
-            (&KEPT[..], [0x5a; 16], 1)
+            (name.clone(), start.boot, start.count),
+            (public().name, [0x5a; 16], 1)
         );
     }
 
@@ -515,19 +507,16 @@ mod tests {
     #[test]
     fn early_fails_where_a_signature_is_not_the_key_s_or_an_answer_not_the_one_asked() {
         let directory = atomos_testkit::shallow::directory("testd").expect("a directory");
-        let kept = directory.path().join("kept");
+        let named = directory.path().join("named");
         // The key's signature, of another boot's start.
         let mut another = signature();
         let last = another.len() - 1;
         another[last] ^= 1;
         let (asker, _) = signer(move |request| match request {
-            Request::CreateJournalAnchor => Answer::Created {
-                kept: KEPT.to_vec(),
-                public: public(),
-            },
+            Request::CreateJournalAnchor => anchor(),
             _ => Answer::Signed(another.clone()),
         });
-        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(named.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines.last().map(String::as_str),
@@ -541,18 +530,15 @@ mod tests {
             (Answer::Signed(vec![1]), "failed: no key made: Signed([1])"),
         ] {
             let (asker, _) = signer(move |_| answer.clone());
-            let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
+            let (lines, came) = asked(&Mode::Early(named.clone()), Some(BOOT), asker);
             assert!(!came);
             assert_eq!(lines, [said]);
         }
         let (asker, _) = signer(move |request| match request {
-            Request::CreateJournalAnchor => Answer::Created {
-                kept: KEPT.to_vec(),
-                public: public(),
-            },
+            Request::CreateJournalAnchor => anchor(),
             _ => Answer::Refused("the TPM refused".to_owned()),
         });
-        let (lines, _) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
+        let (lines, _) = asked(&Mode::Early(named.clone()), Some(BOOT), asker);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("failed: not signed: Refused(\"the TPM refused\")")
@@ -560,16 +546,16 @@ mod tests {
         // A key answered as P-384 whose half is a P-256 key's: held to the
         // curve it was answered on, the signature is not taken.
         let (asker, _) = signer(move |request| match request {
-            Request::CreateJournalAnchor => Answer::Created {
-                kept: KEPT.to_vec(),
+            Request::CreateJournalAnchor => Answer::Anchor {
                 public: KeyPublic {
                     curve: Curve::P384,
                     ..public()
                 },
+                area: AREA.to_vec(),
             },
             _ => Answer::Signed(signature()),
         });
-        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(named.clone()), Some(BOOT), asker);
         assert!(!came, "{lines:?}");
         assert!(
             lines
@@ -577,55 +563,36 @@ mod tests {
                 .is_some_and(|line| line.starts_with("failed: ")),
             "{lines:?}"
         );
-        // A kept key that cannot be written, and a signature that is no
-        // signature at all.
-        let (asker, _) = signer(move |_| Answer::Created {
-            kept: KEPT.to_vec(),
-            public: public(),
-        });
-        let (lines, _) = asked(
+        // A name that cannot be kept, and a signature that is no signature
+        // at all.
+        let (asker, _) = signer(move |_| anchor());
+        let (lines, came) = asked(
             &Mode::Early(directory.path().to_path_buf()),
             Some(BOOT),
             asker,
         );
-        assert!(lines[0].contains("not written"), "{lines:?}");
-        // A kept key whose public area is cut short: no area to say.
-        let (asker, _) = signer(move |_| Answer::Created {
-            kept: vec![0, 9, 1],
-            public: public(),
-        });
-        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came);
-        assert_eq!(
-            lines,
-            [
-                "created: P256",
-                "failed: the kept key has no public area: 000901"
-            ]
-        );
+        assert!(lines[0].contains("not written"), "{lines:?}");
         let (asker, _) = signer(move |request| match request {
-            Request::CreateJournalAnchor => Answer::Created {
-                kept: KEPT.to_vec(),
-                public: public(),
-            },
+            Request::CreateJournalAnchor => anchor(),
             _ => Answer::Signed(vec![0x30]),
         });
-        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(named.clone()), Some(BOOT), asker);
         assert!(!came, "{lines:?}");
     }
 
     /// Verifies: REQ-TPM-16. Technique: scenario, fault-injection. Oracle:
     /// specification.
     #[test]
-    fn late_checks_the_kept_key_and_expects_the_tpm_s_refusal() {
+    fn late_checks_the_key_of_the_kept_name_and_expects_the_tpm_s_refusal() {
         let directory = atomos_testkit::shallow::directory("testd").expect("a directory");
-        let kept = directory.path().join("kept");
-        std::fs::write(&kept, b"kept").expect("written");
+        let named = directory.path().join("named");
+        std::fs::write(&named, b"named").expect("written");
         let (asker, requests) = signer(move |request| match request {
-            Request::CheckJournalAnchor { .. } => Answer::Checked(public()),
+            Request::CheckJournalAnchor { .. } => anchor(),
             _ => Answer::Refused("the TPM refused: a policy check failed".to_owned()),
         });
-        let (lines, came) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Late(named.clone()), Some(BOOT), asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
@@ -637,22 +604,26 @@ mod tests {
         assert_eq!(
             requests.borrow()[0],
             Request::CheckJournalAnchor {
-                kept: b"kept".to_vec()
+                name: b"named".to_vec()
             }
         );
+        let Request::SignBootStart { name, .. } = &requests.borrow()[1] else {
+            panic!("{requests:?}");
+        };
+        assert_eq!(name, b"named");
         // Signed after the moment, or not checked: no claim holds.
         let (asker, _) = signer(move |request| match request {
-            Request::CheckJournalAnchor { .. } => Answer::Checked(public()),
+            Request::CheckJournalAnchor { .. } => anchor(),
             _ => Answer::Signed(vec![1]),
         });
-        let (lines, came) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Late(named.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("failed: answered after the moment: Signed([1])")
         );
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
-        let (lines, _) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
+        let (lines, _) = asked(&Mode::Late(named.clone()), Some(BOOT), asker);
         assert_eq!(lines, ["failed: not checked: Refused(\"no\")"]);
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
         let (lines, _) = asked(
@@ -670,7 +641,7 @@ mod tests {
         let (lines, came) = asked(&Mode::Stranger, None, asker);
         assert!(came);
         assert_eq!(lines, ["refused: not admitted"]);
-        let (asker, _) = signer(|_| Answer::Checked(public()));
+        let (asker, _) = signer(|_| anchor());
         let (lines, came) = asked(&Mode::Stranger, None, asker);
         assert!(!came);
         assert!(lines[0].starts_with("failed: answered a unit admitted to nothing"));
@@ -680,7 +651,7 @@ mod tests {
     #[test]
     fn a_boot_not_handed_on_or_no_boot_s_identifier_and_a_signer_not_there_fail_said() {
         let directory = atomos_testkit::shallow::directory("testd").expect("a directory");
-        let kept = directory.path().join("kept");
+        let named = directory.path().join("named");
         let never = |_: &Request| -> Result<Answer, client::Error> { panic!("asked") };
         for (boot, said) in [
             (None, "failed: no boot handed on in ATOMOS_BOOT"),
@@ -690,13 +661,13 @@ mod tests {
                 "failed: \"not hex\" is no boot's identifier",
             ),
         ] {
-            assert_eq!(asked(&Mode::Early(kept.clone()), boot, never).0, [said]);
-            assert_eq!(asked(&Mode::Late(kept.clone()), boot, never).0, [said]);
+            assert_eq!(asked(&Mode::Early(named.clone()), boot, never).0, [said]);
+            assert_eq!(asked(&Mode::Late(named.clone()), boot, never).0, [said]);
         }
         // With dashes, as the kernel says it, the same boot.
         let (asker, requests) = signer(|_| Answer::Refused("no".to_owned()));
         asked(
-            &Mode::Early(kept.clone()),
+            &Mode::Early(named.clone()),
             Some("5a5a5a5a-5a5a-5a5a-5a5a-5a5a5a5a5a5a"),
             asker,
         );

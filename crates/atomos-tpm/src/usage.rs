@@ -38,7 +38,7 @@
 //! (`atomos-device-signer`, roadmap M4.69), which builds each purpose's
 //! message itself; this module is what it calls.
 
-use atomos_cryptography::tpm::{Authorization, Step, Template, Tpm};
+use atomos_cryptography::tpm::{Authorization, SigningKey, Step, Template, Tpm};
 use atomos_cryptography::tpm_policy::{self, Pcr};
 
 use crate::Error;
@@ -262,7 +262,7 @@ pub fn sign(
     }
     let (r, s) = tpm.sign(
         parent.handle(),
-        blob.pair(),
+        SigningKey::Kept(blob.pair()),
         public.curve,
         &steps,
         &public.curve.digest(message),

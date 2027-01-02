@@ -22,7 +22,7 @@
 //!
 //! | Byte | Purpose | Its key |
 //! |---|---|---|
-//! | 1 | `journal-anchor` | the journal's anchor key, signing in decision 0065's moment alone |
+//! | 1 | `journal-anchor` | the journal's anchor key, made again from its template at each use and signing in decision 0065's moment alone |
 //! | 2 | `brake-checkpoint` | the velocity brake log's checkpoint key, signing the log's checkpoints alone |
 //! | 3 | `attestation` | the attestation key, quoting the TPM's PCRs |
 //! | 4 | `secure-boot-db` | a project's Secure Boot db key, signing a UKI's Authenticode |
@@ -57,8 +57,8 @@
 //! |---|---|
 //! | request | version (1), purpose (1), operation (1), the operation's fields |
 //! | `journal-anchor.create` | none |
-//! | `journal-anchor.check` | the kept key |
-//! | `journal-anchor.sign-boot-start` | the kept key, the boot's ID (16), the anchor count (8), the epoch key's public half |
+//! | `journal-anchor.check` | the anchor key's name |
+//! | `journal-anchor.sign-boot-start` | the anchor key's name, the boot's ID (16), the anchor count (8), the epoch key's public half |
 //! | `brake-checkpoint.create` | none |
 //! | `brake-checkpoint.sign-checkpoint` | the kept key, the tree's size (8), its root (32), which extensions follow (1: bit 0 `anchored`, bit 1 `pruned`), each one's count (8) |
 //! | `attestation.create` | none |
@@ -72,9 +72,9 @@
 //! | `tls-server.sign-certificate-verify`, `tls-client.sign-certificate-verify` | the key, as its holder keeps it, the transcript hash's algorithm (1: 0 SHA-256, 1 SHA-384), the transcript hash |
 //! | `eap-tls-client.sign-certificate-verify-1-2` | the key, the server the exception names (a host name), the signature's digest (1: 0 SHA-256, 1 SHA-384), the handshake messages |
 //! | answer | version (1), whether done (1: 0 done, 1 refused), then the operation's or the refusal's fields |
-//! | created | the kept key, the curve (1: 0 P-256, 1 P-384), the public key (DER), its TPM name |
+//! | anchor | the curve (1: 0 P-256, 1 P-384), the public key (DER), its TPM name, its public area (`TPM2B_PUBLIC`) |
+//! | created | the kept key, the curve, the public key (DER), its TPM name |
 //! | attesting | the kept key, its public area (`TPM2B_PUBLIC`) |
-//! | checked | the curve, the public key (DER), its TPM name |
 //! | signed | the signature (DER) |
 //! | quoted | the attestation (`TPM2B_ATTEST`), its signature (`TPMT_SIGNATURE`) |
 //! | certificate | the certificate (DER) |
@@ -141,6 +141,11 @@ const LARGEST_SERVER: usize = 253;
 /// signature, a reason.
 const LARGEST_FIELD: usize = 4200;
 
+/// The largest TPM name the protocol carries: a name algorithm's identifier
+/// (2) and its digest, at most SHA-512's 64 bytes -- a `TPM2B_NAME` of an
+/// object (TPM 2.0 Part 2, §10.5.3).
+pub const LARGEST_NAME: usize = 2 + 64;
+
 /// The largest public half of the journal's epoch key the signer signs for:
 /// a composite ML-DSA-87 and ECDSA P-384 key in DER is under three
 /// kibibytes.
@@ -179,7 +184,9 @@ pub const LARGEST_COMMENT: usize = 255;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Purpose {
     /// The journal's anchor key (roadmap M4.123): signs the start of a boot
-    /// in decision 0065's moment alone.
+    /// in decision 0065's moment alone. The TPM makes it again from its
+    /// template at each use, so a caller keeps nothing of it but its public
+    /// half and the name it holds it to.
     JournalAnchor,
     /// The velocity brake log's checkpoint key (decision 0097): signs the
     /// brake log's checkpoints alone, each a note the signer writes itself.
@@ -283,7 +290,8 @@ pub enum Operation {
     /// The journal's anchor key made, under the moment: for Setup's
     /// installation unit alone ([`crate::admission::INSTALLATION`]).
     CreateJournalAnchor,
-    /// A kept anchor key held to what the TPM made.
+    /// The anchor key of this moment made again and held to the name its
+    /// caller holds.
     CheckJournalAnchor,
     /// The start of a boot signed by the anchor key.
     SignBootStart,
@@ -674,15 +682,18 @@ impl Banks {
 pub enum Request {
     /// Make the journal's anchor key.
     CreateJournalAnchor,
-    /// Hold a kept anchor key to what the TPM made.
+    /// Hold the anchor key this moment makes to `name`.
     CheckJournalAnchor {
-        /// The kept key.
-        kept: Vec<u8>,
+        /// The anchor key's TPM name, as its making answered it: at most
+        /// [`LARGEST_NAME`] bytes.
+        name: Vec<u8>,
     },
-    /// Sign the start of a boot by the kept anchor key.
+    /// Sign the start of a boot by the anchor key, where the one this moment
+    /// makes is named `name`.
     SignBootStart {
-        /// The kept key.
-        kept: Vec<u8>,
+        /// The anchor key's TPM name, as its making answered it: at most
+        /// [`LARGEST_NAME`] bytes.
+        name: Vec<u8>,
         /// What is signed.
         start: BootStart,
     },
@@ -861,9 +872,9 @@ impl Request {
                 policy_of(&mut record, *length, banks)?;
                 record.push(u8::from(*pools));
             }
-            Self::CheckJournalAnchor { kept } => field(&mut record, kept, LARGEST_FIELD)?,
-            Self::SignBootStart { kept, start } => {
-                field(&mut record, kept, LARGEST_FIELD)?;
+            Self::CheckJournalAnchor { name } => field(&mut record, name, LARGEST_NAME)?,
+            Self::SignBootStart { name, start } => {
+                field(&mut record, name, LARGEST_NAME)?;
                 record.extend_from_slice(&start.boot);
                 record.extend_from_slice(&start.count.to_be_bytes());
                 field(&mut record, &start.epoch_key, LARGEST_EPOCH_KEY)?;
@@ -938,10 +949,10 @@ impl Request {
         let request = match operation {
             Operation::CreateJournalAnchor => Self::CreateJournalAnchor,
             Operation::CheckJournalAnchor => Self::CheckJournalAnchor {
-                kept: at.field(LARGEST_FIELD)?.to_vec(),
+                name: at.field(LARGEST_NAME)?.to_vec(),
             },
             Operation::SignBootStart => Self::SignBootStart {
-                kept: at.field(LARGEST_FIELD)?.to_vec(),
+                name: at.field(LARGEST_NAME)?.to_vec(),
                 start: BootStart {
                     boot: at.array()?,
                     count: u64::from_be_bytes(at.array()?),
@@ -1033,7 +1044,7 @@ fn policy_of(record: &mut Vec<u8>, length: u64, banks: &Banks) -> Result<(), Unr
     Ok(())
 }
 
-/// An anchor key's public half, as the signer answers it.
+/// A key's public half, as the signer answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyPublic {
     /// Its curve: P-384 where the TPM offers it.
@@ -1056,8 +1067,17 @@ pub enum Curve {
 /// An answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
-    /// The anchor key or the brake log's checkpoint key made: kept as
-    /// `kept`, the caller's to keep.
+    /// The journal's anchor key of this moment, made from its template:
+    /// its public half, and its public area, whose digest its name is and
+    /// which a verifier reads its attributes and its policy from.
+    Anchor {
+        /// Its public half.
+        public: KeyPublic,
+        /// Its `TPM2B_PUBLIC`.
+        area: Vec<u8>,
+    },
+    /// The brake log's checkpoint key made: kept as `kept`, the caller's to
+    /// keep.
     Created {
         /// The kept key.
         kept: Vec<u8>,
@@ -1073,8 +1093,6 @@ pub enum Answer {
         /// Its `TPM2B_PUBLIC`.
         area: Vec<u8>,
     },
-    /// The kept key is the anchor key the TPM made.
-    Checked(KeyPublic),
     /// The signature, DER.
     Signed(Vec<u8>),
     /// The TPM's quote, as it marshalled it.
@@ -1164,6 +1182,11 @@ impl Answer {
     pub fn encoded(&self) -> Result<Vec<u8>, Unread> {
         let mut record = vec![VERSION];
         match self {
+            Self::Anchor { public, area } => {
+                record.push(0);
+                public_of(&mut record, public)?;
+                field(&mut record, area, LARGEST_FIELD)?;
+            }
             Self::Created { kept, public } => {
                 record.push(0);
                 field(&mut record, kept, LARGEST_FIELD)?;
@@ -1173,10 +1196,6 @@ impl Answer {
                 record.push(0);
                 field(&mut record, kept, LARGEST_FIELD)?;
                 field(&mut record, area, LARGEST_FIELD)?;
-            }
-            Self::Checked(public) => {
-                record.push(0);
-                public_of(&mut record, public)?;
             }
             Self::Signed(signature) => {
                 record.push(0);
@@ -1229,17 +1248,18 @@ impl Answer {
         let mut at = Reader::new(record)?;
         let answer = match at.byte()? {
             0 => match operation {
-                Operation::CreateJournalAnchor | Operation::CreateBrakeCheckpoint => {
-                    Self::Created {
-                        kept: at.field(LARGEST_FIELD)?.to_vec(),
-                        public: at.public()?,
-                    }
-                }
+                Operation::CreateJournalAnchor | Operation::CheckJournalAnchor => Self::Anchor {
+                    public: at.public()?,
+                    area: at.field(LARGEST_FIELD)?.to_vec(),
+                },
+                Operation::CreateBrakeCheckpoint => Self::Created {
+                    kept: at.field(LARGEST_FIELD)?.to_vec(),
+                    public: at.public()?,
+                },
                 Operation::CreateAttestation => Self::Attesting {
                     kept: at.field(LARGEST_FIELD)?.to_vec(),
                     area: at.field(LARGEST_FIELD)?.to_vec(),
                 },
-                Operation::CheckJournalAnchor => Self::Checked(at.public()?),
                 Operation::SignBootStart
                 | Operation::SignCheckpoint
                 | Operation::SignAuthenticode
@@ -1620,9 +1640,9 @@ mod tests {
 
     use super::{
         Answer, Bank, Banks, BootStart, CheckpointHead, Curve, KeyPublic, LARGEST,
-        LARGEST_EPOCH_KEY, LARGEST_MESSAGES, LARGEST_QUALIFYING, Operation, Pcrs, Purpose,
-        RETIRED_OPERATIONS, RETIRED_PURPOSES, Request, Role, SignatureDigest, TranscriptHash,
-        Unread,
+        LARGEST_EPOCH_KEY, LARGEST_MESSAGES, LARGEST_NAME, LARGEST_QUALIFYING, Operation, Pcrs,
+        Purpose, RETIRED_OPERATIONS, RETIRED_PURPOSES, Request, Role, SignatureDigest,
+        TranscriptHash, Unread,
     };
 
     /// Verifies: REQ-TPM-7, REQ-TPM-30. Technique: exhaustive. Oracle:
@@ -1812,18 +1832,19 @@ mod tests {
     /// Any request.
     fn request() -> impl Strategy<Value = Request> {
         let key = proptest::collection::vec(any::<u8>(), 0..64);
+        let name = proptest::collection::vec(any::<u8>(), 0..=LARGEST_NAME);
         prop_oneof![
             Just(Request::CreateJournalAnchor),
-            key.clone()
-                .prop_map(|kept| Request::CheckJournalAnchor { kept }),
+            name.clone()
+                .prop_map(|name| Request::CheckJournalAnchor { name }),
             (
-                key.clone(),
+                name,
                 any::<[u8; 16]>(),
                 any::<u64>(),
                 proptest::collection::vec(any::<u8>(), 0..64)
             )
-                .prop_map(|(kept, boot, count, epoch_key)| Request::SignBootStart {
-                    kept,
+                .prop_map(|(name, boot, count, epoch_key)| Request::SignBootStart {
+                    name,
                     start: BootStart {
                         boot,
                         count,
@@ -1914,11 +1935,11 @@ mod tests {
                 name,
             });
         prop_oneof![
-            (bytes.clone(), public.clone())
-                .prop_map(|(kept, public)| Answer::Created { kept, public }),
+            (public.clone(), bytes.clone())
+                .prop_map(|(public, area)| Answer::Anchor { public, area }),
+            (bytes.clone(), public).prop_map(|(kept, public)| Answer::Created { kept, public }),
             (bytes.clone(), bytes.clone())
                 .prop_map(|(kept, area)| Answer::Attesting { kept, area }),
-            public.prop_map(Answer::Checked),
             bytes.clone().prop_map(Answer::Signed),
             (bytes.clone(), bytes.clone()).prop_map(|(attested, signature)| Answer::Quoted {
                 attested,
@@ -1948,9 +1969,9 @@ mod tests {
         #[test]
         fn an_answer_reads_back_as_itself(answer in answer()) {
             let operation = match &answer {
-                Answer::Created { .. } => Operation::CreateJournalAnchor,
+                Answer::Anchor { .. } => Operation::CreateJournalAnchor,
+                Answer::Created { .. } => Operation::CreateBrakeCheckpoint,
                 Answer::Attesting { .. } => Operation::CreateAttestation,
-                Answer::Checked(_) => Operation::CheckJournalAnchor,
                 Answer::Signed(_) | Answer::Refused(_) => Operation::SignBootStart,
                 Answer::Quoted { .. } => Operation::Quote,
                 Answer::Certificate(_) => Operation::DbCertificate,
@@ -2011,7 +2032,7 @@ mod tests {
             Err(Unread::Large(LARGEST + 1))
         );
         let long = Request::SignBootStart {
-            kept: Vec::new(),
+            name: Vec::new(),
             start: BootStart {
                 boot: [0; 16],
                 count: 0,
@@ -2038,9 +2059,26 @@ mod tests {
             Err(Unread::Done(2))
         );
         assert_eq!(
-            Answer::read(&[1, 0, 2, 0, 0, 0, 0], Operation::CheckJournalAnchor),
+            Answer::read(&[1, 0, 2, 0, 0, 0, 0, 0, 0], Operation::CheckJournalAnchor),
             Err(Unread::Curve(2))
         );
+        // A name longer than any TPM name, asked or read: refused by name.
+        let named = Request::CheckJournalAnchor {
+            name: vec![0; LARGEST_NAME + 1],
+        };
+        let long = Unread::Long {
+            length: LARGEST_NAME + 1,
+            largest: LARGEST_NAME,
+        };
+        assert_eq!(named.encoded(), Err(long.clone()));
+        let mut forged = vec![1, 1, 2];
+        forged.extend_from_slice(
+            &u16::try_from(LARGEST_NAME + 1)
+                .expect("short")
+                .to_be_bytes(),
+        );
+        forged.extend_from_slice(&[0; LARGEST_NAME + 1]);
+        assert_eq!(Request::read(&forged), Err(long));
         assert_eq!(
             Answer::read(&[1, 1, 0, 1, 0xff], Operation::SignBootStart),
             Err(Unread::Reason)
@@ -2057,9 +2095,9 @@ mod tests {
         };
         for request in [
             Request::CreateJournalAnchor,
-            Request::CheckJournalAnchor { kept: vec![1, 2] },
+            Request::CheckJournalAnchor { name: vec![1, 2] },
             Request::SignBootStart {
-                kept: vec![3],
+                name: vec![3; LARGEST_NAME],
                 start,
             },
         ] {
@@ -2072,18 +2110,13 @@ mod tests {
                 spki: vec![1; 3],
                 name: vec![2; 2],
             };
+            let anchor = Answer::Anchor {
+                public: public.clone(),
+                area: vec![4; 5],
+            };
             for (answer, operation) in [
-                (
-                    Answer::Created {
-                        kept: vec![4],
-                        public: public.clone(),
-                    },
-                    Operation::CreateJournalAnchor,
-                ),
-                (
-                    Answer::Checked(public.clone()),
-                    Operation::CheckJournalAnchor,
-                ),
+                (anchor.clone(), Operation::CreateJournalAnchor),
+                (anchor, Operation::CheckJournalAnchor),
                 (Answer::Signed(vec![6; 8]), Operation::SignBootStart),
                 (Answer::Refused("no".to_owned()), Operation::SignBootStart),
             ] {
@@ -2214,16 +2247,24 @@ mod tests {
         let record = request.encoded().expect("encoded");
         assert!(record.len() <= LARGEST, "{}", record.len());
         assert_eq!(Request::read(&record), Ok(request));
-        let answer = Answer::Created {
-            kept: vec![7; largest],
-            public: KeyPublic {
-                curve: Curve::P384,
-                spki: vec![7; largest],
-                name: vec![7; largest],
-            },
+        let public = KeyPublic {
+            curve: Curve::P384,
+            spki: vec![7; largest],
+            name: vec![7; largest],
         };
-        let record = answer.encoded().expect("encoded");
-        assert!(record.len() <= LARGEST, "{}", record.len());
+        for answer in [
+            Answer::Created {
+                kept: vec![7; largest],
+                public: public.clone(),
+            },
+            Answer::Anchor {
+                public,
+                area: vec![7; largest],
+            },
+        ] {
+            let record = answer.encoded().expect("encoded");
+            assert!(record.len() <= LARGEST, "{}", record.len());
+        }
         let long = Request::SignCertificateVerify12 {
             kept: Vec::new(),
             server: "a".to_owned(),
