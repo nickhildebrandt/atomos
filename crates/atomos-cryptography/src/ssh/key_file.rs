@@ -255,6 +255,10 @@ impl std::fmt::Debug for Ed25519 {
 ///
 /// [`Error`]: why the file is no OpenSSH file of one unenciphered Ed25519
 /// key whose fields agree.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 pub fn ed25519_of(text: &str) -> Result<Ed25519, Error> {
     let file = body(text)?;
     let mut reader = Reader::new(file.expose_secret());

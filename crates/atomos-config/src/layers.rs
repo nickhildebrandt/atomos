@@ -396,14 +396,14 @@ mod tests {
         for layer in Layer::ALL {
             let placed = layer.placement();
             let slice = ("Slice", layer.slice().to_owned());
-            if layer != Layer::Workload {
-                assert_eq!(placed, [slice], "{layer:?}");
-            } else {
+            if layer == Layer::Workload {
                 assert_eq!(
                     placed,
                     [slice, ("CPUWeight", "100".to_owned())],
                     "{layer:?}"
                 );
+            } else {
+                assert_eq!(placed, [slice], "{layer:?}");
             }
         }
     }

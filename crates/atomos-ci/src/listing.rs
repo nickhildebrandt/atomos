@@ -228,6 +228,19 @@ pub fn in_module<'listing>(
     Ok(within)
 }
 
+/// [`asked`] for the tests a stage runs by their names alone: every listed
+/// test that is not ignored.
+///
+/// # Errors
+///
+/// As [`asked`].
+pub fn gating<'listing>(
+    listed: &'listing str,
+    ignored: &str,
+) -> Result<Vec<&'listing str>, Unlisted> {
+    asked(Asked::Gating, listed, ignored)
+}
+
 /// What a stage asks `cargo xtask __gating` for of a test program, as the
 /// command's tree read its words (`atomos_ci::task::grammar::GATING`).
 #[derive(Debug, Clone, PartialEq, Eq)]
