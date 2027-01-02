@@ -205,9 +205,15 @@ pub fn held_by(
     held_in(Mode::asked(), path.as_ref(), made.as_ref(), judged)
 }
 
-/// [`held_by`], in `mode`.
+/// [`held_by`], in `mode` rather than the one the run was asked for: what a
+/// test of a comparison holds its refusal by, which a run that blesses would
+/// otherwise write over ([`Mode::Compare`]).
+///
+/// # Panics
+///
+/// As [`held`].
 #[track_caller]
-fn held_in(
+pub fn held_in(
     mode: Mode,
     path: &Path,
     output: &[u8],

@@ -18,6 +18,8 @@
 
 use std::path::Path;
 
+use atomos_testkit::golden::Mode;
+
 /// GLib's schema compiler.
 const SCHEMAS: &str = "/usr/bin/glib-compile-schemas";
 
@@ -40,10 +42,18 @@ const XMLLINT: &str = "/usr/bin/xmllint";
 /// not what it makes and the run does not bless.
 #[track_caller]
 pub fn schemas(data: &Path, fixture: &Path, under: &Path) {
+    schemas_in(Mode::asked(), data, fixture, under);
+}
+
+/// [`schemas`], in `mode`.
+#[track_caller]
+fn schemas_in(mode: Mode, data: &Path, fixture: &Path, under: &Path) {
     let scratch = scratch(under);
-    atomos_testkit::golden::held(
-        fixture.join("gschemas.compiled"),
-        compiled_schemas(data, scratch.path()),
+    atomos_testkit::golden::held_in(
+        mode,
+        &fixture.join("gschemas.compiled"),
+        &compiled_schemas(data, scratch.path()),
+        |_| None,
     );
 }
 
@@ -72,8 +82,15 @@ fn compiled_schemas(data: &Path, directory: &Path) -> Vec<u8> {
 /// is not what it makes and the run does not bless.
 #[track_caller]
 pub fn resource(manifest: &Path, committed: &Path, under: &Path) {
+    resource_in(Mode::asked(), manifest, committed, under);
+}
+
+/// [`resource`], in `mode`.
+#[track_caller]
+fn resource_in(mode: Mode, manifest: &Path, committed: &Path, under: &Path) {
     let scratch = scratch(under);
-    atomos_testkit::golden::held(committed, bundled(manifest, scratch.path()));
+    let bundle = bundled(manifest, scratch.path());
+    atomos_testkit::golden::held_in(mode, committed, &bundle, |_| None);
 }
 
 /// The bundle `manifest` lists, compiled into `directory`: its bytes.
@@ -134,6 +151,8 @@ fn made(path: &Path) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::golden::Mode;
+
     /// What `run` said as it panicked.
     fn said(run: impl FnOnce() + std::panic::UnwindSafe) -> String {
         let payload = std::panic::catch_unwind(run).expect_err("it panics");
@@ -163,8 +182,13 @@ mod tests {
         std::fs::write(&committed, &bundle).expect("written");
         super::resource(&manifest, &committed, directory.path());
         std::fs::write(&committed, b"another bundle").expect("written");
-        let refused = said(|| super::resource(&manifest, &committed, directory.path()));
+        // Refused by a run that compares, whichever this run is; one that
+        // blesses writes what GLib compiles.
+        let held = |mode| super::resource_in(mode, &manifest, &committed, directory.path());
+        let refused = said(|| held(Mode::Compare));
         assert!(refused.contains("is other than"), "{refused}");
+        held(Mode::Bless);
+        assert_eq!(std::fs::read(&committed).expect("read"), bundle);
     }
 
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
@@ -190,8 +214,13 @@ mod tests {
         std::fs::write(&committed, &compiled).expect("written");
         super::schemas(&data, &fixture, directory.path());
         std::fs::write(&committed, b"another schema").expect("written");
-        let refused = said(|| super::schemas(&data, &fixture, directory.path()));
+        // Refused by a run that compares, whichever this run is; one that
+        // blesses writes what GLib compiles.
+        let held = |mode| super::schemas_in(mode, &data, &fixture, directory.path());
+        let refused = said(|| held(Mode::Compare));
         assert!(refused.contains("is other than"), "{refused}");
+        held(Mode::Bless);
+        assert_eq!(std::fs::read(&committed).expect("read"), compiled);
     }
 
     /// Verifies: REQ-CI-796. Technique: fault-injection. Oracle: specification.
