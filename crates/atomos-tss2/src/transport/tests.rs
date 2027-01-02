@@ -633,10 +633,13 @@ fn an_emulator_not_serving_is_named_by_its_address() {
         port: address.port(),
     })
     .expect("a transport, the emulator serving");
+    // The address as the fault names it, said before the emulator's socket
+    // goes (§5d rule 37).
+    let named = address.to_string();
     drop(listening);
     let Err(fault) = transport.transmit(&READ_CLOCK) else {
         panic!("a command to an emulator gone");
     };
-    refused(&fault, address.to_string());
+    refused(&fault, named);
     assert_eq!(transport.transmit(&READ_CLOCK), Err(fault));
 }
